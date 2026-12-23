@@ -54,6 +54,9 @@ LTO          ?= 0
 # Makes an optimized build for release, also enabling NDEBUG macro and disabling other debugging features
 # Enables LTO by default, but can be changed in the config.mk file
 RELEASE      ?= 0
+# Writes the ELF's symbols and admg-meta.txt into the ROM's unused end (tools/admgsym). ADMG-101 reads them to turn the
+# ROM into a native game. On for Heart & Soul only; 0 builds the ROM without them
+ADMG_SYMBOLS ?= $(if $(filter POKEMON_HNS,$(GAME_VERSION)),1,0)
 
 ifeq (compare,$(MAKECMDGOALS))
   COMPARE := 1
@@ -233,6 +236,7 @@ SCANINC      := $(TOOLS_DIR)/scaninc/scaninc$(EXE)
 PREPROC      := $(TOOLS_DIR)/preproc/preproc$(EXE)
 RAMSCRGEN    := $(TOOLS_DIR)/ramscrgen/ramscrgen$(EXE)
 FIX          := $(TOOLS_DIR)/gbafix/gbafix$(EXE)
+ADMGSYM      := $(TOOLS_DIR)/admgsym/admgsym$(EXE)
 MAPJSON      := $(TOOLS_DIR)/mapjson/mapjson$(EXE)
 JSONPROC     := $(TOOLS_DIR)/jsonproc/jsonproc$(EXE)
 TRAINERPROC  := $(TOOLS_DIR)/trainerproc/trainerproc$(EXE)
@@ -612,9 +616,12 @@ $(ELF): $(LD_SCRIPT) $(OBJS) libagbsyscall
 endif
 
 # Builds the rom from the elf file
-$(ROM): $(ELF)
+$(ROM): $(ELF) $(if $(filter 1,$(ADMG_SYMBOLS)),$(ADMGSYM) admg-meta.txt)
 	$(OBJCOPY) -O binary $< $@
 	$(FIX) $@ -p --silent
+ifeq ($(ADMG_SYMBOLS),1)
+	$(ADMGSYM) embed --meta admg-meta.txt $< $@
+endif
 
 emerald: all
 firered: all

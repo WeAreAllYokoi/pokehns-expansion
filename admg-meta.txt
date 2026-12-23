@@ -1,0 +1,10 @@
+# Describes this game to ADMG-101, and gives the ID mods find it by. The build writes it into the ROM with the symbol
+# table (tools/admgsym). One key=value per line.
+title=Pokémon Heart & Soul
+version=2.0.6
+language=en
+author=Pokemon Heart and Soul
+# Pokémon Emerald (USA, Europe), the ROM the hack's patch is made for
+base-sha1=f3ae088181bf583e55daf962a92bb46f4f1d07b7
+# Mods name this ID, so it stays the same in every version
+id=weareallyokoi.heart-and-soul

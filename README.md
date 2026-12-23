@@ -17,6 +17,16 @@ Unfortunately, saves from before 2.0 will not be compatible moving forward.
 
 2.0.1 will be the last "official" release of Pokémon Heart and Soul, after which any bug fixes, content updates, or any propogated updates from **`pokeemerald`** or **`pokeemerald-expansion`** will only be available via community forks of the project.
 
+# Playing on ADMG-101
+
+This fork is Heart and Soul 2.0.6 with one addition: `make hns` also writes the game's symbol table and
+[`admg-meta.txt`](admg-meta.txt) into the unused end of the ROM. ADMG-101 reads them to turn the ROM into a native PC
+game. The game itself is the Pokémon Heart and Soul team's work, unchanged, and is based on RHH's
+**`pokeemerald-expansion`** 1.15.1, with some of the changes later released in 1.15.2. `make hns ADMG_SYMBOLS=0` builds
+the ROM without the table.
+
+ADMG-101 isn't public yet, so you can build this ROM today but can't play it there until ADMG-101 is released.
+
 # [Features](FEATURES.md)
 
 **`pokemonHnS-expansion`** includes a mix of vanilla Emerald/FRLG features, re/de-made implementations of GSC/HGSS features, custom **`Modern Emerald`** features, and both features from [core series Pokémon games](https://bulbapedia.bulbagarden.net/wiki/Core_series) and popular QOL enhancements made available by **`pokeemerald-expansion`**.  

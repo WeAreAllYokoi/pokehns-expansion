@@ -25,8 +25,6 @@ game. The game itself is the Pokémon Heart and Soul team's work, unchanged, and
 **`pokeemerald-expansion`** 1.15.1, with some of the changes later released in 1.15.2. `make hns ADMG_SYMBOLS=0` builds
 the ROM without the table.
 
-ADMG-101 isn't public yet, so you can build this ROM today but can't play it there until ADMG-101 is released.
-
 # [Features](FEATURES.md)
 
 **`pokemonHnS-expansion`** includes a mix of vanilla Emerald/FRLG features, re/de-made implementations of GSC/HGSS features, custom **`Modern Emerald`** features, and both features from [core series Pokémon games](https://bulbapedia.bulbagarden.net/wiki/Core_series) and popular QOL enhancements made available by **`pokeemerald-expansion`**.  

@@ -301,7 +301,7 @@ static const struct BgTemplate sBgTemplates[] = {
 };
 
 static const u16 sBgPal[] = {RGB(14, 20, 24)};
-static const u16 sTextPal[] = INCBIN_U16("graphics/interface/option_menu_text_custom.gbapal");
+static const u16 sTextPal[] = INCGFX_U16("graphics/interface/option_menu_text_custom.pal", ".gbapal");
 
 // Frame tile IDs — loaded from window frame tileset at base 0x1A2
 #define TILE_TOP_CORNER_L 0x1A2
@@ -504,7 +504,7 @@ static const struct ChallengeMenuItem sTabItems_Mode[] = {
 };
 
 static const u8 *const sDesc_SaveExit[] = { COMPOUND_STRING("Save choices and continue...") };
-static const u8 sText_ConfirmSave[] = COMPOUND_STRING("Confirm your choices?");
+static const u8 sText_ConfirmSave[] = _("Confirm your choices?");
 
 // =============================================================================
 // Choice strings — shared across tabs

@@ -31,8 +31,8 @@
 #define GFXTAG_SHINY_STAR_PREVIEW 5000
 #define PALTAG_SHINY_STAR_PREVIEW 5000
 
-static const u32 sShinyStarTiles[] = INCBIN_U32("graphics/summary_screen/shiny_icon.4bpp.lz");
-static const u16 sShinyStarPal[] = INCBIN_U16("graphics/summary_screen/heart.gbapal");
+static const u32 sShinyStarTiles[] = INCGFX_U32("graphics/summary_screen/shiny_icon.png", ".4bpp.lz");
+static const u16 sShinyStarPal[] = INCGFX_U16("graphics/summary_screen/heart.png", ".gbapal");
 
 static const struct OamData sOam_ShinyStarIcon =
 {
@@ -233,9 +233,12 @@ static void MultichoiceDynamicEventShowItem_OnSelectionChanged(struct DynamicLis
     }
 
     sItemSpriteId = AddItemIconSprite(TAG_CB_ITEM_ICON, TAG_CB_ITEM_ICON, eventArgs->selectedItem);
-    gSprites[sItemSpriteId].oam.priority = 0;
-    gSprites[sItemSpriteId].x = x;
-    gSprites[sItemSpriteId].y = y;
+    if (sItemSpriteId != MAX_SPRITES)
+    {
+        gSprites[sItemSpriteId].oam.priority = 0;
+        gSprites[sItemSpriteId].x = x;
+        gSprites[sItemSpriteId].y = y;
+    }
 }
 
 static void MultichoiceDynamicEventShowItem_OnDestroy(struct DynamicListMenuEventArgs *eventArgs)
@@ -1023,7 +1026,7 @@ static void Task_PokemonPicWindow(u8 taskId)
     }
 }
 
-bool8 ScriptMenu_ShowPokemonPic(u16 species, u8 x, u8 y)
+bool8 ScriptMenu_ShowPokemonPic(enum Species species, u8 x, u8 y)
 {
     u8 taskId;
     u8 spriteId;
@@ -1049,7 +1052,7 @@ bool8 ScriptMenu_ShowPokemonPic(u16 species, u8 x, u8 y)
     }
 }
 
-bool8 ScriptMenu_ShowShinyPokemonPic(u16 species, u8 x, u8 y)
+bool8 ScriptMenu_ShowShinyPokemonPic(enum Species species, u8 x, u8 y)
 {
     u8 taskId;
     u8 spriteId;

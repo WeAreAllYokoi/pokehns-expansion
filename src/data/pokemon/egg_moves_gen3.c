@@ -4,7 +4,7 @@
 
 #include "egg_moves_gen3.h"
 
-const u16 *const gEggMoves_Gen3[NUM_SPECIES] = {
+const enum Move *const gEggMoves_Gen3[NUM_SPECIES] = {
 #if P_FAMILY_BULBASAUR
     [SPECIES_BULBASAUR] = sBulbasaurEggMoveLearnset_Gen3,
 #endif // P_FAMILY_BULBASAUR

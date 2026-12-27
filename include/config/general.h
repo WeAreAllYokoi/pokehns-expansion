@@ -74,17 +74,25 @@
 #define GEN_LATEST GEN_9
 
 // General settings
-#define EXPANSION_INTRO              TRUE    // If TRUE, a custom RHH intro will play after the vanilla copyright screen.
+#define ADMG_DEFAULT_EXPANSION_INTRO              TRUE    // If TRUE, a custom RHH intro will play after the vanilla copyright screen.
+#define EXPANSION_INTRO ADMG_CONFIG_EXTRA(EXPANSION_INTRO)
 #define PHONEMES_SHARED              FALSE   // If TRUE, bard phonemes all reference the same sound (sound/direct_sound_samples/phonemes/shared.bin) to save ROM space.
 
 // Measurement system constants to be used for UNITS
 #define UNITS_IMPERIAL               0       // Inches, feet, pounds
 #define UNITS_METRIC                 1       // meters, kilograms
 
-#define UNITS                        UNITS_IMPERIAL
-#define CHAR_DEC_SEPARATOR           CHAR_PERIOD // CHAR_PERIOD is used as a decimal separator only in the UK and the US. The rest of the world uses CHAR_COMMA.
+#define ADMG_DEFAULT_UNITS                        UNITS_IMPERIAL
+#define UNITS ADMG_CONFIG_EXTRA(UNITS)
+#define ADMG_DEFAULT_CHAR_DEC_SEPARATOR           CHAR_PERIOD // Decimal separator: CHAR_PERIOD or CHAR_COMMA
+#define CHAR_DEC_SEPARATOR ADMG_CONFIG_EXTRA(CHAR_DEC_SEPARATOR)
 
 // Naming Screen
-#define AUTO_LOWERCASE_KEYBOARD      GEN_3  // Starting in GEN_6, after entering the first uppercase character, the keyboard switches to lowercase letters.
+#define ADMG_DEFAULT_AUTO_LOWERCASE_KEYBOARD      GEN_3  // Starting in GEN_6, after entering the first uppercase character, the keyboard switches to lowercase letters.
+#define AUTO_LOWERCASE_KEYBOARD ADMG_CONFIG_EXTRA(AUTO_LOWERCASE_KEYBOARD)
+
+// Read through ADMG_GetConfig, in test builds too (src/config_changes.c), so an option whose default is another option
+// expands the same way in both
+#define ADMG_CONFIG_EXTRA(name) ((int)ADMG_GetConfig(CONFIG_##name))
 
 #endif // GUARD_CONFIG_GENERAL_H

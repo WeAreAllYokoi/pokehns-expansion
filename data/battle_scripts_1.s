@@ -16,6 +16,7 @@
 #include "constants/trainers.h"
 #include "constants/species.h"
 #include "constants/config_changes.h"
+#include "constants/admg_config_extra.h"
 	.include "asm/macros.inc"
 	.include "asm/macros/battle_script.inc"
 	.include "constants/constants.inc"
@@ -594,15 +595,15 @@ BattleScript_MoveEffectSkillSwap::
 	copybyte gBattlerAbility, gBattlerAttacker
 	call BattleScript_AbilityPopUpOverwriteThenNormal
 	copybyte gBattlerAbility, gEffectBattler
-	copyhword sABILITY_OVERWRITE, gLastUsedAbility
+	copyword sABILITY_OVERWRITE, gLastUsedAbility
 	call BattleScript_AbilityPopUpOverwriteThenNormal
 BattleScript_MoveEffectSkillSwapAfterAbilityPopUp::
 	printstring STRINGID_PKMNSWAPPEDABILITIES
 	waitmessage B_WAIT_TIME_LONG
-.if B_SKILL_SWAP >= GEN_4
+	jumpifgenconfiglowerthan CONFIG_B_SKILL_SWAP, GEN_4, BattleScript_MoveEffectSkillSwapEnd
 	switchinabilities BS_ATTACKER
-	switchinabilities BS_EFFECT_BATTLER
-.endif
+	switchinabilities BS_TARGET
+BattleScript_MoveEffectSkillSwapEnd:
 	return
 
 BattleScript_GroundAirborneBattler::
@@ -1187,7 +1188,7 @@ BattleScript_Curse::
 	datahpupdate BS_ATTACKER, ASSURANCE_DOUBLE
 	printstring STRINGID_PKMNLAIDCURSE
 	waitmessage B_WAIT_TIME_LONG
-	goto BattleScript_MoveEnd
+	return
 
 BattleScript_TryDestinyKnotTarget:
 	jumpifnoholdeffect BS_ATTACKER, HOLD_EFFECT_DESTINY_KNOT, BattleScript_TryDestinyKnotTargetRet
@@ -1625,25 +1626,25 @@ BattleScript_LocalBattleLostPrintWhiteOut::
 	getmoneyreward
 	printstring STRINGID_PLAYERWHITEOUT
 	waitmessage B_WAIT_TIME_LONG
-.if B_WHITEOUT_MONEY >= GEN_4
+	jumpifgenconfiglowerthan CONFIG_B_WHITEOUT_MONEY, GEN_4, BattleScript_LocalBattleLostWhiteOutGen3
 	jumpifbattletype BATTLE_TYPE_TRAINER, BattleScript_LocalBattleLostEnd
 	printstring STRINGID_PLAYERWHITEOUT2_WILD
 	waitmessage B_WAIT_TIME_LONG
 	printstring STRINGID_PLAYERWHITEOUT3
 	waitmessage B_WAIT_TIME_LONG
 	end
+BattleScript_LocalBattleLostWhiteOutGen3:
+	printstring STRINGID_PLAYERWHITEOUT3
+	waitmessage B_WAIT_TIME_LONG
+	end
 BattleScript_LocalBattleLostEnd::
+	jumpifgenconfiglowerthan CONFIG_B_WHITEOUT_MONEY, GEN_4, BattleScript_LocalBattleLostEndGen3
 	printstring STRINGID_PLAYERWHITEOUT2_TRAINER
 	waitmessage B_WAIT_TIME_LONG
 	printstring STRINGID_PLAYERWHITEOUT3
 	waitmessage B_WAIT_TIME_LONG
+BattleScript_LocalBattleLostEndGen3:
 	end
-.else
-	printstring STRINGID_PLAYERWHITEOUT3
-	waitmessage B_WAIT_TIME_LONG
-BattleScript_LocalBattleLostEnd::
-	end
-.endif
 
 BattleScript_CheckDomeDrew::
 	jumpifbyte CMP_EQUAL, gBattleOutcome, B_OUTCOME_DREW, BattleScript_LocalBattleLostEnd_
@@ -1656,7 +1657,6 @@ BattleScript_LocalBattleLostPrintTrainersWinText::
 	trainerslidein BS_OPPONENT1
 	waitstate
 	printstring STRINGID_TRAINER1WINTEXT
-	jumpifnotbattletype BATTLE_TYPE_TOWER_LINK_MULTI, BattleScript_LocalBattleLostEnd_
 	jumpifnotbattletype BATTLE_TYPE_TWO_OPPONENTS, BattleScript_LocalBattleLostEnd_
 BattleScript_LocalBattleLostDoTrainer2WinText::
 	trainerslideout BS_OPPONENT1
@@ -1830,12 +1830,13 @@ BattleScript_AskToLearnMove::
 	waitstate
 	setbyte sLEARNMOVE_STATE, 0
 	yesnoboxlearnmove BattleScript_ForgotAndLearnedNewMove
-.if P_ASK_MOVE_CONFIRMATION == TRUE
+	@ ADMG: P_ASK_MOVE_CONFIRMATION is selected at run time
+	jumpifgenconfiglowerthan ADMG_CONFIG_TAG_P_ASK_MOVE_CONFIRMATION, TRUE, BattleScript_AdmgSkipStopLearningMove
 	printstring STRINGID_STOPLEARNINGMOVE
 	waitstate
 	setbyte sLEARNMOVE_STATE, 0
 	yesnoboxstoplearningmove BattleScript_AskToLearnMove
-.endif
+BattleScript_AdmgSkipStopLearningMove:
 	printstring STRINGID_DIDNOTLEARNMOVE
 	goto BattleScript_TryLearnMoveLoop
 BattleScript_ForgotAndLearnedNewMove::
@@ -2680,7 +2681,7 @@ BattleScript_BattlerFormChangeNoPopup::
 	handleformchange BS_SCRIPTING, 0
 	playanimation BS_SCRIPTING, B_ANIM_FORM_CHANGE
 	waitanimation
-	sethword sABILITY_OVERWRITE, 0
+	setword sABILITY_OVERWRITE, 0
 BattleScript_BattlerFormChangeFromAfterAnimation::
 	handleformchange BS_SCRIPTING, 1
 	switchinabilities BS_SCRIPTING
@@ -3203,7 +3204,7 @@ BattleScript_AbilityPopUp::
 	showabilitypopup
 	pause B_WAIT_TIME_SHORT
 	recordability BS_ABILITY_BATTLER
-	sethword sABILITY_OVERWRITE, 0
+	setword sABILITY_OVERWRITE, 0
 	return
 
 BattleScript_AbilityPopUpScripting:
@@ -3214,7 +3215,7 @@ BattleScript_AbilityPopUpOverwriteThenNormal::
 	setbyte sFIXED_ABILITY_POPUP, TRUE
 	showabilitypopup
 	pause B_WAIT_TIME_SHORT
-	sethword sABILITY_OVERWRITE, 0
+	setword sABILITY_OVERWRITE, 0
 	updateabilitypopup
 	pause B_WAIT_TIME_SHORT
 	recordability BS_ABILITY_BATTLER
@@ -3735,7 +3736,7 @@ BattleScript_MummyActivates::
 	setbyte sFIXED_ABILITY_POPUP, TRUE
 	call BattleScript_AbilityPopUpScripting
 	copybyte gBattlerAbility, gBattlerAttacker
-	copyhword sABILITY_OVERWRITE, gLastUsedAbility
+	copyword sABILITY_OVERWRITE, gLastUsedAbility
 	call BattleScript_AbilityPopUpOverwriteThenNormal
 	recordability BS_SCRIPTING
 	recordability BS_ATTACKER
@@ -3750,10 +3751,10 @@ BattleScript_MummyActivates::
 BattleScript_WanderingSpiritActivates::
 	saveattacker
 	copybyte gBattlerAbility, sBATTLER
-	sethword sABILITY_OVERWRITE, ABILITY_WANDERING_SPIRIT
+	setword sABILITY_OVERWRITE, ABILITY_WANDERING_SPIRIT
 	call BattleScript_AbilityPopUpOverwriteThenNormal
 	copybyte gBattlerAbility, gBattlerAttacker
-	copyhword sABILITY_OVERWRITE, gLastUsedAbility
+	copyword sABILITY_OVERWRITE, gLastUsedAbility
 	call BattleScript_AbilityPopUpOverwriteThenNormal
 	recordability BS_SCRIPTING
 	recordability BS_ATTACKER
@@ -3793,7 +3794,7 @@ BattleScript_ActivateAsOne::
 	printfromtable gSwitchInAbilityStringIds
 	waitmessage B_WAIT_TIME_LONG
 	@ show unnerve
-	sethword sABILITY_OVERWRITE, ABILITY_UNNERVE
+	setword sABILITY_OVERWRITE, ABILITY_UNNERVE
 	setbyte cMULTISTRING_CHOOSER, B_MSG_SWITCHIN_UNNERVE
 	call BattleScript_AbilityPopUp
 	printfromtable gSwitchInAbilityStringIds
@@ -3817,7 +3818,7 @@ BattleScript_FriskActivates::
 BattleScript_ImposterActivates::
 	call BattleScript_AbilityPopUp
 	transformdataexecution
-	playmoveanimation MOVE_TRANSFORM
+	playmoveanimation MOVE_TRANSFORM, BS_EFFECT_BATTLER, BS_SCRIPTING
 	waitanimation
 	printstring STRINGID_IMPOSTERTRANSFORM
 	waitmessage B_WAIT_TIME_LONG
@@ -4788,7 +4789,8 @@ BattleScript_DynamaxBegins_SwitchIn:
 	updatedynamax
 	playanimation BS_SCRIPTING, B_ANIM_DYNAMAX_GROWTH
 	waitanimation
-	jumpifbyteequal B_SHOW_DYNAMAX_MESSAGE, FALSE, BattleScript_DynamaxBegins_Ret
+	@ ADMG: B_SHOW_DYNAMAX_MESSAGE is selected at run time (upstream compared the bytes at addresses B_SHOW_DYNAMAX_MESSAGE and FALSE)
+	jumpifgenconfiglowerthan ADMG_CONFIG_TAG_B_SHOW_DYNAMAX_MESSAGE, TRUE, BattleScript_DynamaxBegins_Ret
 	jumpifcangigantamax BS_ATTACKER, BattleScript_DynamaxBegins_GigantamaxString_02
 	printstring STRINGID_PKMNDYNAMAXED
 	waitmessage B_WAIT_TIME_LONG
@@ -4916,11 +4918,12 @@ BattleScript_QuestionForfeitBattle::
 
 BattleScript_ForfeitBattleGaveMoney::
 	getmoneyreward
-.if B_WHITEOUT_MONEY >= GEN_4
+	jumpifgenconfiglowerthan CONFIG_B_WHITEOUT_MONEY, GEN_4, BattleScript_ForfeitBattleGaveMoneyGen3
 	printstring STRINGID_PLAYERWHITEOUT2_TRAINER
-.else
+	goto BattleScript_ForfeitBattleGaveMoneyWait
+BattleScript_ForfeitBattleGaveMoneyGen3:
 	printstring STRINGID_PLAYERWHITEOUT3
-.endif
+BattleScript_ForfeitBattleGaveMoneyWait:
 	waitmessage B_WAIT_TIME_LONG
 	end
 

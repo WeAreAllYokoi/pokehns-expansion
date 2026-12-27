@@ -48,4 +48,8 @@ bool8 IsSpecialSEPlaying(void);
 void Task_DuckBGMForPokemonCry(u8 taskId);
 void RestorePSGMasterVolume(void);
 
+struct SongHeader *ADMG_GetLowHealthBeepSong(void);
+void ADMG_PlayLowHealthBeep(void);
+void ADMG_StopLowHealthBeep(void);
+
 #endif // GUARD_SOUND_H

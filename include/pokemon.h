@@ -19,7 +19,8 @@
 #include "contest_effect.h"
 #include "constants/trainers.h"
 
-#define FORM_SPECIES_END (0xffff)
+#define GET_BASE_SPECIES_ID(speciesId) (GetFormSpeciesId(speciesId, 0))
+#define FORM_SPECIES_END (0xFFFFFFFF)
 
 // Property labels for Get(Box)MonData / Set(Box)MonData
 enum MonData {
@@ -130,29 +131,29 @@ enum MonData {
 
 struct PokemonSubstruct0
 {
-    enum Species species:11; // 2047 species.
-    enum Type teraType:5; // 30 types.
-    enum Item heldItem:10; // 1023 items.
+    enum Species species;
+    enum Type teraType;
+    enum Item heldItem;
     u16 unused_02:6;
     u32 experience:21;
     u32 nickname11:8; // 11th character of nickname.
     u32 unused_04:3;
     u8 ppBonuses;
     u8 friendship;
-    u16 pokeball:6; // 63 balls.
+    u32 pokeball;
     u16 nickname12:8; // 12th character of nickname.
     u16 unused_0A:2;
 };
 
 struct PokemonSubstruct1
 {
-    enum Move move1:11; // 2047 moves.
+    enum Move move1;
     u16 evolutionTracker1:5;
-    enum Move move2:11; // 2047 moves.
+    enum Move move2;
     u16 evolutionTracker2:5;
-    enum Move move3:11; // 2047 moves.
+    enum Move move3;
     u16 unused_04:5;
-    enum Move move4:11; // 2047 moves.
+    enum Move move4;
     u16 unused_06:3;
     u16 hyperTrainedHP:1;
     u16 hyperTrainedAttack:1;
@@ -185,7 +186,7 @@ struct PokemonSubstruct2
 struct PokemonSubstruct3
 {
     u8 pokerus;
-    u8 metLocation;
+    metloc_u8_t metLocation;
     u16 metLevel:7;
     u16 metGame:4;
     u16 dynamaxLevel:4;
@@ -245,13 +246,14 @@ enum SubstructType
     SUBSTRUCT_TYPE_3,
 };
 
-union PokemonSubstruct
+// Keep the four substructs unencrypted and in a fixed order so the save schema can see their fields
+// The checksum still covers these substructs; a mismatch marks the Pokémon as a Bad Egg
+struct PokemonSubstructs
 {
     struct PokemonSubstruct0 type0;
     struct PokemonSubstruct1 type1;
     struct PokemonSubstruct2 type2;
     struct PokemonSubstruct3 type3;
-    u16 raw[NUM_SUBSTRUCT_BYTES / 2]; // /2 because it's u16, not u8
 };
 
 struct BoxPokemon
@@ -260,7 +262,7 @@ struct BoxPokemon
     u32 otId;
     u8 nickname[min(10, POKEMON_NAME_LENGTH)];
     u8 language:3;
-    u8 hiddenNatureModifier:5; // 31 natures.
+    nature_t hiddenNatureModifier;
     u8 isBadEgg:1;
     u8 hasSpecies:1;
     u8 isEgg:1;
@@ -275,11 +277,7 @@ struct BoxPokemon
     u16 shinyModifier:1;
     u16 unused_1E:1;
 
-    union
-    {
-        u32 raw[(NUM_SUBSTRUCT_BYTES * 4) / 4]; // *4 because there are 4 substructs, /4 because it's u32, not u8
-        union PokemonSubstruct substructs[4];
-    } secure;
+    struct PokemonSubstructs secure;
 };
 
 struct Pokemon
@@ -377,15 +375,15 @@ struct BattlePokemon
 struct EvolutionParam
 {
     u16 condition;
-    u16 arg1;
-    u16 arg2;
-    u16 arg3;
+    u32 arg1;
+    u32 arg2;
+    u32 arg3;
 };
 
 struct Evolution
 {
     u16 method;
-    u16 param;
+    u32 param; // Method-specific value; keep item IDs full-width
     enum Species targetSpecies;
     const struct EvolutionParam *params;
 };
@@ -405,7 +403,7 @@ struct SpeciesInfo /*0xC4*/
     u8 baseSpDefense;
     enum Type types[2];
     u8 catchRate;
-    u8 forceTeraType;
+    enum Type forceTeraType;
     u16 expYield; // expYield was changed from u8 to u16 for the new Exp System.
     u16 evYield_HP:2;
     u16 evYield_Attack:2;
@@ -428,7 +426,7 @@ struct SpeciesInfo /*0xC4*/
     u8 categoryName[13];
     u8 speciesName[POKEMON_NAME_LENGTH + 1];
     enum PokemonCry cryId:16;
-    enum NationalDexOrder natDexNum:16;
+    enum NationalDexOrder natDexNum;
     u16 height; //in decimeters
     u16 weight; //in hectograms
     u16 pokemonScale;
@@ -449,14 +447,13 @@ struct SpeciesInfo /*0xC4*/
     const u16 *shinyPalette;
     const u16 *shinyPaletteModern;
     const u8 *iconSprite;
-#if P_GENDER_DIFFERENCES
+    // Keep the female graphics fields in the struct so P_GENDER_DIFFERENCES can change at runtime
     const u32 *frontPicFemale;
     const u32 *backPicFemale;
     const u16 *paletteFemale;
     const u16 *shinyPaletteFemale;
     const u8 *iconSpriteFemale;
-#endif //P_GENDER_DIFFERENCES
-#if P_FOOTPRINTS
+#if ADMG_DEFAULT_P_FOOTPRINTS
     const u8 *footprint;
 #endif
     // All Pokémon pics are 64x64, but this data table defines where in this 64x64 frame the sprite's non-transparent pixels actually are.
@@ -464,16 +461,10 @@ struct SpeciesInfo /*0xC4*/
     u8 frontPicYOffset; // The number of pixels between the drawn pixel area and the bottom edge.
     u8 backPicSize; // The dimensions of this drawn pixel area.
     u8 backPicYOffset; // The number of pixels between the drawn pixel area and the bottom edge.
-#if P_GENDER_DIFFERENCES
     u8 frontPicSizeFemale; // The dimensions of this drawn pixel area.
     u8 backPicSizeFemale; // The dimensions of this drawn pixel area.
-#endif //P_GENDER_DIFFERENCES
     u8 iconPalIndex:3;
-#if P_GENDER_DIFFERENCES
     u8 iconPalIndexFemale:3;
-#else
-    u8 paddingF:3;
-#endif //P_GENDER_DIFFERENCES
     u8 pokemonJumpType:2; // According to the clerk, the Pokémon allowed in Pokémon Jump are all <= 28 inches/71 cm, and do not only swim, burrow, or fly.
     u8 enemyMonElevation; // This determines how much higher above the usual position the enemy Pokémon is during battle. Species that float or fly have nonzero values.
     // Flags
@@ -501,8 +492,10 @@ struct SpeciesInfo /*0xC4*/
     u32 isTelekinesisBanned:1;
     u32 randomizerMode:2;
     u32 dexNotRequired:1;
+    u32 overworldBattleOnly:1; // Hide this form's overworld data when OW_BATTLE_ONLY_FORMS is FALSE
+    u32 iconFemaleCustom:1; // This icon requires P_CUSTOM_GENDER_DIFF_ICONS as well as P_GENDER_DIFFERENCES
     u32 isDynamaxBanned:1; // This species cannot Dynamax
-    u32 padding4:4;
+    u32 padding4:2;
     // Shadow settings
     s8 enemyShadowXOffset; // This determines the X-offset for an enemy Pokémon's shadow during battle; negative values point left, positive values point right.
     s8 enemyShadowYOffset; // This determines the Y-offset for an enemy Pokémon's shadow during battle; negative values point up, positive values point down.
@@ -511,26 +504,22 @@ struct SpeciesInfo /*0xC4*/
     enum EggIds eggId:12;
     // Move Data
     const struct LevelUpMove *levelUpLearnset;
-    const u16 *teachableLearnset;
-    const u16 *eggMoveLearnset;
+    const enum Move *teachableLearnset;
+    const enum Move *eggMoveLearnset;
     const struct Evolution *evolutions;
-    const u16 *formSpeciesIdTable;
+    const enum Species *formSpeciesIdTable;
     const struct FormChange *formChangeTable;
-#if OW_POKEMON_OBJECT_EVENTS
+#if ADMG_DEFAULT_OW_POKEMON_OBJECT_EVENTS
     struct ObjectEventGraphicsInfo overworldData;
-#if P_GENDER_DIFFERENCES
     struct ObjectEventGraphicsInfo overworldDataFemale;
-#endif //P_GENDER_DIFFERENCES
-#if OW_PKMN_OBJECTS_SHARE_PALETTES == FALSE
+#if ADMG_DEFAULT_OW_PKMN_OBJECTS_SHARE_PALETTES == FALSE
     const void *overworldPalette;
     const void *overworldShinyPalette;
     const void *overworldShinyPaletteModern;
-#if P_GENDER_DIFFERENCES
     const void *overworldPaletteFemale;
     const void *overworldShinyPaletteFemale;
-#endif //P_GENDER_DIFFERENCES
-#endif //OW_PKMN_OBJECTS_SHARE_PALETTES
-#endif //OW_POKEMON_OBJECT_EVENTS
+#endif //ADMG_DEFAULT_OW_PKMN_OBJECTS_SHARE_PALETTES
+#endif //ADMG_DEFAULT_OW_POKEMON_OBJECT_EVENTS
     enum OverworldWildEncounterBehaviors overworldEncounterBehavior;
 };
 
@@ -538,19 +527,19 @@ struct SpeciesInfo /*0xC4*/
 // The absence of enum and the use of large data types is there to reflect the full range of user input
 struct PokemonTemplate
 {
-    u16 species;
-    u16 heldItem;
+    u32 species;
+    u32 heldItem;
     u16 level;
     u16 ball;
     u16 gender;
-    u16 nature;
+    u32 nature;
     bool16 isShiny;
     u16 abilityNum;
     u16 evs[NUM_STATS];
     u16 ivs[NUM_STATS];
-    u16 moves[MAX_MON_MOVES];
+    u32 moves[MAX_MON_MOVES];
     bool16 gmaxFactor;
-    u16 teraType;
+    u32 teraType;
     u16 dmaxLevel;
     bool16 isEgg;
     enum GeneratedMonOrigin origin;
@@ -657,10 +646,10 @@ struct FormChange
 {
     enum FormChanges method:16;
     enum Species targetSpecies;
-    u16 param1;
-    u16 param2;
-    u16 param3;
-    u16 param4;
+    u32 param1;
+    u32 param2;
+    u32 param3;
+    u32 param4;
 };
 
 struct FormChangeContext
@@ -671,7 +660,7 @@ struct FormChangeContext
     u16 multichoiceSelection;
     enum Item heldItem;
     enum Ability ability;
-    u16 learnedMove;
+    enum Move learnedMove;
     u32 status;
     enum Move moves[MAX_MON_MOVES];
     u16 hp;
@@ -702,13 +691,19 @@ struct Fusion
 
 extern const struct Fusion *const gFusionTablePointers[NUM_SPECIES];
 
+// Get a species' fusion table, or NULL if it has none
+// The default reads built-in species; mods can supply their own tables through this provider
+// Mod fusion partners use slots starting at ADMG_FIRST_MOD_FUSION_STORAGE
+const struct Fusion *ADMG_GetFusionTable(u32 species);
+#define ADMG_FIRST_MOD_FUSION_STORAGE 4
+
 #if P_FUSION_FORMS
 #if P_FAMILY_KYUREM
 #if P_FAMILY_RESHIRAM
-extern const u16 gKyuremWhiteSwapMoveTable[][2];
+extern const enum Move gKyuremWhiteSwapMoveTable[][2];
 #endif //P_FAMILY_RESHIRAM
 #if P_FAMILY_ZEKROM
-extern const u16 gKyuremBlackSwapMoveTable[][2];
+extern const enum Move gKyuremBlackSwapMoveTable[][2];
 #endif //P_FAMILY_ZEKROM
 #endif //P_FAMILY_KYUREM
 #endif //P_FUSION_FORMS
@@ -757,8 +752,10 @@ extern const u16 gFacilityClassToPicIndex[];
 extern const enum TrainerClassID gFacilityClassToTrainerClass[];
 extern const struct SpeciesInfo gSpeciesInfo[];
 extern const struct LevelUpMove *const gLevelUpLearnsets_Gen3[];
-extern const u16 *const gEggMoves_Gen3[];
+extern const enum Move *const gEggMoves_Gen3[];
 extern const u32 gExperienceTables[][MAX_LEVEL + 1];
+/* Internal extent of the retained native experience resource. */
+extern const u32 gADMG_ExperienceTableCount;
 extern const u8 gPPUpGetMask[];
 extern const u8 gPPUpClearMask[];
 extern const u8 gPPUpAddValues[];
@@ -769,6 +766,9 @@ extern const u32 sExpCandyExperienceTable[];
 extern const struct AbilityInfo gAbilitiesInfo[];
 extern const struct NatureInfo gNaturesInfo[];
 extern const struct BehaviorOWE gOWESpeciesBehavior[OWE_SPECIES_BEHAVIOR_COUNT];
+// Choose how a species moves, spots and approaches the player, and returns afterward
+// The default reads gOWESpeciesBehavior and uses OWE_IGNORE_PLAYER for an out-of-range index
+const struct BehaviorOWE *ADMG_GetOWEBehaviorForSpecies(u32 species, u32 behavior);
 
 u32 GetShinyOdds(void);
 void ZeroBoxMonData(struct BoxPokemon *boxMon);
@@ -776,7 +776,7 @@ void ZeroMonData(struct Pokemon *mon);
 void ZeroPartyMons(struct Pokemon *party);
 void ZeroPlayerPartyMons(void);
 void ZeroEnemyPartyMons(void);
-u32 GetMonPersonality(enum Species species, u8 gender, u8 nature, u8 unownLetter);
+u32 GetMonPersonality(enum Species species, u8 gender, nature_t nature, u8 unownLetter);
 bool32 ComputePlayerShinyOdds(u32 personality, u32 value);
 void CreateMon(struct Pokemon *mon, enum Species species, u8 level, u32 personality, struct OriginalTrainerId);
 void CreateRandomMon(struct Pokemon *mon, enum Species species, u8 level);
@@ -789,7 +789,7 @@ void CreateMaleMon(struct Pokemon *mon, enum Species species, u8 level);
 void CreateMonWithIVsPersonality(struct Pokemon *mon, enum Species species, u8 level, u32 ivs, u32 personality);
 void CreateBattleTowerMon(struct Pokemon *mon, struct BattleTowerPokemon *src);
 void CreateBattleTowerMon_HandleLevel(struct Pokemon *mon, struct BattleTowerPokemon *src, bool8 lvl50);
-void CreateApprenticeMon(struct Pokemon *mon, const struct Apprentice *src, u8 monId);
+void CreateApprenticeMon(struct Pokemon *mon, const struct Apprentice *src, enum TrainerId monId);
 void ConvertPokemonToBattleTowerPokemon(struct Pokemon *mon, struct BattleTowerPokemon *dest);
 enum TrainerPicID GetUnionRoomTrainerPic(void);
 enum TrainerClassID GetUnionRoomTrainerClass(void);
@@ -799,9 +799,12 @@ void CalculateMonStatsCont(struct Pokemon *mon, bool32 updateSpeedStat);
 void BoxMonToMon(const struct BoxPokemon *src, struct Pokemon *dest);
 u8 GetLevelFromMonExp(struct Pokemon *mon);
 u8 GetLevelFromBoxMonExp(struct BoxPokemon *boxMon);
-u16 GiveMoveToMon(struct Pokemon *mon, enum Move move);
-u16 GiveMoveToBoxMon(struct BoxPokemon *boxMon, enum Move move);
-u16 GiveMoveToBattleMon(struct BattlePokemon *mon, enum Move move);
+enum Move GiveMoveToMon(struct Pokemon *mon, enum Move move);
+enum Move GiveMoveToBoxMon(struct BoxPokemon *boxMon, enum Move move);
+void ADMG_UpdateMoveForm(struct BoxPokemon *boxMon);
+u32 ADMG_GetEvolutionTarget(struct Pokemon *mon, u32 mode, u32 item, u32 *canStop);
+u32 ADMG_StartEvolution(u32 slot, u32 mode, u32 item, u32 allowCancel);
+enum Move GiveMoveToBattleMon(struct BattlePokemon *mon, enum Move move);
 void SetMonMoveSlot(struct Pokemon *mon, enum Move move, enum MoveSlot slot);
 void SetBoxMonMoveSlot(struct BoxPokemon *mon, enum Move move, enum MoveSlot slot);
 void SetBattleMonMoveSlot(struct BattlePokemon *mon, enum Move move, enum MoveSlot slot);
@@ -819,7 +822,15 @@ u8 GetBoxMonGender(struct BoxPokemon *boxMon);
 u8 GetGenderFromSpeciesAndPersonality(enum Species species, u32 personality);
 bool32 IsPersonalityFemale(enum Species species, u32 personality);
 enum Species GetUnownSpeciesId(u32 personality);
-void SetMultiuseSpriteTemplateToPokemon(enum Species speciesTag, enum BattlerPosition battlerPosition);
+void SetMultiuseSpriteTemplateToPokemon(enum Species species, enum BattlerPosition battlerPosition);
+
+// Use the species ID as its palette tag through SPECIES_EGG
+// For IDs above SPECIES_EGG, set bit 31 to give added species their own tag range
+#define SPECIES_SPRITE_TAG_BASE 0x80000000
+SHARED_INLINE u32 SpeciesSpriteTag(enum Species species)
+{
+    return species <= SPECIES_EGG ? species : (SPECIES_SPRITE_TAG_BASE | species);
+}
 void SetMultiuseSpriteTemplateToTrainerBack(enum TrainerPicID trainerPicId, enum BattlerPosition battlerPosition);
 void SetMultiuseSpriteTemplateToTrainerFront(enum TrainerPicID trainerPicId, enum BattlerPosition battlerPosition);
 
@@ -835,8 +846,17 @@ u32 GetMonData2(struct Pokemon *mon, s32 field);
 u32 GetBoxMonData3(struct BoxPokemon *boxMon, s32 field, u8 *data);
 u32 GetBoxMonData2(struct BoxPokemon *boxMon, s32 field);
 
-void SetMonData(struct Pokemon *mon, s32 field, const void *dataArg);
-void SetBoxMonData(struct BoxPokemon *boxMon, s32 field, const void *dataArg);
+void (SetMonData)(struct Pokemon *mon, s32 field, const void *dataArg);
+void (SetBoxMonData)(struct BoxPokemon *boxMon, s32 field, const void *dataArg);
+
+// SetMonData and SetBoxMonData read four bytes for these content ID fields
+// When the field is a compile-time constant, the macros below require a pointer
+// to a four-byte value, so the setter won't read past a narrower argument
+#define MON_DATA_IS_ID_FIELD(field) ((field) == MON_DATA_SPECIES || (field) == MON_DATA_HELD_ITEM     || (field) == MON_DATA_MOVE1 || (field) == MON_DATA_MOVE2 || (field) == MON_DATA_MOVE3 || (field) == MON_DATA_MOVE4     || (field) == MON_DATA_MET_LOCATION || (field) == MON_DATA_POKEBALL || (field) == MON_DATA_TERA_TYPE     || (field) == MON_DATA_HIDDEN_NATURE)
+void MonDataIdFieldNeeds32Bits(void) __attribute__((error("This MON_DATA field holds a 32-bit content ID: pass a pointer to a 32-bit value.")));
+#define CHECK_MON_DATA_ARG(field, data) do { if (__builtin_constant_p(field) && MON_DATA_IS_ID_FIELD(field) && sizeof(*(data)) != 4) MonDataIdFieldNeeds32Bits(); } while (0)
+#define SetMonData(mon, field, data) ({ CHECK_MON_DATA_ARG(field, data); (SetMonData)(mon, field, data); })
+#define SetBoxMonData(boxMon, field, data) ({ CHECK_MON_DATA_ARG(field, data); (SetBoxMonData)(boxMon, field, data); })
 void CopyMon(void *dest, void *src, size_t size);
 u8 GiveCapturedMonToPlayer(struct Pokemon *mon);
 u8 CopyMonToPC(struct Pokemon *mon);
@@ -868,11 +888,11 @@ u32 GetSpeciesBaseSpeed(enum Species species);
 u32 GetSpeciesBaseStat(enum Species species, u32 statIndex);
 u32 GetSpeciesBaseStatTotal(enum Species species);
 const struct LevelUpMove *GetSpeciesLevelUpLearnset(enum Species species);
-const u16 *GetSpeciesTeachableLearnset(enum Species species);
-const u16 *GetSpeciesEggMoves(enum Species species);
+const enum Move *GetSpeciesTeachableLearnset(enum Species species);
+const enum Move *GetSpeciesEggMoves(enum Species species);
 bool32 SpeciesHasEggMove(enum Species species, enum Move move);
 const struct Evolution *GetSpeciesEvolutions(enum Species species);
-const u16 *GetSpeciesFormTable(enum Species species);
+const enum Species *GetSpeciesFormTable(enum Species species);
 const struct FormChange *GetSpeciesFormChanges(enum Species species);
 u8 CalculatePPWithBonus(enum Move move, u8 ppBonuses, enum MoveSlot moveIndex);
 void RemoveMonPPBonus(struct Pokemon *mon, enum MoveSlot moveIndex);
@@ -883,9 +903,10 @@ bool8 ExecuteTableBasedItemEffect(struct Pokemon *mon, enum Item item, enum Part
 bool8 PokemonUseItemEffects(struct Pokemon *mon, enum Item item, enum PartySlot partyIndex, enum MoveSlot moveIndex, u8 usedByAI);
 bool8 HealStatusConditions(struct Pokemon *mon, u32 healMask, enum BattlerId battler);
 u8 GetItemEffectParamOffset(enum BattlerId battler, enum Item itemId, u8 effectByte, u8 effectBit);
-u8 GetNature(struct Pokemon *mon);
-u8 GetNatureFromPersonality(u32 personality);
+nature_t GetNature(struct Pokemon *mon);
+nature_t GetNatureFromPersonality(u32 personality);
 enum Species GetGMaxTargetSpecies(enum Species species);
+u32 ADMG_GetFriendshipEvoThreshold(u32 arg1);
 bool32 DoesMonMeetAdditionalConditions(struct Pokemon *mon, const struct EvolutionParam *params, struct Pokemon *tradePartner, enum PartySlot partyId, bool32 *canStopEvo, enum EvoState evoState);
 enum Species GetEvolutionTargetSpecies(struct Pokemon *mon, enum EvolutionMode mode, enum Item evolutionItem, struct Pokemon *tradePartner, bool32 *canStopEvo, enum EvoState evoState);
 bool8 IsMonPastEvolutionLevel(struct Pokemon *mon);
@@ -910,15 +931,15 @@ void EvolutionRenameMon(struct Pokemon *mon, enum Species oldSpecies, enum Speci
 u8 GetPlayerFlankId(void);
 u16 GetLinkTrainerFlankId(u8 linkPlayerId);
 s32 GetBattlerMultiplayerId(u16 id);
-u8 GetTrainerEncounterMusicId(u16 trainerOpponentId);
-u16 ModifyStatByNature(u8 nature, u16 stat, enum Stat statIndex);
+u8 GetTrainerEncounterMusicId(enum TrainerId trainerOpponentId);
+u16 ModifyStatByNature(nature_t nature, u16 stat, enum Stat statIndex);
 void AdjustFriendship(struct Pokemon *mon, u8 event);
 s32 CalculateFriendshipBonuses(struct Pokemon *mon, s32 modifier, enum HoldEffect itemHoldEffect);
 void MonGainEVs(struct Pokemon *mon, enum Species defeatedSpecies);
 u16 GetMonEVCount(struct Pokemon *mon);
 bool8 TryIncrementMonLevel(struct Pokemon *mon);
 bool32 CanLearnTeachableMove(enum Species species, enum Move move);
-u16 SpeciesToPokedexNum(enum Species species);
+u32 SpeciesToPokedexNum(enum Species species);
 bool32 IsSpeciesInRegionalDex(enum Species species);
 bool32 IsSpeciesInKantoDex(enum Species species);
 bool32 IsSpeciesInHoennDex(enum Species species);
@@ -962,11 +983,12 @@ enum Species GetFormSpeciesId(enum Species speciesId, u8 formId);
 u8 GetFormIdFromFormSpeciesId(enum Species formSpeciesId);
 enum Species GetFormChangeTargetSpecies_Internal(struct FormChangeContext ctx);
 bool32 DoesSpeciesHaveFormChangeMethod(enum Species species, enum FormChanges method);
-u16 MonTryLearningNewMoveEvolution(struct Pokemon *mon, bool8 firstMove);
+enum Move MonTryLearningNewMoveEvolution(struct Pokemon *mon, bool8 firstMove);
 void RemoveIVIndexFromList(u8 *ivs, u8 selectedIv);
 void TrySpecialOverworldEvo(void);
 bool32 CheckSpecialOverworldEvo(void);
 bool32 SpeciesHasGenderDifferences(enum Species species);
+const u8 *ADMG_GetFemaleIconSprite(enum Species species);
 bool32 TryFormChange(struct Pokemon *mon, enum FormChanges method, enum BattleTrainer trainer);
 bool32 TryBoxMonFormChange(struct BoxPokemon *boxMon, enum FormChanges method);
 void TryToSetBattleFormChangeMoves(struct Pokemon *mon, enum FormChanges method);
@@ -981,7 +1003,7 @@ enum PokemonCry GetCryIdBySpecies(enum Species species);
 enum Species GetSpeciesPreEvolution(enum Species species);
 void HealPokemon(struct Pokemon *mon);
 void HealBoxPokemon(struct BoxPokemon *boxMon);
-void UpdateDaysPassedSinceFormChange(u16 days);
+void UpdateDaysPassedSinceFormChange(u32 days);
 void TrySetDayLimitToFormChange(struct Pokemon *mon);
 enum Type CheckDynamicMoveType(struct Pokemon *mon, enum Move move, enum BattlerId battler, enum MonState state);
 uq4_12_t GetDynamaxLevelHPMultiplier(u32 dynamaxLevel, bool32 inverseMultiplier);
@@ -1000,56 +1022,57 @@ void ChangePokemonNicknameWithCallback(void (*callback)(void));
 bool32 HasShedinjaHPHandling(enum Species species);
 void ResolveEVs(const u16 *evsTemplate, u8 *evs, bool32 ignoreTotalEvCheck);
 void CreateMonFromTemplate(struct Pokemon *mon, const struct PokemonTemplate *monTemplate);
+void CreateMonFromTemplateWithTrainerId(struct Pokemon *mon, const struct PokemonTemplate *monTemplate, struct OriginalTrainerId trainerId);
 bool32 IsMonValidAndAliveForBattle(struct Pokemon *mon);
 bool32 IsMonValidForBattle(struct Pokemon *mon);
 
-static inline u32 OWE_GetMovementTypeFromSpecies(enum Species speciesId)
+SHARED_INLINE u32 OWE_GetMovementTypeFromSpecies(enum Species speciesId)
 {
     speciesId = SanitizeSpeciesId(speciesId);
     enum OverworldWildEncounterBehaviors behavior = gSpeciesInfo[speciesId].overworldEncounterBehavior;
-    return gOWESpeciesBehavior[behavior].movementType;
+    return ADMG_GetOWEBehaviorForSpecies(speciesId, behavior)->movementType;
 }
 
-static inline u32 OWE_GetViewDistanceFromSpecies(enum Species speciesId)
+SHARED_INLINE u32 OWE_GetViewDistanceFromSpecies(enum Species speciesId)
 {
     speciesId = SanitizeSpeciesId(speciesId);
     enum OverworldWildEncounterBehaviors behavior = gSpeciesInfo[speciesId].overworldEncounterBehavior;
-    return gOWESpeciesBehavior[behavior].viewDistance;
+    return ADMG_GetOWEBehaviorForSpecies(speciesId, behavior)->viewDistance;
 }
 
-static inline u32 OWE_GetViewWidthFromSpecies(enum Species speciesId)
+SHARED_INLINE u32 OWE_GetViewWidthFromSpecies(enum Species speciesId)
 {
     speciesId = SanitizeSpeciesId(speciesId);
     enum OverworldWildEncounterBehaviors behavior = gSpeciesInfo[speciesId].overworldEncounterBehavior;
-    return gOWESpeciesBehavior[behavior].viewWidth;
+    return ADMG_GetOWEBehaviorForSpecies(speciesId, behavior)->viewWidth;
 }
 
-static inline u32 OWE_GetViewActiveDistanceFromSpecies(enum Species speciesId)
+SHARED_INLINE u32 OWE_GetViewActiveDistanceFromSpecies(enum Species speciesId)
 {
     speciesId = SanitizeSpeciesId(speciesId);
     enum OverworldWildEncounterBehaviors behavior = gSpeciesInfo[speciesId].overworldEncounterBehavior;
-    return gOWESpeciesBehavior[behavior].activeDistance;
+    return ADMG_GetOWEBehaviorForSpecies(speciesId, behavior)->activeDistance;
 }
 
-static inline enum SpeedOWE OWE_GetIdleSpeedFromSpecies(enum Species speciesId)
+SHARED_INLINE enum SpeedOWE OWE_GetIdleSpeedFromSpecies(enum Species speciesId)
 {
     speciesId = SanitizeSpeciesId(speciesId);
     enum OverworldWildEncounterBehaviors behavior = gSpeciesInfo[speciesId].overworldEncounterBehavior;
-    return gOWESpeciesBehavior[behavior].idleSpeed;
+    return ADMG_GetOWEBehaviorForSpecies(speciesId, behavior)->idleSpeed;
 }
 
-static inline enum SpeedOWE OWE_GetActiveSpeedFromSpecies(enum Species speciesId)
+SHARED_INLINE enum SpeedOWE OWE_GetActiveSpeedFromSpecies(enum Species speciesId)
 {
     speciesId = SanitizeSpeciesId(speciesId);
     enum OverworldWildEncounterBehaviors behavior = gSpeciesInfo[speciesId].overworldEncounterBehavior;
-    return gOWESpeciesBehavior[behavior].activeSpeed;
+    return ADMG_GetOWEBehaviorForSpecies(speciesId, behavior)->activeSpeed;
 }
 
-static inline enum ReturnToIdleOWE OWE_GetReturnToIdleFromSpecies(enum Species speciesId)
+SHARED_INLINE enum ReturnToIdleOWE OWE_GetReturnToIdleFromSpecies(enum Species speciesId)
 {
     speciesId = SanitizeSpeciesId(speciesId);
     enum OverworldWildEncounterBehaviors behavior = gSpeciesInfo[speciesId].overworldEncounterBehavior;
-    return gOWESpeciesBehavior[behavior].returnToIdle;
+    return ADMG_GetOWEBehaviorForSpecies(speciesId, behavior)->returnToIdle;
 }
 
 #endif // GUARD_POKEMON_H

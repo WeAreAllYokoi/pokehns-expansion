@@ -121,7 +121,7 @@
 	.macro jumpifability battler:req, ability:req, jumpInstr:req
 	.byte B_SCR_OP_JUMPIFABILITY
 	.byte \battler
-	.2byte \ability
+	.4byte \ability @ enum Ability is 32-bit, as Cmd_jumpifability reads it
 	.4byte \jumpInstr
 	.endm
 
@@ -326,7 +326,7 @@
 
 	.macro jumpifabilitypresent ability:req, jumpInstr:req
 	.byte B_SCR_OP_JUMPIFABILITYPRESENT
-	.2byte \ability
+	.4byte \ability @ enum Ability is 32-bit, as Cmd_jumpifabilitypresent reads it
 	.4byte \jumpInstr
 	.endm
 
@@ -910,6 +910,11 @@
 	.4byte \jumpInstr
 	.endm
 
+	.macro jumpifadmgfrlgcontext jumpInstr:req
+	callnative BS_JumpIfADMGFrlgContext
+	.4byte \jumpInstr
+	.endm
+
 	.macro itemrestorehp jumpInstr:req, restoreBattlerInstr:req
 	callnative BS_ItemRestoreHP
 	.4byte \jumpInstr
@@ -1115,7 +1120,7 @@
 
 @ helpful macros
 	.macro setmoveeffect effect:req
-	sethword sMOVE_EFFECT, \effect
+	setword sMOVE_EFFECT, \effect @ enum MoveEffect is 32-bit
 	.endm
 
 	.macro sethword dst:req, value:req
@@ -1394,9 +1399,11 @@
 	.byte \battler
 	.endm
 
-	.macro playmoveanimation move:req
+	.macro playmoveanimation move:req, attacker=BS_ATTACKER, target=BS_TARGET
 	callnative BS_PlayMoveAnimation
 	.2byte \move
+	.byte \attacker
+	.byte \target
 	.endm
 
 	.macro setluckychant failInstr:req
@@ -1430,12 +1437,6 @@
 	.macro jumpiftargetally jumpInstr:req
 	callnative BS_JumpIfTargetAlly
 	.4byte \jumpInstr
-	.endm
-
-	.macro trypsychoshift failInstr:req sleepClauseFailInstr:req
-	callnative BS_TryPsychoShift
-	.4byte \failInstr
-	.4byte \sleepClauseFailInstr
 	.endm
 
 	.macro curestatus battler:req
@@ -1518,7 +1519,7 @@
 
 	.macro jumpifspecies species:req, jumpInstr:req
 	callnative BS_JumpIfSpecies
-	.2byte \species
+	.4byte \species @ enum Species is 32-bit, as BS_JumpIfSpecies reads it
 	.4byte \jumpInstr
 	.endm
 

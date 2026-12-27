@@ -142,15 +142,15 @@ NewSinjoh_Script_TravelMart::
 
 	.align 2
 NewSinjoh_Pokemart_TravelShop:
-	.2byte ITEM_ENERGY_ROOT
-	.2byte ITEM_REVIVAL_HERB
-	.2byte ITEM_HEAL_POWDER
-	.2byte ITEM_ELIXER
-	.2byte ITEM_MAX_REPEL
-	.2byte ITEM_MAX_LURE
-	.2byte ITEM_GREAT_BALL
-	.2byte ITEM_ULTRA_BALL
-	.2byte ITEM_NONE
+	.4byte ITEM_ENERGY_ROOT
+	.4byte ITEM_REVIVAL_HERB
+	.4byte ITEM_HEAL_POWDER
+	.4byte ITEM_ELIXER
+	.4byte ITEM_MAX_REPEL
+	.4byte ITEM_MAX_LURE
+	.4byte ITEM_GREAT_BALL
+	.4byte ITEM_ULTRA_BALL
+	.4byte ITEM_NONE
 
 NewSinjoh_Text_TravelShopGreeting:
 	.string "Welcome to My little Supply Shop.\n"

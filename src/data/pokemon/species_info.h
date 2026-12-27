@@ -1,7 +1,35 @@
+#include "admg_gba_style_aliases.h" // Set up the asset aliases before defining species data
 #include "constants/abilities.h"
 #include "constants/teaching_types.h"
 #include "species_info/shared_dex_text.h"
 #include "species_info/shared_front_pic_anims.h"
+
+// Include the generation selected by P_LVL_UP_LEARNSETS before defining the species tables
+// Their levelUpLearnset fields point to these lists
+#if P_LVL_UP_LEARNSETS >= GEN_9
+#include "level_up_learnsets/gen_9.h" // Scarlet/Violet
+#elif P_LVL_UP_LEARNSETS >= GEN_8
+#include "level_up_learnsets/gen_8.h" // Sword/Shield
+#elif P_LVL_UP_LEARNSETS >= GEN_7
+#include "level_up_learnsets/gen_7.h" // Ultra Sun/Ultra Moon
+#elif P_LVL_UP_LEARNSETS >= GEN_6
+#include "level_up_learnsets/gen_6.h" // Omega Ruby/Alpha Sapphire
+#elif P_LVL_UP_LEARNSETS >= GEN_5
+#include "level_up_learnsets/gen_5.h" // Black 2/White 2
+#elif P_LVL_UP_LEARNSETS >= GEN_4
+#include "level_up_learnsets/gen_4.h" // HeartGold/SoulSilver
+#elif P_LVL_UP_LEARNSETS >= GEN_3
+#include "level_up_learnsets/gen_3.h" // Ruby/Sapphire/Emerald
+#elif P_LVL_UP_LEARNSETS >= GEN_2
+#include "level_up_learnsets/gen_2.h" // Crystal
+#elif P_LVL_UP_LEARNSETS >= GEN_1
+#include "level_up_learnsets/gen_1.h" // Yellow
+#endif
+
+// Standard starting friendship: 50 from Gen 8 onward, 70 before that
+#define STANDARD_FRIENDSHIP ((P_UPDATED_FRIENDSHIP >= GEN_8) ? 50 : 70)
+// Perfect IV count used by legendary species entries: 3 from Gen 6 onward, 0 before that
+#define LEGENDARY_PERFECT_IV_COUNT ((P_LEGENDARY_PERFECT_IVS >= GEN_6) ? 3 : 0)
 
 // Macros for ease of use.
 
@@ -10,13 +38,13 @@
 
 #define ANIM_FRAMES(...) (const union AnimCmd *const[]) { sAnim_GeneralFrame0, (const union AnimCmd[]) { __VA_ARGS__ ANIMCMD_END, }, }
 
-#if P_FOOTPRINTS
+#if ADMG_DEFAULT_P_FOOTPRINTS
 #define FOOTPRINT(sprite) .footprint = gMonFootprint_## sprite,
 #else
 #define FOOTPRINT(sprite)
 #endif
 
-#if B_ENEMY_MON_SHADOW_STYLE >= GEN_4 && P_GBA_STYLE_SPECIES_GFX == FALSE
+#if ADMG_DEFAULT_B_ENEMY_MON_SHADOW_STYLE >= GEN_4 && ADMG_DEFAULT_P_GBA_STYLE_SPECIES_GFX == FALSE // Build the species shadow fields from the configured defaults
 #define SHADOW(x, y, size)  .enemyShadowXOffset = x, .enemyShadowYOffset = y, .enemyShadowSize = size,
 #define NO_SHADOW           .suppressEnemyShadow = TRUE,
 #else
@@ -29,23 +57,19 @@
 
 #define COMP (OW_GFX_COMPRESS == OGC_SMALL ? OBJECT_EVENT_COMPRESSION_SLOW : (OW_GFX_COMPRESS == OGC_FAST ? OBJECT_EVENT_COMPRESSION_FAST : OBJECT_EVENT_COMPRESSION_NONE))
 
-#if OW_POKEMON_OBJECT_EVENTS
-#if OW_PKMN_OBJECTS_SHARE_PALETTES == FALSE
+#if ADMG_DEFAULT_OW_POKEMON_OBJECT_EVENTS
+#if ADMG_DEFAULT_OW_PKMN_OBJECTS_SHARE_PALETTES == FALSE
 #define OVERWORLD_PAL(...)                                        \
     .overworldPalette = DEFAULT(NULL, __VA_ARGS__),               \
     .overworldShinyPalette = DEFAULT_2(NULL, __VA_ARGS__),        \
     .overworldShinyPaletteModern = DEFAULT_3(NULL, __VA_ARGS__),
-#if P_GENDER_DIFFERENCES
 #define OVERWORLD_PAL_FEMALE(...)                                 \
     .overworldPaletteFemale = DEFAULT(NULL, __VA_ARGS__),         \
     .overworldShinyPaletteFemale = DEFAULT_2(NULL, __VA_ARGS__),
 #else
-#define OVERWORLD_PAL_FEMALE(...)
-#endif //P_GENDER_DIFFERENCES
-#else
 #define OVERWORLD_PAL(...)
 #define OVERWORLD_PAL_FEMALE(...)
-#endif //OW_PKMN_OBJECTS_SHARE_PALETTES == FALSE
+#endif //ADMG_DEFAULT_OW_PKMN_OBJECTS_SHARE_PALETTES == FALSE
 
 #define OVERWORLD_DATA(picTable, _size, shadow, _tracks, _anims)                                                                     \
 {                                                                                                                                       \
@@ -70,20 +94,16 @@
     .overworldData = OVERWORLD_DATA(objEventPic, _size, shadow, _tracks, _anims),                   \
     OVERWORLD_PAL(__VA_ARGS__)
 
-#if P_GENDER_DIFFERENCES
 #define OVERWORLD_FEMALE(objEventPic, _size, shadow, _tracks, _anims, ...)                          \
     .overworldDataFemale = OVERWORLD_DATA(objEventPic, _size, shadow, _tracks, _anims),             \
     OVERWORLD_PAL_FEMALE(__VA_ARGS__)
-#else
-#define OVERWORLD_FEMALE(...)
-#endif //P_GENDER_DIFFERENCES
 
 #else
 #define OVERWORLD(...)
 #define OVERWORLD_FEMALE(...)
 #define OVERWORLD_PAL(...)
 #define OVERWORLD_PAL_FEMALE(...)
-#endif //OW_POKEMON_OBJECT_EVENTS
+#endif //ADMG_DEFAULT_OW_POKEMON_OBJECT_EVENTS
 
 // Maximum value for a female Pokémon is 254 (MON_FEMALE) which is 100% female.
 // 255 (MON_GENDERLESS) is reserved for genderless Pokémon.
@@ -126,7 +146,7 @@ const struct SpeciesInfo gSpeciesInfo[] =
         .pokemonJumpType = PKMN_JUMP_TYPE_NONE,
         FOOTPRINT(QuestionMark)
         SHADOW(-1, 0, SHADOW_SIZE_M)
-    #if OW_POKEMON_OBJECT_EVENTS
+    #if ADMG_DEFAULT_OW_POKEMON_OBJECT_EVENTS
         .overworldData = {
             .tileTag = TAG_NONE,
             .paletteTag = OBJ_EVENT_PAL_TAG_SUBSTITUTE,
@@ -223,7 +243,6 @@ const struct SpeciesInfo gSpeciesInfo[] =
         .backPic = gMonBackPic_CircledQuestionMark,
         .backPicSize = MON_COORDS_SIZE(64, 64),
         .backPicYOffset = 7,
-#if P_GENDER_DIFFERENCES
         .frontPicFemale = gMonFrontPic_CircledQuestionMark,
         .frontPicSizeFemale = MON_COORDS_SIZE(64, 64),
         .backPicFemale = gMonBackPic_CircledQuestionMarkF,
@@ -232,7 +251,6 @@ const struct SpeciesInfo gSpeciesInfo[] =
         .shinyPaletteFemale = gMonShinyPalette_CircledQuestionMarkF,
         .iconSpriteFemale = gMonIcon_QuestionMarkF,
         .iconPalIndexFemale = 1,
-#endif //P_GENDER_DIFFERENCES
         .backAnimId = BACK_ANIM_NONE,
         .palette = gMonPalette_CircledQuestionMark,
         .shinyPalette = gMonShinyPalette_CircledQuestionMark,

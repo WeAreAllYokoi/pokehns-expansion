@@ -1,4 +1,6 @@
 #include "global.h"
+#include "admg_feature_policies.h"
+#include "admg_battle_intro.h"
 #include "battle.h"
 #include "battle_controllers.h"
 #include "battle_ai_main.h"
@@ -60,7 +62,7 @@ static struct CompressedSpriteSheet GetSinglesOpponentHealthbox(void)
 {
     if (UseGen4BattleUI())
         return (struct CompressedSpriteSheet){ gHealthboxSinglesOpponentGfxGen4, 0x1000, TAG_HEALTHBOX_OPPONENT1_TILE };
-    else if (B_HP_PERCENTAGE_DISPLAY)
+    else if (ADMG_GetFeaturePolicy(ADMG_POLICY_ENEMY_HP_PERCENTAGE))
         return (struct CompressedSpriteSheet){ gHealthboxSinglesOpponentLargeGfx, 0x1000, TAG_HEALTHBOX_OPPONENT1_TILE };
     else
         return (struct CompressedSpriteSheet){ gHealthboxSinglesOpponentGfxGen3, 0x1000, TAG_HEALTHBOX_OPPONENT1_TILE };
@@ -876,6 +878,8 @@ bool8 BattleInitAllSprites(u8 *state1, u8 *battler)
             gHealthboxSpriteIds[*battler] = CreateSafariPlayerHealthboxSprites();
         else
             gHealthboxSpriteIds[*battler] = CreateBattlerHealthboxSprites(*battler);
+        if (ADMG_IsBattleIntroActive()) // it would show until it's hidden below
+            SetHealthboxSpriteInvisible(gHealthboxSpriteIds[*battler]);
 
         (*battler)++;
         if (*battler == gBattlersCount)
@@ -1054,11 +1058,11 @@ void BattleLoadSubstituteOrMonSpriteGfx(enum BattlerId battler, bool8 loadMonSpr
             position = GetBattlerPosition(battler);
 
         if (IsContest())
-            DecompressDataWithHeaderVram(gBattleAnimSpriteGfx_SubstituteBack, gMonSpritesGfxPtr->spritesGfx[position]);
+            DecompressDataWithHeaderVram((P_GBA_STYLE_SPECIES_GFX ? gBattleAnimSpriteGfx_SubstituteBack_Gba : gBattleAnimSpriteGfx_SubstituteBack), gMonSpritesGfxPtr->spritesGfx[position]);
         else if (!IsOnPlayerSide(battler))
-            DecompressDataWithHeaderVram(gBattleAnimSpriteGfx_Substitute, gMonSpritesGfxPtr->spritesGfx[position]);
+            DecompressDataWithHeaderVram((P_GBA_STYLE_SPECIES_GFX ? gBattleAnimSpriteGfx_Substitute_Gba : gBattleAnimSpriteGfx_Substitute), gMonSpritesGfxPtr->spritesGfx[position]);
         else
-            DecompressDataWithHeaderVram(gBattleAnimSpriteGfx_SubstituteBack, gMonSpritesGfxPtr->spritesGfx[position]);
+            DecompressDataWithHeaderVram((P_GBA_STYLE_SPECIES_GFX ? gBattleAnimSpriteGfx_SubstituteBack_Gba : gBattleAnimSpriteGfx_SubstituteBack), gMonSpritesGfxPtr->spritesGfx[position]);
 
         for (u32 i = 1; i < 2; i++)
         {
@@ -1066,7 +1070,7 @@ void BattleLoadSubstituteOrMonSpriteGfx(enum BattlerId battler, bool8 loadMonSpr
         }
 
         palOffset = OBJ_PLTT_ID(battler);
-        LoadPalette(gBattleAnimSpritePal_Substitute, palOffset, PLTT_SIZE_4BPP);
+        LoadPalette((P_GBA_STYLE_SPECIES_GFX ? gBattleAnimSpritePal_Substitute_Gba : gBattleAnimSpritePal_Substitute), palOffset, PLTT_SIZE_4BPP);
     }
     else
     {
@@ -1108,7 +1112,7 @@ void HandleLowHpMusicChange(struct Pokemon *mon, enum BattlerId battler)
         if (!gBattleSpritesDataPtr->battlerData[battler].lowHpSong)
         {
             if (!gBattleSpritesDataPtr->battlerData[GetPartnerBattler(battler)].lowHpSong)
-                PlaySE(SE_LOW_HEALTH);
+                ADMG_PlayLowHealthBeep();
             gBattleSpritesDataPtr->battlerData[battler].lowHpSong = 1;
         }
     }
@@ -1117,12 +1121,12 @@ void HandleLowHpMusicChange(struct Pokemon *mon, enum BattlerId battler)
         gBattleSpritesDataPtr->battlerData[battler].lowHpSong = 0;
         if (!IsDoubleBattle())
         {
-            m4aSongNumStop(SE_LOW_HEALTH, FlagGet(FLAG_SYS_GBS_ENABLED));
+            ADMG_StopLowHealthBeep();
             return;
         }
         if (IsDoubleBattle() && !gBattleSpritesDataPtr->battlerData[GetPartnerBattler(battler)].lowHpSong)
         {
-            m4aSongNumStop(SE_LOW_HEALTH, FlagGet(FLAG_SYS_GBS_ENABLED));
+            ADMG_StopLowHealthBeep();
             return;
         }
     }
@@ -1136,7 +1140,7 @@ void BattleStopLowHpSound(void)
     if (IsDoubleBattle())
         gBattleSpritesDataPtr->battlerData[GetPartnerBattler(playerBattler)].lowHpSong = 0;
 
-    m4aSongNumStop(SE_LOW_HEALTH, FlagGet(FLAG_SYS_GBS_ENABLED));
+    ADMG_StopLowHealthBeep();
 }
 
 void HandleBattleLowHpMusicChange(void)

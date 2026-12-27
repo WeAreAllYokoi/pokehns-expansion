@@ -382,18 +382,12 @@ static const u8 sMapSectionToThemeId[MAPSEC_COUNT - KANTO_MAPSEC_COUNT - 1] =
 };
 #endif // !IS_HNS
 
-#if OW_POPUP_GENERATION == GEN_5
+// Gen 5 assets are always built: OW_POPUP_GENERATION is chosen at run time
 // Gen5 assets
 static const u8 sMapPopUpTilesPrimary_BW[] = INCGFX_U8("graphics/map_popup/bw/bw_primary.png", ".4bpp");
 static const u8 sMapPopUpTilesSecondary_BW[] = INCGFX_U8("graphics/map_popup/bw/bw_secondary.png", ".4bpp");
 static const u16 sMapPopUpTilesPalette_BW_Black[16] = INCGFX_U16("graphics/map_popup/bw/black.pal", ".gbapal");
 static const u16 sMapPopUpTilesPalette_BW_White[16] = INCGFX_U16("graphics/map_popup/bw/white.pal", ".gbapal");
-#else
-static const u8 sMapPopUpTilesPrimary_BW[] = {0};
-static const u8 sMapPopUpTilesSecondary_BW[] = {0};
-static const u16 sMapPopUpTilesPalette_BW_Black[] = {0};
-static const u16 sMapPopUpTilesPalette_BW_White[] = {0};
-#endif
 
 static const u8 sRegionMapSectionId_To_PopUpThemeIdMapping_BW[] =
 {
@@ -770,7 +764,7 @@ static void ShowMapNamePopUpWindow(void)
     u8 *withoutPrefixPtr;
     u8 x;
     const u8 *mapDisplayHeaderSource;
-    u8 mapNamePopUpWindowId, secondaryPopUpWindowId;
+    u8 mapNamePopUpWindowId = 0, secondaryPopUpWindowId = 0; // Only used for the Gen 5 popup
 
     if (CurrentBattlePyramidLocation() != PYRAMID_LOCATION_NONE)
     {
@@ -866,13 +860,23 @@ static void LoadMapNamePopUpWindowBg(void)
     u8 popUpThemeId;
     u8 popupWindowId = GetMapNamePopUpWindowId();
     mapsec_u16_t regionMapSectionId = gMapHeader.regionMapSectionId;
-    u8 secondaryPopUpWindowId;
+    u8 secondaryPopUpWindowId = 0; // Only used for the Gen 5 popup
 
     if (OW_POPUP_GENERATION == GEN_5)
         secondaryPopUpWindowId = GetSecondaryPopUpWindowId();
 
-#if !IS_HNS
-    if (regionMapSectionId >= KANTO_MAPSEC_START)
+    const struct ADMG_AddedMapSection *added = GetAddedMapSection(regionMapSectionId);
+
+#if IS_HNS
+    if (regionMapSectionId >= FIRST_ADDED_MAPSEC)
+        regionMapSectionId = 0;
+#else
+
+    if (regionMapSectionId >= FIRST_ADDED_MAPSEC)
+    {
+        regionMapSectionId = 0; // an added section's theme is in its row
+    }
+    else if (regionMapSectionId >= KANTO_MAPSEC_START)
     {
         if (regionMapSectionId > KANTO_MAPSEC_END)
             regionMapSectionId -= KANTO_MAPSEC_COUNT;
@@ -883,7 +887,7 @@ static void LoadMapNamePopUpWindowBg(void)
 
     if (OW_POPUP_GENERATION == GEN_5)
     {
-        popUpThemeId = sRegionMapSectionId_To_PopUpThemeIdMapping_BW[regionMapSectionId];
+        popUpThemeId = added != NULL ? MAPPOPUP_THEME_BW_DEFAULT : sRegionMapSectionId_To_PopUpThemeIdMapping_BW[regionMapSectionId];
         switch (popUpThemeId)
         {
         // add additional gen 5-style pop-up themes as cases here
@@ -903,7 +907,7 @@ static void LoadMapNamePopUpWindowBg(void)
     }
     else
     {
-        popUpThemeId = sMapSectionToThemeId[regionMapSectionId];
+        popUpThemeId = added != NULL && added->popupTheme < ARRAY_COUNT(sMapPopUp_Table) ? added->popupTheme : sMapSectionToThemeId[regionMapSectionId];
         LoadBgTiles(GetWindowAttribute(popupWindowId, WINDOW_BG), sMapPopUp_OutlineTable[popUpThemeId], 0x400, 0x21D);
         CallWindowFunction(popupWindowId, DrawMapNamePopUpFrame);
         PutWindowTilemap(popupWindowId);

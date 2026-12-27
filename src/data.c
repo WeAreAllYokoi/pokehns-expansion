@@ -229,16 +229,22 @@ const union AnimCmd *const gAnims_Trainer[] ={
 
 #if !TESTING
 const struct Trainer gTrainers[DIFFICULTY_COUNT][TRAINERS_COUNT] =
+#else
+/* Retain full ordinary content alongside the original test override provider. */
+const struct Trainer gADMG_HoennTrainers[DIFFICULTY_COUNT][TRAINERS_COUNT_EMERALD] =
+#endif
 {
-#if IS_FRLG
-#include "data/trainers_frlg.h"
-#elif IS_HNS
+#if IS_HNS && !TESTING
 #include "data/trainers_hns.h"
 #else
 #include "data/trainers.h"
 #endif
 };
-#endif
+
+const struct Trainer gADMG_KantoTrainers[DIFFICULTY_COUNT][TRAINERS_COUNT_FRLG] =
+{
+#include "data/trainers_frlg.h"
+};
 
 #include "data/trainer_approach_music.h"
 

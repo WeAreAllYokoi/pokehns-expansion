@@ -1,4 +1,8 @@
 #include "global.h"
+#include "admg_feature_bindings.h"
+#include "admg_registry.h"
+#include "admg_state.h"
+#include "constants/admg_config_extra.h"
 #include "assertf.h"
 #include "battle.h"
 #include "battle_set_effect.h"
@@ -257,7 +261,7 @@ static void HandleSetEffectUproar(struct BattleCalcValues *cv, struct SetEffect 
     {
         gBattleMons[se->effectBattler].volatiles.multipleTurns = TRUE;
         gLockedMoves[se->effectBattler] = cv->move;
-        gBattleMons[se->effectBattler].volatiles.uproarTurns = B_UPROAR_TURNS >= GEN_5
+        gBattleMons[se->effectBattler].volatiles.uproarTurns = GetConfig(B_UPROAR_TURNS) >= GEN_5
                                                              ? B_UPROAR_TURN_COUNT - 2
                                                              : RandomUniform(RNG_CONFUSION_TURNS, 2, B_UPROAR_TURN_COUNT);
 
@@ -462,7 +466,7 @@ static void HandleSetEffectRemoveStatus(struct BattleCalcValues *cv, struct SetE
 {
     if (cv->onlyChecking) return;
 
-    bool32 canCureNonVolatile = (NumAffectedSpreadMoveTargets() > 1 || !IsMoveEffectBlockedByTarget(cv->abilities[se->effectBattler]));
+    bool32 canCureNonVolatile = (NumAffectedSpreadMoveTargets() > 1 || !IsMoveEffectBlockedByTarget(se->effectBattler, cv->abilities[se->effectBattler], cv->holdEffects[se->effectBattler]));
     u32 argStatus = GetMoveEffectArg_Status(cv->move);
     CureNonVolatile(cv, se, argStatus, canCureNonVolatile);
 }
@@ -620,7 +624,7 @@ static void HandleSetEffectIncinerate(struct BattleCalcValues *cv, struct SetEff
         return;
 
     if (gItemsInfo[gBattleMons[se->effectBattler].item].pocket == POCKET_BERRIES
-     || (B_INCINERATE_GEMS >= GEN_6 && GetItemHoldEffect(gBattleMons[se->effectBattler].item) == HOLD_EFFECT_GEMS))
+     || (GetConfig(B_INCINERATE_GEMS) >= GEN_6 && GetItemHoldEffect(gBattleMons[se->effectBattler].item) == HOLD_EFFECT_GEMS))
     {
         gLastUsedItem = gBattleMons[se->effectBattler].item;
         gBattleMons[se->effectBattler].item = ITEM_NONE;
@@ -838,7 +842,7 @@ static void SetEffectHealBlock(struct BattleCalcValues *cv, struct SetEffect *se
 
 static void HandleSetEffectHealBlock(struct BattleCalcValues *cv, struct SetEffect *se)
 {
-    SetEffectHealBlock(cv, se, 5);
+    SetEffectHealBlock(cv, se, B_HEAL_BLOCK_TIMER);
 }
 
 static void HandleSetEffectPsychicNoise(struct BattleCalcValues *cv, struct SetEffect *se)
@@ -1078,7 +1082,7 @@ static void HandleSetEffectFling(struct BattleCalcValues *cv, struct SetEffect *
 
         enum HoldEffect holdEffect = GetItemHoldEffect(item);
 
-        if (IsMoveEffectBlockedByTarget(cv->abilities[se->effectBattler]))
+        if (IsMoveEffectBlockedByTarget(se->effectBattler, cv->abilities[se->effectBattler], cv->holdEffects[se->effectBattler]))
         {
             BattleScriptPushAndSet(se->script, BattleScript_FlingBlockedByShieldDust);
             return;
@@ -1622,7 +1626,7 @@ static bool32 HasValidMoveToReducePP(enum BattlerId battler, u32 *moveSlot, enum
         }
     }
 
-    bool32 spiteThreshold = (B_CAN_SPITE_FAIL >= GEN_4 ? 0 : 1);
+    bool32 spiteThreshold = (GetConfig(B_CAN_SPITE_FAIL) >= GEN_4 ? 0 : 1);
     if (*moveSlot == MAX_MON_MOVES || gBattleMons[battler].pp[*moveSlot] <= spiteThreshold)
         return FALSE;
 
@@ -1634,14 +1638,14 @@ static void HandleSetEffectSpite(struct BattleCalcValues *cv, struct SetEffect *
     u32 moveSlot = MAX_MON_MOVES;
     enum Move lastMove = gLastMoves[se->effectBattler];
 
-    if (!IsMoveValid(gLastMoves[se->effectBattler]) 
+    if (!IsMoveValid(gLastMoves[se->effectBattler])
      || !HasValidMoveToReducePP(se->effectBattler, &moveSlot, lastMove))
     {
         SetEffectFail(BattleScript_ButItFailedRet, cv->isStatusMove);
     }
     else if (!cv->onlyChecking)
     {
-        s32 ppToDeduct = B_PP_REDUCED_BY_SPITE >= GEN_4 ? 4 : (RandomUniform(RNG_SPITE_PP_REDUCTION, 0, 3) + 2);
+        s32 ppToDeduct = GetConfig(B_PP_REDUCED_BY_SPITE) >= GEN_4 ? 4 : (RandomUniform(RNG_SPITE_PP_REDUCTION, 0, 3) + 2);
 
         if (IsMaxMove(cv->move)) // G-Max Depletion only deducts 2 PP.
             ppToDeduct = 2;
@@ -1805,7 +1809,7 @@ static void HandleSetEffectBreakScreen(struct BattleCalcValues *cv, struct SetEf
 {
     enum BattleSide side;
 
-    if (B_BRICK_BREAK >= GEN_4)
+    if (GetConfig(B_BRICK_BREAK) >= GEN_4)
         side = GetBattlerSide(cv->battlerDef); // From Gen 4 onwards, Brick Break can remove screens on the user's side if used on an ally
     else
         side = GetBattlerSide(cv->battlerAtk) ^ BIT_SIDE;
@@ -1814,7 +1818,7 @@ static void HandleSetEffectBreakScreen(struct BattleCalcValues *cv, struct SetEf
     {
         bool32 failed;
 
-        if (B_BRICK_BREAK >= GEN_5)
+        if (GetConfig(B_BRICK_BREAK) >= GEN_5)
             failed = gBattleStruct->moveResultFlags[cv->battlerDef] & MOVE_RESULT_NO_EFFECT;
         else
             failed = FALSE;
@@ -1886,7 +1890,7 @@ static void HandleSetEffectBeatUpMessage(struct BattleCalcValues *cv, struct Set
     }
     else
     {
-        PREPARE_MON_NICK_WITH_PREFIX_BUFFER(gBattleTextBuff1, cv->battlerAtk, gBattleStruct->beatUpSpecies[gBattleStruct->beatUpSlot])
+        PREPARE_MON_NICK_WITH_PREFIX_BUFFER(gBattleTextBuff1, cv->battlerAtk, (u8)gBattleStruct->beatUpSpecies[gBattleStruct->beatUpSlot])
         BattleScriptPush(se->script);
         gBattlescriptCurrInstr = BattleScript_BeatUpAttackMessage;
     }
@@ -1909,8 +1913,6 @@ static void HandleSetEffectSpeedSwap(struct BattleCalcValues *cv, struct SetEffe
 
     u32 temp;
     SWAP(gBattleMons[cv->battlerAtk].speed, gBattleMons[se->effectBattler].speed, temp);
-    gBattleMons[cv->battlerAtk].volatiles.speedSwapped = TRUE;
-    gBattleMons[se->effectBattler].volatiles.speedSwapped = TRUE;
     PrepareStringBattleWithWait(STRINGID_ATTACKERSWITCHEDSTATWITHTARGET, se->effectBattler);
     BattleScriptPushAndSet(se->script, BattleScript_WaitMessage);
 }
@@ -2142,7 +2144,7 @@ static void HandleSetEffectEncore(struct BattleCalcValues *cv, struct SetEffect 
 {
     enum BattlerId aromaVeilBattler = B_BATTLER_0;
     enum Move lastMove = gLastMoves[se->effectBattler];
-    s32 moveIndex;
+    enum MoveSlot moveIndex;
 
     if (IsMaxMove(lastMove) && GetActiveGimmick(se->effectBattler) != GIMMICK_DYNAMAX)
     {
@@ -2232,7 +2234,7 @@ static void HandleSetEffectPerishSong(struct BattleCalcValues *cv, struct SetEff
     else if (!cv->onlyChecking)
     {
         gBattleMons[se->effectBattler].volatiles.perishSong = TRUE;
-        gBattleMons[se->effectBattler].volatiles.perishSongTimer = 3;
+        gBattleMons[se->effectBattler].volatiles.perishSongTimer = B_PERISH_SONG_TIMER; // Start the countdown from the current B_PERISH_SONG_TIMER setting
         if (!gBattleStruct->messagePrinted)
         {
             gBattleStruct->messagePrinted = TRUE;
@@ -2322,7 +2324,7 @@ static void TrySubstitute(struct BattleCalcValues *cv, struct SetEffect *se)
 
     if (se->moveEffect == MOVE_EFFECT_SUBSTITUTE)
     {
-        hp = GetNonDynamaxMaxHP(se->effectBattler) / factor;
+        hp = max(1, GetNonDynamaxMaxHP(se->effectBattler) / factor);
     }
     else // Shed Tail
     {
@@ -2415,7 +2417,7 @@ static void HandleSetEffectTorment(struct BattleCalcValues *cv, struct SetEffect
     {
         gBattleMons[se->effectBattler].volatiles.torment = TRUE;
         if (IsMaxMove(cv->move))
-            gBattleMons[se->effectBattler].volatiles.tormentTimer = 3;
+            gBattleMons[se->effectBattler].volatiles.tormentTimer = B_TORMENT_TIMER;
         PrepareStringBattleWithWait(STRINGID_PKMNSUBJECTEDTOTORMENT, se->effectBattler);
         BattleScriptPushAndSet(se->script, BattleScript_WaitMessage);
     }
@@ -2465,7 +2467,7 @@ static void HandleSetEffectConversion(struct BattleCalcValues *cv, struct SetEff
         return;
     }
 
-    if (B_UPDATED_CONVERSION >= GEN_6)
+    if (GetConfig(B_UPDATED_CONVERSION) >= GEN_6)
     {
         type = GetMoveType(gBattleMons[se->effectBattler].moves[firstMoveSlot]);
         if (!IsValidConversionType(se->effectBattler, type))
@@ -2518,17 +2520,17 @@ static void HandleSetEffectConversion(struct BattleCalcValues *cv, struct SetEff
     }
 }
 
-static u32 GetResistTypes(enum Type typeToCheck)
+static u64 GetResistTypes(enum Type typeToCheck)
 {
-    u32 resistTypes = 0;
+    u64 resistTypes = 0;
 
-    for (u32 i = 0; i < NUMBER_OF_MON_TYPES; i++) // Find all types that resist.
+    for (u32 i = 0; i < RUNTIME_TYPES_COUNT; i = NEXT_TYPE_ID(i)) // Find all types that resist.
     {
         switch (GetTypeModifier(typeToCheck, i))
         {
         case UQ_4_12(0):
         case UQ_4_12(0.5):
-            resistTypes |= 1u << i;
+            resistTypes |= 1ull << i;
             break;
         }
     }
@@ -2557,7 +2559,7 @@ static void HandleSetEffectConversion2(struct BattleCalcValues *cv, struct SetEf
         typeToCheck = gLastUsedMoveType[se->effectBattler];
     }
 
-    u32 resistTypes = GetResistTypes(typeToCheck);
+    u64 resistTypes = GetResistTypes(typeToCheck);
 
     if (moveToCheck == MOVE_NONE
      || moveToCheck == MOVE_UNAVAILABLE
@@ -2575,13 +2577,16 @@ static void HandleSetEffectConversion2(struct BattleCalcValues *cv, struct SetEf
 
         while (resistTypes != 0)
         {
-            type = Random() % NUMBER_OF_MON_TYPES;
-            if (!(resistTypes & 1u << type))
+            // Draw from the built-in and added types, skipping the IDs between them
+            type = Random() % (NUMBER_OF_MON_TYPES + ADDED_ROWS(RUNTIME_TYPES_COUNT, FIRST_ADDED_TYPE));
+            if (type >= NUMBER_OF_MON_TYPES)
+                type = type - NUMBER_OF_MON_TYPES + FIRST_ADDED_TYPE;
+            if (!(resistTypes & 1ull << type))
                 continue;
 
             if (IS_BATTLER_OF_TYPE(cv->battlerAtk, type))
             {
-                resistTypes &= ~(1u << type); // Type resists, but the user is already of this type.
+                resistTypes &= ~(1ull << type); // Type resists, but the user is already of this type.
                 continue;
             }
 
@@ -2711,7 +2716,7 @@ void TryTransformBattler(enum BattlerId battlerAtk, enum BattlerId battlerDef)
     gBattleMons[battlerAtk].volatiles.transformedMonSpecies = gBattleMons[battlerAtk].species;
     gBattleMons[battlerAtk].volatiles.transformedMonPID = gBattleMons[battlerDef].personality;
 
-    if (B_TRANSFORM_SHINY >= GEN_4)
+    if (GetConfig(B_TRANSFORM_SHINY) >= GEN_4)
         gBattleMons[battlerAtk].volatiles.isTransformedMonShiny = gBattleMons[battlerDef].isShiny;
     else
         gBattleMons[battlerAtk].volatiles.isTransformedMonShiny = gBattleMons[battlerAtk].isShiny;
@@ -3055,7 +3060,9 @@ static void HandleSetEffectPsychoShift(struct BattleCalcValues *cv, struct SetEf
 
         gBattleScripting.savedStringId = GetStatus1String(attackerStatus);
 
-        TryActivateSleepClause(se->effectBattler, gBattlerPartyIndexes[se->effectBattler]);
+        if (attackerStatus & STATUS1_SLEEP)
+            TryActivateSleepClause(se->effectBattler, gBattlerPartyIndexes[se->effectBattler]);
+
         TrySynchronizeActivation(cv->battlerAtk, se->effectBattler, synchronizeEffect);
 
         BattleScriptPushAndSet(se->script, BattleScript_MoveEffectPsychoShift);
@@ -3243,7 +3250,7 @@ static void HandleSetEffectTrick(struct BattleCalcValues *cv, struct SetEffect *
     enum Item oldItemDef = gBattleMons[se->effectBattler].item;
 
     bool32 notRegularBattleType = (BATTLE_TYPE_LINK | BATTLE_TYPE_EREADER_TRAINER | BATTLE_TYPE_FRONTIER | BATTLE_TYPE_SECRET_BASE | BATTLE_TYPE_RECORDED_LINK);
-    bool32 battleTypeTrainer = (B_TRAINERS_KNOCK_OFF_ITEMS == TRUE ? BATTLE_TYPE_TRAINER : 0);
+    bool32 battleTypeTrainer = (GetConfig(B_TRAINERS_KNOCK_OFF_ITEMS) == TRUE ? BATTLE_TYPE_TRAINER : 0);
 
     bool32 opponentCantSwapItems = (HasAnyBattleFlags(BATTLE_TYPE_TRAINER_HILL))
                                 || (!IsOnPlayerSide(cv->battlerAtk) && !HasAnyBattleFlags(notRegularBattleType | battleTypeTrainer));
@@ -3512,7 +3519,7 @@ static void HandleSetEffectQuash(struct BattleCalcValues *cv, struct SetEffect *
             calcValues.battlerAtk = gBattlerByTurnOrder[turnOrder];
             calcValues.battlerDef = gBattlerByTurnOrder[nextTurnOrder];
 
-            if (B_QUASH_TURN_ORDER < GEN_8 || GetWhichBattlerFaster(&calcValues, FALSE) == -1)
+            if (GetConfig(B_QUASH_TURN_ORDER) < GEN_8 || GetWhichBattlerFaster(&calcValues, FALSE) == -1)
                 SwapTurnOrder(turnOrder, nextTurnOrder);
             else
                 break;
@@ -3547,12 +3554,12 @@ static void HandleSetEffectAfterYou(struct BattleCalcValues *cv, struct SetEffec
 
 static void HandleSetEffectReflectType(struct BattleCalcValues *cv, struct SetEffect *se)
 {
-    enum Species targetBaseSpecies = GetBaseSpecies(gBattleMons[se->effectBattler].species);
+    enum Species userBaseSpecies = GetBaseSpecies(gBattleMons[cv->battlerAtk].species);
     enum Type targetTypes[3];
     GetBattlerTypes(se->effectBattler, FALSE, targetTypes);
 
-    bool32 speciesTypeImmutable = targetBaseSpecies == SPECIES_ARCEUS
-                               || targetBaseSpecies == SPECIES_SILVALLY;
+    bool32 speciesTypeImmutable = userBaseSpecies == SPECIES_ARCEUS
+                               || userBaseSpecies == SPECIES_SILVALLY;
 
     bool32 isTeraActive = GetActiveGimmick(cv->battlerAtk) == GIMMICK_TERA;
 
@@ -3641,7 +3648,7 @@ static bool32 DoesRoarFail(enum BattlerId battlerAtk, enum BattlerId effectBattl
         return TRUE;
 
     // TODO: This looks incorrect. it probably should be in doubles only for wild battle mon
-    if (FlagGet(WE_FLAG_NO_RUNNING))
+    if (FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_WE_FLAG_NO_RUNNING)))
         return TRUE;
 
     if (gBattleStruct->battlerState[effectBattler].commanderSpecies != SPECIES_NONE
@@ -3900,7 +3907,7 @@ static void HandleSetEffectCureNonVolatile(struct BattleCalcValues *cv, struct S
 
 static void HandleSetEffectFollowMe(struct BattleCalcValues *cv, struct SetEffect *se)
 {
-    if (B_UPDATED_MOVE_DATA >= GEN_8 && !IsDoubleBattle())
+    if (GetConfig(B_UPDATED_MOVE_DATA) >= GEN_8 && !IsDoubleBattle())
     {
         se->effectFailed = TRUE; // failure message handled in move resolution
     }
@@ -4018,7 +4025,7 @@ static void HandleSetEffectMimic(struct BattleCalcValues *cv, struct SetEffect *
     }
     else if (!cv->onlyChecking)
     {
-        gChosenMove = 0xFFFF;
+        gChosenMove = MOVE_UNAVAILABLE; // upstream's 0xFFFF, the 16-bit form; moves are 32-bit here
         gBattleMons[cv->battlerAtk].moves[gCurrMovePos] = moveToMimic;
         u32 pp = GetMovePP(moveToMimic);
         gBattleMons[cv->battlerAtk].pp[gCurrMovePos] = min(pp, 5);
@@ -4080,7 +4087,7 @@ static void HandleSetEffectInstruct(struct BattleCalcValues *cv, struct SetEffec
      || IsInstructBannedChargingMove(battlerDef)
      || gBattleMons[battlerDef].volatiles.bideTurns != 0
      || gBattleMons[battlerDef].volatiles.semiInvulnerable == STATE_SKY_DROP_TARGET
-     || gBattleMoveEffects[GetMoveEffect(move)].twoTurnEffect
+     || GetBattleMoveEffectInfo(GetMoveEffect(move))->twoTurnEffect
      || (GetActiveGimmick(battlerDef) == GIMMICK_DYNAMAX)
      || IsZMove(move)
      || IsMaxMove(move)
@@ -4358,7 +4365,7 @@ static bool32 ShouldTryToApplyEffect(struct BattleCalcValues *cv, struct SetEffe
     if (cv->isStatusMove)
         return TRUE;
 
-    if (!se->primary && !affectsUser && IsMoveEffectBlockedByTarget(cv->abilities[se->effectBattler]))
+    if (!se->primary && !affectsUser && IsMoveEffectBlockedByTarget(se->effectBattler, cv->abilities[se->effectBattler], cv->holdEffects[se->effectBattler]))
         return FALSE;
 
     if (!se->primary
@@ -4518,7 +4525,7 @@ static inline enum MoveEffect GetSynchronizeEffect(u32 status)
     if (status & STATUS1_BURN)         return MOVE_EFFECT_BURN;
     if (status & STATUS1_PARALYSIS)    return MOVE_EFFECT_PARALYSIS;
     if (status & STATUS1_SLEEP)        return MOVE_EFFECT_SLEEP;
-    if (status & STATUS1_FROSTBITE)    return MOVE_EFFECT_FREEZE_OR_FROSTBITE;
+    if (status & STATUS1_FROSTBITE)    return MOVE_EFFECT_FROSTBITE; // The status is already frostbite, whichever B_USE_FROSTBITE chose
 
     return MOVE_EFFECT_NONE;
 }

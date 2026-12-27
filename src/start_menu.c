@@ -1,4 +1,7 @@
 #include "global.h"
+#include "admg_developer_tools.h"
+#include "admg_feature_bindings.h"
+#include "admg_region_menus.h"
 #include "config/save.h"
 #include "battle_pike.h"
 #include "battle_pyramid.h"
@@ -333,7 +336,7 @@ static void BuildStartMenuActions(void)
     }
     else
     {
-        if (DEBUG_OVERWORLD_MENU == TRUE && DEBUG_OVERWORLD_IN_MENU == TRUE)
+        if (DEBUG_OVERWORLD_MENU == TRUE && DEBUG_OVERWORLD_IN_MENU == TRUE && ADMG_DeveloperToolEnabled(ADMG_DEVTOOL_FIELD_MENU))
             BuildDebugStartMenu();
         else
             BuildNormalStartMenu();
@@ -345,15 +348,21 @@ static void AddStartMenuAction(u8 action)
     AppendToList(sCurrentStartMenuActions, &sNumStartMenuActions, action);
 }
 
+// The party decides, not FLAG_SYS_POKEMON_GET: Kanto sets its own flag, and a mod can give or take the party itself
+static bool32 HasPokemonMenu(void)
+{
+    return CalculatePlayerPartyCount() != 0;
+}
+
 static void BuildNormalStartMenu(void)
 {
-    if (FlagGet(FLAG_SYS_POKEDEX_GET) == TRUE)
+    if (ADMG_HasPokedex())
         AddStartMenuAction(MENU_ACTION_POKEDEX);
 
-    if (DN_FLAG_DEXNAV_GET != 0 && FlagGet(DN_FLAG_DEXNAV_GET))
+    if (ADMG_DexNavEnabled() && ADMG_GetFeatureBinding(ADMG_BINDING_DN_FLAG_DEXNAV_GET) != 0 && FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_DN_FLAG_DEXNAV_GET)))
         AddStartMenuAction(MENU_ACTION_DEXNAV);
 
-    if (FlagGet(FLAG_SYS_POKEMON_GET) == TRUE)
+    if (HasPokemonMenu())
         AddStartMenuAction(MENU_ACTION_POKEMON);
 
     AddStartMenuAction(MENU_ACTION_BAG);
@@ -370,9 +379,9 @@ static void BuildNormalStartMenu(void)
 static void BuildDebugStartMenu(void)
 {
     AddStartMenuAction(MENU_ACTION_DEBUG);
-    if (FlagGet(FLAG_SYS_POKEDEX_GET) == TRUE)
+    if (ADMG_HasPokedex())
         AddStartMenuAction(MENU_ACTION_POKEDEX);
-    if (FlagGet(FLAG_SYS_POKEMON_GET) == TRUE)
+    if (HasPokemonMenu())
         AddStartMenuAction(MENU_ACTION_POKEMON);
     AddStartMenuAction(MENU_ACTION_BAG);
     if (FlagGet(FLAG_SYS_POKENAV_GET) == TRUE)
@@ -391,9 +400,8 @@ static void BuildSafariZoneStartMenu(void)
 #endif
     AddStartMenuAction(MENU_ACTION_BAG);
     AddStartMenuAction(MENU_ACTION_PLAYER);
-#if OW_ALLOW_SAFARI_SAVING
-    AddStartMenuAction(MENU_ACTION_SAVE);
-#endif
+    if (OW_ALLOW_SAFARI_SAVING)
+        AddStartMenuAction(MENU_ACTION_SAVE);
     AddStartMenuAction(MENU_ACTION_OPTION);
     AddStartMenuAction(MENU_ACTION_EXIT);
 }
@@ -708,7 +716,8 @@ static bool8 HandleStartMenuInput(void)
         PlaySE(SE_SELECT);
         if (sStartMenuItems[sCurrentStartMenuActions[sStartMenuCursorPos]].func.u8_void == StartMenuPokedexCallback)
         {
-            if (GetNationalPokedexCount(FLAG_GET_SEEN) == 0)
+            // The list would be empty. Heart & Soul opens it for a Pokémon outside Johto's list too
+            if ((IS_HNS || IsNationalPokedexEnabled() ? GetNationalPokedexCount(FLAG_GET_SEEN) : ADMG_CountInShownPokedex(FLAG_GET_SEEN)) == 0)
                 return FALSE;
         }
         if (sCurrentStartMenuActions[sStartMenuCursorPos] == MENU_ACTION_DEXNAV
@@ -1504,7 +1513,7 @@ static void ShowSaveInfoWindow(void)
     u32 xOffset;
     u32 yOffset;
 
-    if (!FlagGet(FLAG_SYS_POKEDEX_GET))
+    if (!ADMG_HasPokedex())
     {
         saveInfoWindow.height -= 2;
     }
@@ -1541,7 +1550,7 @@ static void ShowSaveInfoWindow(void)
     xOffset = GetStringRightAlignXOffset(FONT_NORMAL, gStringVar4, 0x70);
     AddTextPrinterParameterized(sSaveInfoWindowId, FONT_NORMAL, gStringVar4, xOffset, yOffset, TEXT_SKIP_DRAW, NULL);
 
-    if (FlagGet(FLAG_SYS_POKEDEX_GET) == TRUE)
+    if (ADMG_HasPokedex())
     {
         // Print Pokédex count
         yOffset += 16;

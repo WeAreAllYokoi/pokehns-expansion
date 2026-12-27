@@ -1,4 +1,10 @@
 #include "global.h"
+#include "constants/admg_config_extra.h"
+#include "admg_battle_gimmicks.h"
+#include "battle_dynamax.h"
+#include "admg_retention.h"
+#include "admg_feature_bindings.h"
+#include "admg_trainer.h"
 #include "assertf.h"
 #include "battle.h"
 #include "battle_anim.h"
@@ -42,6 +48,7 @@
 #include "battle_ai_record.h"
 #include "battle_ai_util.h"
 #include "event_data.h"
+#include "admg_state.h"
 #include "link.h"
 #include "malloc.h"
 #include "berry.h"
@@ -393,7 +400,8 @@ bool32 EndOrContinueWeather(void)
 static u32 CalcBeatUpPower(void)
 {
     enum Species species = gBattleStruct->beatUpSpecies[gBattleStruct->beatUpSlot++];
-    if (species == 0xFFFF)
+    // An empty slot is the memset's 0xFF in every byte: 0xFFFFFFFF, as enum Species is 32-bit here (upstream: 0xFFFF)
+    if (species == SPECIES_ID_MAX)
         return 0;
     u32 equalizedBst = GetBaseStatEqualizerValue();
     u32 baseAtk = equalizedBst ? equalizedBst : GetSpeciesBaseAttack(species);
@@ -487,6 +495,14 @@ static bool32 IsUnnerveAbilityOnOpposingSide(enum BattlerId battler)
 }
 
 // Functions
+// The script a move runs: the battle script of an effect a mod added, otherwise upstream's move resolution, which runs
+// every built-in effect in C
+const u8 *GetMoveResolutionScript(enum Move move)
+{
+    const u8 *script = GetMoveBattleScript(move);
+    return script != NULL ? script : BattleScript_MoveResolution;
+}
+
 void HandleAction_UseMove(void)
 {
     gBattlerAttacker = gBattlerByTurnOrder[gCurrentTurnActionNumber];
@@ -554,7 +570,7 @@ void HandleAction_UseMove(void)
     }
 
     SetTypeBeforeUsingMove(gChosenMove, gBattlerAttacker, GetBattlerAbility(gBattlerAttacker), GetBattlerHoldEffect(gBattlerAttacker));
-    gBattleStruct->baseMove = gCurrentMove;
+    gBattleStruct->baseMove = gBattleStruct->dynamax.baseMoves[gBattlerAttacker] = gCurrentMove;
 
     // check Z-Move used
     if (gimmick == GIMMICK_Z_MOVE
@@ -597,7 +613,7 @@ void HandleAction_UseMove(void)
     }
     else
     {
-        gBattlescriptCurrInstr = BattleScript_MoveResolution;
+        gBattlescriptCurrInstr = GetMoveResolutionScript(gCurrentMove);
     }
 
     if (HasAnyBattleFlags(BATTLE_TYPE_ARENA))
@@ -651,7 +667,7 @@ void HandleAction_UseItem(void)
     gBattle_BG0_Y = 0;
     ClearVariousBattlerFlags(gBattlerAttacker);
 
-    gLastUsedItem = gBattleResources->bufferB[gBattlerAttacker][1] | (gBattleResources->bufferB[gBattlerAttacker][2] << 8);
+    gLastUsedItem = T1_READ_32(&gBattleResources->bufferB[gBattlerAttacker][1]);
     if (X_ITEM_FRIENDSHIP_INCREASE > 0
         && GetItemEffectType(gLastUsedItem) == ITEM_EFFECT_X_ITEM
         && !ShouldSkipFriendshipChange())
@@ -669,7 +685,7 @@ bool32 TryRunFromBattle(enum BattlerId battler)
     u8 speedVar;
 
     // If this flag is set, running will never be successful under any circumstances.
-    if (FlagGet(WE_FLAG_NO_RUNNING))
+    if (FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_WE_FLAG_NO_RUNNING)))
         return effect;
 
     if (gBattleMons[battler].item == ITEM_ENIGMA_BERRY_E_READER)
@@ -854,21 +870,31 @@ void HandleAction_TryFinish(void)
     }
 }
 
-void HandleAction_NothingIsFainted(void)
+static void SetCurrentTurnAndFuncAction(void)
 {
     gCurrentTurnActionNumber++;
-    gCurrentActionFuncId = gActionsByTurnOrder[gCurrentTurnActionNumber];
+
+    if (gCurrentTurnActionNumber < gBattlersCount)
+    {
+        gCurrentActionFuncId = gActionsByTurnOrder[gCurrentTurnActionNumber];
+    }
+    else
+    {
+        gCurrentActionFuncId = B_ACTION_FINISHED;
+    }
+}
+
+void HandleAction_NothingIsFainted(void)
+{
+    SetCurrentTurnAndFuncAction();
 }
 
 void HandleAction_ActionFinished(void)
 {
-    u32 i, j;
-    bool32 afterYouActive = gSpecialStatuses[gBattlerByTurnOrder[gCurrentTurnActionNumber + 1]].afterYou;
     gBattleStruct->monToSwitchIntoId[gBattlerByTurnOrder[gCurrentTurnActionNumber]] = gSelectedMonPartyId = PARTY_SLOT_NONE;
-    gCurrentTurnActionNumber++;
-    gCurrentActionFuncId = gActionsByTurnOrder[gCurrentTurnActionNumber];
+    SetCurrentTurnAndFuncAction();
+    bool32 afterYouActive = gSpecialStatuses[gBattlerByTurnOrder[gCurrentTurnActionNumber]].afterYou;
     memset(&gSpecialStatuses, 0, sizeof(gSpecialStatuses));
-
     gCurrentMove = MOVE_NONE;
     ClearDamageCalcResults(); // Relies on gCurrentMove
     gBattleScripting.animTurn = 0;
@@ -880,6 +906,8 @@ void HandleAction_ActionFinished(void)
     gBattleCommunication[3] = 0;
     gBattleCommunication[4] = 0;
     gBattleResources->battleScriptsStack->size = 0;
+
+    if (gCurrentTurnActionNumber >= gBattlersCount) return;
 
     if (GetConfig(B_RECALC_TURN_AFTER_ACTIONS) >= GEN_8
      && !afterYouActive
@@ -895,9 +923,9 @@ void HandleAction_ActionFinished(void)
             calcValues.abilities[battler] = GetBattlerAbility(battler);
             calcValues.holdEffects[battler] = GetBattlerHoldEffect(battler);
         }
-        for (i = gCurrentTurnActionNumber; i < gBattlersCount - 1; i++)
+        for (u32 i = gCurrentTurnActionNumber; i < gBattlersCount - 1; i++)
         {
-            for (j = i + 1; j < gBattlersCount; j++)
+            for (u32 j = i + 1; j < gBattlersCount; j++)
             {
                 calcValues.battlerAtk = gBattlerByTurnOrder[i];
                 calcValues.battlerDef = gBattlerByTurnOrder[j];
@@ -1043,7 +1071,7 @@ void CancelMultiTurnMoves(enum BattlerId battler)
     gBattleMons[battler].volatiles.rolloutTimer = 0;
     gBattleMons[battler].volatiles.furyCutterCounter = 0;
 
-    if (B_RAMPAGE_CONFUSION < GEN_5
+    if (GetConfig(B_RAMPAGE_CONFUSION) < GEN_5
      || gBattleMons[battler].volatiles.rampageTurns != 1) // Will be confused at the end of the turn
     {
         gLockedMoves[battler] = MOVE_NONE;
@@ -1116,12 +1144,18 @@ static bool32 Ai_AttackerMovesLast(enum BattlerId battlerAtk)
 
 void PrepareStringBattleWithWait(enum StringID stringId, enum BattlerId battler)
 {
-    PrepareStringBattle(stringId, battler);
+    {
+        u64 printGeneration = ADMG_BeginStateAccessCheck();
+        PrepareStringBattle(stringId, battler);
+        if (!ADMG_EndStateAccessCheck(printGeneration)) return;
+    }
     gBattleCommunication[MSG_DISPLAY] = MSG_DISPLAY_WAIT;
 }
 
 void PrepareStringBattle(enum StringID stringId, enum BattlerId battler)
 {
+    if (!ADMG_TryAdmitBattlePrint(battler, B_COMM_TO_CONTROLLER, stringId, TRUE, __func__)) return;
+    u64 slideGeneration = ADMG_BeginStateAccessCheck();
     switch (stringId)
     {
     case STRINGID_ITDOESNTAFFECT:
@@ -1132,7 +1166,12 @@ void PrepareStringBattle(enum StringID stringId, enum BattlerId battler)
         break;
     }
 
-    BtlController_EmitPrintString(battler, B_COMM_TO_CONTROLLER, stringId);
+    if (!ADMG_EndStateAccessCheck(slideGeneration)) return;
+    {
+        u64 printGeneration = ADMG_BeginStateAccessCheck();
+        BtlController_EmitPrintString(battler, B_COMM_TO_CONTROLLER, stringId);
+        if (!ADMG_EndStateAccessCheck(printGeneration)) return;
+    }
     MarkBattlerForControllerExec(battler);
 }
 
@@ -1282,7 +1321,7 @@ u32 TrySetCantSelectMoveBattleScript(enum BattlerId battler)
     u8 moveId = gBattleResources->bufferB[battler][2] & ~RET_GIMMICK;
     enum Move move = gBattleMons[battler].moves[moveId];
     enum HoldEffect holdEffect = GetBattlerHoldEffect(battler);
-    u16 *choicedMove = &gBattleStruct->choicedMove[battler];
+    enum Move *choicedMove = &gBattleStruct->choicedMove[battler];
     enum BattleMoveEffects moveEffect = GetMoveEffect(move);
 
     // Dynamax bypasses all selection prevention except Taunt and Assault Vest.
@@ -1474,8 +1513,7 @@ u32 CheckMoveLimitations(enum BattlerId battler, u8 unusableMoves, u32 check)
     enum BattleMoveEffects moveEffect;
     enum HoldEffect holdEffect = GetBattlerHoldEffect(battler);
     enum Ability ability = GetBattlerAbility(battler);
-
-    u16 *choicedMove = &gBattleStruct->choicedMove[battler];
+    enum Move *choicedMove = &gBattleStruct->choicedMove[battler];
 
     gPotentialItemEffectBattler = battler;
 
@@ -1715,7 +1753,7 @@ bool32 HandleFaintedMonActions(void)
             else
                 gBattleStruct->eventState.faintedAction = FAINTED_ACTIONS_GIVE_EXP;
             // Don't switch mons until all Pokémon performed their actions or the battle's over.
-            if (B_FAINT_SWITCH_IN >= GEN_4
+            if (GetConfig(B_FAINT_SWITCH_IN) >= GEN_4
                 && gBattleOutcome == 0
                 && !NoAliveMonsForEitherParty()
                 && gCurrentTurnActionNumber != gBattlersCount)
@@ -1727,7 +1765,7 @@ bool32 HandleFaintedMonActions(void)
             break;
         case FAINTED_ACTIONS_WAIT_STATE:
             // Don't switch mons until all Pokémon performed their actions or the battle's over.
-            if (B_FAINT_SWITCH_IN >= GEN_4
+            if (GetConfig(B_FAINT_SWITCH_IN) >= GEN_4
                 && gBattleOutcome == 0
                 && !NoAliveMonsForEitherParty()
                 && gCurrentTurnActionNumber != gBattlersCount)
@@ -2231,7 +2269,7 @@ bool32 CanAbilityAbsorbMove(struct DamageContext *ctx)
             battleScript = AbsorbedByStatIncreaseAbility(ctx, STAT_ATK, 1);
         break;
     case ABILITY_FLASH_FIRE:
-        if (ctx->moveType == TYPE_FIRE && (B_FLASH_FIRE_FROZEN >= GEN_5 || !(gBattleMons[ctx->battlerDef].status1 & STATUS1_FREEZE)))
+        if (ctx->moveType == TYPE_FIRE && (GetConfig(B_FLASH_FIRE_FROZEN) >= GEN_5 || !(gBattleMons[ctx->battlerDef].status1 & STATUS1_FREEZE)))
             battleScript = AbsorbedByFlashFire(ctx);
         break;
     case ABILITY_SOUNDPROOF:
@@ -2533,7 +2571,7 @@ bool32 TryFieldEffects(enum FieldEffectCases caseId)
                         B_SIDE_PLAYER,
                         B_MSG_SET_TAILWIND,
                         B_ANIM_TAILWIND,
-                        &gSideTimers[B_SIDE_PLAYER].tailwindTimer, gStartingStatuses.tailwindPlayer ? 0 : (B_TAILWIND_TURNS >= GEN_5 ? 4 : 3));
+                        &gSideTimers[B_SIDE_PLAYER].tailwindTimer, gStartingStatuses.tailwindPlayer ? 0 : (GetConfig(B_TAILWIND_TURNS) >= GEN_5 ? 4 : 3));
             gStartingStatuses.tailwindPlayerTemporary = gStartingStatuses.tailwindPlayer = FALSE;
             return effect;
         }
@@ -2545,7 +2583,7 @@ bool32 TryFieldEffects(enum FieldEffectCases caseId)
                         B_SIDE_OPPONENT,
                         B_MSG_SET_TAILWIND,
                         B_ANIM_TAILWIND,
-                        &gSideTimers[B_SIDE_OPPONENT].tailwindTimer, gStartingStatuses.tailwindOpponent ? 0 : (B_TAILWIND_TURNS >= GEN_5 ? 4 : 3));
+                        &gSideTimers[B_SIDE_OPPONENT].tailwindTimer, gStartingStatuses.tailwindOpponent ? 0 : (GetConfig(B_TAILWIND_TURNS) >= GEN_5 ? 4 : 3));
             gStartingStatuses.tailwindOpponentTemporary = gStartingStatuses.tailwindOpponent = FALSE;
             return effect;
         }
@@ -2765,7 +2803,7 @@ bool32 TryFieldEffects(enum FieldEffectCases caseId)
             BattleScriptPushCursorAndCallback(BattleScript_OverworldTerrain);
             effect = TRUE;
         }
-        else if (B_OVERWORLD_FOG >= GEN_8
+        else if (GetConfig(B_OVERWORLD_FOG) >= GEN_8
               && (GetCurrentWeather() == WEATHER_FOG_HORIZONTAL || GetCurrentWeather() == WEATHER_FOG_DIAGONAL)
               && gFieldTimers.terrain != B_TERRAIN_MISTY)
         {
@@ -2810,7 +2848,7 @@ bool32 TryFieldEffects(enum FieldEffectCases caseId)
             case WEATHER_SNOW:
                 if (!(gBattleWeather & B_WEATHER_ICY_ANY))
                 {
-                    if (B_OVERWORLD_SNOW >= GEN_9)
+                    if (GetConfig(B_OVERWORLD_SNOW) >= GEN_9)
                     {
                         gBattleWeather = B_WEATHER_SNOW;
                         gBattleScripting.animArg1 = B_ANIM_SNOW_CONTINUES;
@@ -2825,7 +2863,7 @@ bool32 TryFieldEffects(enum FieldEffectCases caseId)
                 break;
             case WEATHER_FOG_DIAGONAL:
             case WEATHER_FOG_HORIZONTAL:
-                if (B_OVERWORLD_FOG == GEN_4 && !(gBattleWeather & B_WEATHER_FOG))
+                if (GetConfig(B_OVERWORLD_FOG) == GEN_4 && !(gBattleWeather & B_WEATHER_FOG))
                 {
                     gBattleWeather = B_WEATHER_FOG;
                     gBattleScripting.animArg1 = B_ANIM_FOG_CONTINUES;
@@ -2839,6 +2877,9 @@ bool32 TryFieldEffects(enum FieldEffectCases caseId)
             if (GetConfig(B_OVERWORLD_WEATHER_OVERRIDE) >= GEN_9)
                 gBattleStruct->overworldWeatherPresent = TRUE;
             gBattleCommunication[MULTISTRING_CHOOSER] = GetCurrentWeather();
+            // Use the hail message for overworld snow when B_OVERWORLD_SNOW is below GEN_9
+            if (gBattleCommunication[MULTISTRING_CHOOSER] == WEATHER_SNOW && GetConfig(B_OVERWORLD_SNOW) < GEN_9)
+                gBattleCommunication[MULTISTRING_CHOOSER] = WEATHER_START_HAIL;
             BattleScriptPushCursorAndCallback(BattleScript_OverworldWeatherStarts);
         }
         break;
@@ -3625,30 +3666,35 @@ u32 AbilityBattleEffects(enum AbilityEffect caseID, enum BattlerId battler, enum
                 gBattleScripting.battler = GetPartnerBattler(battler);
                 if (IsBattlerAlive(gBattleScripting.battler)
                  && gBattleMons[gBattleScripting.battler].status1 & STATUS1_ANY
-                 && RandomPercentage(RNG_HEALER, 30))
+                 && RandomPercentage(RNG_HEALER, GetConfig(B_HEALER) >= GEN_CHAMPIONS ? 50 : 30))
                 {
                     BattleScriptCall(BattleScript_HealerActivates);
                     effect++;
                 }
                 break;
             case ABILITY_BALL_FETCH:
+            {
+                enum PokeBall ballId = ItemIdToBallId(gLastUsedBall);
                 if (!HasAnyBattleFlags(BATTLE_TYPE_RAID)
                  && gBattleMons[battler].item == ITEM_NONE
-                 && gBattleResults.catchAttempts[ItemIdToBallId(gLastUsedBall)] >= 1
+                 && (u32)ballId < BALL_ID_LIMIT
+                 && gBattleResults.catchAttempts[ballId] >= 1
                  && !gHasFetchedBall)
                 {
                     gLastUsedItem = gLastUsedBall;
                     gBattleScripting.battler = battler;
                     gBattleMons[battler].item = gLastUsedItem;
-                    BtlController_EmitSetMonData(battler, B_COMM_TO_CONTROLLER, REQUEST_HELDITEM_BATTLE, 0, 2, &gLastUsedItem);
+                    BtlController_EmitSetMonData(battler, B_COMM_TO_CONTROLLER, REQUEST_HELDITEM_BATTLE, 0, sizeof(gLastUsedItem), &gLastUsedItem);
                     MarkBattlerForControllerExec(battler);
                     gHasFetchedBall = TRUE;
                     BattleScriptCall(BattleScript_BallFetch);
                     effect++;
                 }
                 break;
+            }
             case ABILITY_CUD_CHEW:
-                if (gBattleMons[battler].volatiles.cudChewTimer > 0 && --gBattleMons[battler].volatiles.cudChewTimer == 0)
+                // The 2-bit timer is 0 until a Berry is eaten: counting down from 0 would wrap to 3 and fire every 4th turn
+                if (gBattleMons[battler].volatiles.cudChewTimer != 0 && --gBattleMons[battler].volatiles.cudChewTimer == 0)
                 {
                     gBattleScripting.battler = battler;
                     gLastUsedItem = GetBattlerPartyState(battler)->usedHeldItem;
@@ -3925,7 +3971,7 @@ u32 AbilityBattleEffects(enum AbilityEffect caseID, enum BattlerId battler, enum
                 if (!IsAbilityAndRecord(gBattlerAttacker, GetBattlerAbility(gBattlerAttacker), ABILITY_MAGIC_GUARD))
                 {
                     PREPARE_ABILITY_BUFFER(gBattleTextBuff1, gLastUsedAbility);
-                    SetPassiveDamageAmount(gBattlerAttacker, GetNonDynamaxMaxHP(gBattlerAttacker) / (B_ROUGH_SKIN_DMG >= GEN_4 ? 8 : 16));
+                    SetPassiveDamageAmount(gBattlerAttacker, GetNonDynamaxMaxHP(gBattlerAttacker) / (GetConfig(B_ROUGH_SKIN_DMG) >= GEN_4 ? 8 : 16));
                     gBattleCommunication[MULTISTRING_CHOOSER] = B_MSG_HURT;
                     BattleScriptCall(BattleScript_RoughSkinActivates);
                 }
@@ -4145,10 +4191,10 @@ u32 AbilityBattleEffects(enum AbilityEffect caseID, enum BattlerId battler, enum
                 if (!gBattleMons[battler].volatiles.perishSong)
                 {
                     gBattleMons[battler].volatiles.perishSong = TRUE;
-                    gBattleMons[battler].volatiles.perishSongTimer = 3;
+                    gBattleMons[battler].volatiles.perishSongTimer = B_PERISH_SONG_TIMER; // Start the countdown from the current B_PERISH_SONG_TIMER setting
                 }
                 gBattleMons[gBattlerAttacker].volatiles.perishSong = TRUE;
-                gBattleMons[gBattlerAttacker].volatiles.perishSongTimer = 3;
+                gBattleMons[gBattlerAttacker].volatiles.perishSongTimer = B_PERISH_SONG_TIMER; // Start the countdown from the current B_PERISH_SONG_TIMER setting
                 BattleScriptCall(BattleScript_PerishBodyActivates);
                 effect++;
             }
@@ -4229,7 +4275,7 @@ u32 AbilityBattleEffects(enum AbilityEffect caseID, enum BattlerId battler, enum
         {
         case ABILITY_POISON_TOUCH:
             if (IsBattlerAlive(battler)
-             && !IsMoveEffectBlockedByTarget(GetBattlerAbility(battler))
+             && !IsMoveEffectBlockedByTarget(battler, GetBattlerAbility(battler), GetBattlerHoldEffect(battler))
              && CanBePoisoned(gBattlerAttacker, battler, gLastUsedAbility, GetBattlerAbility(battler))
              && IsMoveMakingContact(gBattlerAttacker, battler, GetBattlerAbility(gBattlerAttacker), GetBattlerHoldEffect(gBattlerAttacker), move)
              && IsBattlerTurnDamaged(battler, EXCLUDING_SUBSTITUTES) // Need to actually hit the target
@@ -4247,7 +4293,7 @@ u32 AbilityBattleEffects(enum AbilityEffect caseID, enum BattlerId battler, enum
             if (gBattleStruct->battlerState[battler].toxicChainActivates)
             {
                 gBattleStruct->battlerState[battler].toxicChainActivates = FALSE;
-                if (!IsMoveEffectBlockedByTarget(GetBattlerAbility(battler)))
+                if (!IsMoveEffectBlockedByTarget(battler, GetBattlerAbility(battler), GetBattlerHoldEffect(battler)))
                 {
                     gEffectBattler = battler;
                     gBattleScripting.battler = gBattlerAttacker;
@@ -4824,7 +4870,7 @@ u32 AbilityBattleEffects(enum AbilityEffect caseID, enum BattlerId battler, enum
     return effect;
 }
 
-bool32 TryPrimalReversion(enum BattlerId battler)
+ADMG_NATIVE_ENTRY bool32 TryPrimalReversion(enum BattlerId battler)
 {
     if (TryBattleFormChange(battler, FORM_CHANGE_BATTLE_PRIMAL_REVERSION, GetBattlerAbility(battler)))
     {
@@ -5094,7 +5140,7 @@ u32 IsAbilityPreventingEscape(enum BattlerId battler)
 
         enum Ability ability = GetBattlerAbility(battlerDef);
 
-        if (ability == ABILITY_SHADOW_TAG && (B_SHADOW_TAG_ESCAPE <= GEN_3 || GetBattlerAbility(battler) != ABILITY_SHADOW_TAG))
+        if (ability == ABILITY_SHADOW_TAG && (GetConfig(B_SHADOW_TAG_ESCAPE) <= GEN_3 || GetBattlerAbility(battler) != ABILITY_SHADOW_TAG))
             return battlerDef + 1;
 
         if (ability == ABILITY_ARENA_TRAP && isBattlerGrounded)
@@ -5735,7 +5781,7 @@ enum Obedience GetAttackerObedienceForAction(void)
         return OBEYS;
     if (HasAnyBattleFlags(BATTLE_TYPE_RECORDED))
         return OBEYS;
-    if (B_OBEDIENCE_MECHANICS < GEN_8 && !IsOtherTrainer(gBattleMons[gBattlerAttacker].otId, gBattleMons[gBattlerAttacker].otName))
+    if (GetConfig(B_OBEDIENCE_MECHANICS) < GEN_8 && !IsOtherTrainer(gBattleMons[gBattlerAttacker].otId, gBattleMons[gBattlerAttacker].otName))
         return OBEYS;
     if (FlagGet(FLAG_BADGE08_GET)) // Rain Badge, ignore obedience altogether
         return OBEYS;
@@ -5757,7 +5803,7 @@ enum Obedience GetAttackerObedienceForAction(void)
     if (FlagGet(FLAG_BADGE07_GET)) // Mind Badge
         obedienceLevel = 80;
 
-    if (B_OBEDIENCE_MECHANICS >= GEN_8
+    if (GetConfig(B_OBEDIENCE_MECHANICS) >= GEN_8
      && !IsOtherTrainer(gBattleMons[gBattlerAttacker].otId, gBattleMons[gBattlerAttacker].otName))
         levelReferenced = gBattleMons[gBattlerAttacker].metLevel;
     else
@@ -6031,18 +6077,6 @@ enum ProtectType GetProtectType(enum ProtectMethod method)
     return FALSE;
 }
 
-enum InverseBattleCheck
-{
-    INVERSE_BATTLE,
-    NOT_INVERSE_BATTLE
-};
-
-enum IronBallCheck
-{
-    CHECK_IRON_BALL,
-    IGNORE_IRON_BALL
-};
-
 static bool32 IsBattlerUngroundedByAbilityItemOrEffect(enum BattlerId battler, enum Ability ability, enum HoldEffect holdEffect)
 {
     if (gBattleMons[battler].volatiles.telekinesis)
@@ -6056,26 +6090,25 @@ static bool32 IsBattlerUngroundedByAbilityItemOrEffect(enum BattlerId battler, e
     return FALSE;
 }
 
-static bool32 IsBattlerGroundedInverseCheck(enum BattlerId battler, enum Ability ability, enum HoldEffect holdEffect, enum InverseBattleCheck checkInverse, bool32 isAnticipation)
+static bool32 IsBattlerGroundedInternal(enum BattlerId battler, enum Ability ability, enum HoldEffect holdEffect, bool32 isAnticipation)
 {
     if (holdEffect == HOLD_EFFECT_IRON_BALL)
         return TRUE;
     if (gFieldStatuses & STATUS_FIELD_GRAVITY && isAnticipation == FALSE)
         return TRUE;
-    if (B_ROOTED_GROUNDING >= GEN_4 && gBattleMons[battler].volatiles.root)
+    if (GetConfig(B_ROOTED_GROUNDING) >= GEN_4 && gBattleMons[battler].volatiles.root)
         return TRUE;
     if (gBattleMons[battler].volatiles.smackDown)
         return TRUE;
     if (IsBattlerUngroundedByAbilityItemOrEffect(battler, ability, holdEffect))
         return FALSE;
-    if (IS_BATTLER_OF_TYPE(battler, TYPE_FLYING) && (checkInverse != INVERSE_BATTLE || !FlagGet(B_FLAG_INVERSE_BATTLE)))
+    if (IS_BATTLER_OF_TYPE(battler, TYPE_FLYING))
         return FALSE;
     return TRUE;
 }
-
 bool32 IsBattlerGrounded(enum BattlerId battler, enum Ability ability, enum HoldEffect holdEffect)
 {
-    return IsBattlerGroundedInverseCheck(battler, ability, holdEffect, NOT_INVERSE_BATTLE, FALSE);
+    return IsBattlerGroundedInternal(battler, ability, holdEffect, FALSE);
 }
 
 u32 GetMoveSlot(enum Move *moves, enum Move move)
@@ -6252,7 +6285,7 @@ static inline u32 IsFieldMudSportAffected(enum Type moveType)
     if (gFieldStatuses & STATUS_FIELD_MUDSPORT)
         return TRUE;
 
-    if (B_SPORT_TURNS < GEN_6)
+    if (GetConfig(B_SPORT_TURNS) < GEN_6)
     {
         for (enum BattlerId battler = 0; battler < gBattlersCount; battler++)
         {
@@ -6272,7 +6305,7 @@ static inline u32 IsFieldWaterSportAffected(enum Type moveType)
     if (gFieldStatuses & STATUS_FIELD_WATERSPORT)
         return TRUE;
 
-    if (B_SPORT_TURNS < GEN_6)
+    if (GetConfig(B_SPORT_TURNS) < GEN_6)
     {
         for (enum BattlerId battler = 0; battler < gBattlersCount; battler++)
         {
@@ -6422,19 +6455,26 @@ static inline u32 CalcMoveBasePower(struct DamageContext *ctx)
         basePower += (CountBattlerStatIncreases(battlerAtk, TRUE) * 20);
         break;
     case EFFECT_ELECTRO_BALL:
-        speed = GetBattlerTotalSpeedStat(battlerAtk, ctx->abilities[battlerAtk], ctx->holdEffects[battlerAtk]) / GetBattlerTotalSpeedStat(battlerDef, ctx->abilities[battlerDef], ctx->holdEffects[battlerDef]);
-        if (speed >= ARRAY_COUNT(sSpeedDiffPowerTable))
-            speed = ARRAY_COUNT(sSpeedDiffPowerTable) - 1;
-        basePower = sSpeedDiffPowerTable[speed];
-        break;
+        {
+            u32 targetSpeed = GetBattlerTotalSpeedStat(battlerDef, ctx->abilities[battlerDef], ctx->holdEffects[battlerDef]);
+
+            // A target with no Speed would divide by zero
+            basePower = sSpeedDiffPowerTable[0];
+            if (targetSpeed != 0)
+            {
+                speed = GetBattlerTotalSpeedStat(battlerAtk, ctx->abilities[battlerAtk], ctx->holdEffects[battlerAtk]) / targetSpeed;
+                if (speed >= ARRAY_COUNT(sSpeedDiffPowerTable))
+                    speed = ARRAY_COUNT(sSpeedDiffPowerTable) - 1;
+                basePower = sSpeedDiffPowerTable[speed];
+            }
+            break;
+        }
     case EFFECT_GYRO_BALL:
         {
             u32 attackerSpeed = GetBattlerTotalSpeedStat(battlerAtk, ctx->abilities[battlerAtk], ctx->holdEffects[battlerAtk]);
-            if (attackerSpeed == 0)
-            {
-                basePower = 1;
-            }
-            else
+
+            basePower = 1;
+            if (attackerSpeed != 0)
             {
                 basePower = ((25 * GetBattlerTotalSpeedStat(battlerDef, ctx->abilities[ctx->battlerDef], ctx->holdEffects[ctx->battlerDef])) / attackerSpeed) + 1;
                 if (basePower > 150)
@@ -6458,7 +6498,7 @@ static inline u32 CalcMoveBasePower(struct DamageContext *ctx)
                 basePower *= 2;
         }
         else if (HasBattlerActedThisTurn(battlerDef)
-            && (B_PAYBACK_SWITCH_BOOST < GEN_5 || !BattlerJustSwitchedIn(battlerDef)))
+            && (GetConfig(B_PAYBACK_SWITCH_BOOST) < GEN_5 || !BattlerJustSwitchedIn(battlerDef)))
         {
             basePower *= 2;
         }
@@ -6605,7 +6645,7 @@ static inline u32 CalcMoveBasePowerAfterModifiers(struct DamageContext *ctx)
             modifier = uq4_12_multiply(modifier, UQ_4_12(0.5));
         break;
     case EFFECT_KNOCK_OFF:
-        if (B_KNOCK_OFF_DMG >= GEN_6
+        if (GetConfig(B_KNOCK_OFF_DMG) >= GEN_6
             && gBattleMons[battlerDef].item != ITEM_NONE
             && CanBattlerGetOrLoseItem(battlerDef, battlerAtk, gBattleMons[battlerDef].item))
             modifier = uq4_12_multiply(modifier, UQ_4_12(1.5));
@@ -6625,13 +6665,13 @@ static inline u32 CalcMoveBasePowerAfterModifiers(struct DamageContext *ctx)
     if (GetMoveEffect(ctx->chosenMove) == EFFECT_ME_FIRST)
         modifier = uq4_12_multiply(modifier, UQ_4_12(1.5));
     if (IsGrassyTerrainAffected(battlerAtk, ctx->abilities[battlerAtk], ctx->holdEffects[battlerAtk], ctx->terrain) && moveType == TYPE_GRASS)
-        modifier = uq4_12_multiply(modifier, (B_TERRAIN_TYPE_BOOST >= GEN_8 ? UQ_4_12(1.3) : UQ_4_12(1.5)));
+        modifier = uq4_12_multiply(modifier, (GetConfig(B_TERRAIN_TYPE_BOOST) >= GEN_8 ? UQ_4_12(1.3) : UQ_4_12(1.5)));
     if (IsMistyTerrainAffected(battlerDef, ctx->abilities[battlerDef], ctx->holdEffects[battlerDef], ctx->terrain) && moveType == TYPE_DRAGON)
         modifier = uq4_12_multiply(modifier, UQ_4_12(0.5));
     if (IsElectricTerrainAffected(battlerAtk, ctx->abilities[battlerAtk], ctx->holdEffects[battlerAtk], ctx->terrain) && moveType == TYPE_ELECTRIC)
-        modifier = uq4_12_multiply(modifier, (B_TERRAIN_TYPE_BOOST >= GEN_8 ? UQ_4_12(1.3) : UQ_4_12(1.5)));
+        modifier = uq4_12_multiply(modifier, (GetConfig(B_TERRAIN_TYPE_BOOST) >= GEN_8 ? UQ_4_12(1.3) : UQ_4_12(1.5)));
     if (IsPsychicTerrainAffected(battlerAtk, ctx->abilities[battlerAtk], ctx->holdEffects[battlerAtk], ctx->terrain) && moveType == TYPE_PSYCHIC)
-        modifier = uq4_12_multiply(modifier, (B_TERRAIN_TYPE_BOOST >= GEN_8 ? UQ_4_12(1.3) : UQ_4_12(1.5)));
+        modifier = uq4_12_multiply(modifier, (GetConfig(B_TERRAIN_TYPE_BOOST) >= GEN_8 ? UQ_4_12(1.3) : UQ_4_12(1.5)));
     if (IsFieldMudSportAffected(ctx->moveType))
         modifier = uq4_12_multiply(modifier, UQ_4_12(GetConfig(B_SPORT_DMG_REDUCTION) >= GEN_5 ? 0.33 : 0.5));
     if (IsFieldWaterSportAffected(ctx->moveType))
@@ -6842,8 +6882,8 @@ static inline u32 CalcMoveBasePowerAfterModifiers(struct DamageContext *ctx)
         break;
     case HOLD_EFFECT_SOUL_DEW:
         if ((gBattleMons[battlerAtk].species == SPECIES_LATIAS || gBattleMons[battlerAtk].species == SPECIES_LATIOS)
-            && ((B_SOUL_DEW_BOOST >= GEN_7 && (moveType == TYPE_PSYCHIC || moveType == TYPE_DRAGON))
-             || (B_SOUL_DEW_BOOST < GEN_7 && !HasAnyBattleFlags(BATTLE_TYPE_FRONTIER) && IsBattleMoveSpecial(move))))
+            && ((GetConfig(B_SOUL_DEW_BOOST) >= GEN_7 && (moveType == TYPE_PSYCHIC || moveType == TYPE_DRAGON))
+             || (GetConfig(B_SOUL_DEW_BOOST) < GEN_7 && !HasAnyBattleFlags(BATTLE_TYPE_FRONTIER) && IsBattleMoveSpecial(move))))
             modifier = uq4_12_multiply(modifier, holdEffectModifier);
         break;
     case HOLD_EFFECT_TYPE_POWER:
@@ -6909,18 +6949,18 @@ static inline uq4_12_t GetParadoxAbilityModifier(enum BattlerId battler, enum Mo
 
 static inline uq4_12_t ApplyOffensiveBadgeBoost(uq4_12_t modifier, enum BattlerId battler, enum Move move)
 {
-    if (ShouldGetStatBadgeBoost(B_FLAG_BADGE_BOOST_ATTACK, battler) && IsBattleMovePhysical(move))
+    if (ShouldGetStatBadgeBoost(ADMG_GetFeatureBinding(ADMG_BINDING_B_FLAG_BADGE_BOOST_ATTACK), battler) && IsBattleMovePhysical(move))
         modifier = uq4_12_multiply_half_down(modifier, GetBadgeBoostModifier());
-    if (ShouldGetStatBadgeBoost(B_FLAG_BADGE_BOOST_SPATK, battler) && IsBattleMoveSpecial(move))
+    if (ShouldGetStatBadgeBoost(ADMG_GetFeatureBinding(ADMG_BINDING_B_FLAG_BADGE_BOOST_SPATK), battler) && IsBattleMoveSpecial(move))
         modifier = uq4_12_multiply_half_down(modifier, GetBadgeBoostModifier());
     return modifier;
 }
 
 static inline uq4_12_t ApplyDefensiveBadgeBoost(uq4_12_t modifier, enum BattlerId battler, enum Move move)
 {
-    if (ShouldGetStatBadgeBoost(B_FLAG_BADGE_BOOST_DEFENSE, battler) && IsBattleMovePhysical(move))
+    if (ShouldGetStatBadgeBoost(ADMG_GetFeatureBinding(ADMG_BINDING_B_FLAG_BADGE_BOOST_DEFENSE), battler) && IsBattleMovePhysical(move))
         modifier = uq4_12_multiply_half_down(modifier, GetBadgeBoostModifier());
-    if (ShouldGetStatBadgeBoost(B_FLAG_BADGE_BOOST_SPDEF, battler) && IsBattleMoveSpecial(move))
+    if (ShouldGetStatBadgeBoost(ADMG_GetFeatureBinding(ADMG_BINDING_B_FLAG_BADGE_BOOST_SPDEF), battler) && IsBattleMoveSpecial(move))
         modifier = uq4_12_multiply_half_down(modifier, GetBadgeBoostModifier());
     return modifier;
 }
@@ -7044,7 +7084,7 @@ static inline u32 CalcAttackStat(struct DamageContext *ctx)
         {
             enum Ability partnerAbility = ctx->abilities[GetPartnerBattler(battlerAtk)];
             if (partnerAbility == ABILITY_MINUS
-            || (B_PLUS_MINUS_INTERACTION >= GEN_5 && partnerAbility == ABILITY_PLUS))
+            || (GetConfig(B_PLUS_MINUS_INTERACTION) >= GEN_5 && partnerAbility == ABILITY_PLUS))
                 modifier = uq4_12_multiply_half_down(modifier, UQ_4_12(1.5));
         }
         break;
@@ -7053,7 +7093,7 @@ static inline u32 CalcAttackStat(struct DamageContext *ctx)
         {
             enum Ability partnerAbility = ctx->abilities[GetPartnerBattler(battlerAtk)];
             if (partnerAbility == ABILITY_PLUS
-            || (B_PLUS_MINUS_INTERACTION >= GEN_5 && partnerAbility == ABILITY_MINUS))
+            || (GetConfig(B_PLUS_MINUS_INTERACTION) >= GEN_5 && partnerAbility == ABILITY_MINUS))
                 modifier = uq4_12_multiply_half_down(modifier, UQ_4_12(1.5));
         }
         break;
@@ -7363,7 +7403,7 @@ static inline u32 CalcDefenseStat(struct DamageContext *ctx)
             modifier = uq4_12_multiply_half_down(modifier, UQ_4_12(1.5));
         break;
     case HOLD_EFFECT_SOUL_DEW:
-        if (B_SOUL_DEW_BOOST < GEN_7
+        if (GetConfig(B_SOUL_DEW_BOOST) < GEN_7
          && (gBattleMons[battlerDef].species == SPECIES_LATIAS || gBattleMons[battlerDef].species == SPECIES_LATIOS)
          && !HasAnyBattleFlags(BATTLE_TYPE_FRONTIER)
          && !usesDefStat)
@@ -7403,9 +7443,9 @@ static inline uq4_12_t GetTargetDamageModifier(struct DamageContext *ctx)
     {
         u32 targetCount = GetMoveTargetCount(ctx);
         if (targetCount == 2)
-            return B_MULTIPLE_TARGETS_DMG >= GEN_4 ? UQ_4_12(0.75) : UQ_4_12(0.5);
+            return GetConfig(B_MULTIPLE_TARGETS_DMG) >= GEN_4 ? UQ_4_12(0.75) : UQ_4_12(0.5);
         else if (targetCount >= 3)
-            return B_MULTIPLE_TARGETS_DMG >= GEN_4 ? UQ_4_12(0.75) : UQ_4_12(1.0);
+            return GetConfig(B_MULTIPLE_TARGETS_DMG) >= GEN_4 ? UQ_4_12(0.75) : UQ_4_12(1.0);
     }
     return UQ_4_12(1.0);
 }
@@ -7414,7 +7454,7 @@ static inline uq4_12_t GetParentalBondModifier(enum BattlerId battlerAtk)
 {
     if (gSpecialStatuses[battlerAtk].parentalBondState != PARENTAL_BOND_2ND_HIT)
         return UQ_4_12(1.0);
-    return B_PARENTAL_BOND_DMG >= GEN_7 ? UQ_4_12(0.25) : UQ_4_12(0.5);
+    return GetConfig(B_PARENTAL_BOND_DMG) >= GEN_7 ? UQ_4_12(0.25) : UQ_4_12(0.5);
 }
 
 uq4_12_t GetSameTypeAttackBonusModifier(struct DamageContext *ctx)
@@ -7845,12 +7885,12 @@ s32 DoFixedDamageMoveCalc(struct DamageContext *ctx)
         dmg = gBattleMons[ctx->battlerAtk].level;
         break;
     case EFFECT_PSYWAVE:
-        if (B_PSYWAVE_DMG >= GEN_5)
+        if (GetConfig(B_PSYWAVE_DMG) >= GEN_5)
         {
             randDamage = Random() % 101;
             dmg = gBattleMons[ctx->battlerAtk].level * (randDamage + 50) / 100;
         }
-        else if (B_PSYWAVE_DMG >= GEN_3)
+        else if (GetConfig(B_PSYWAVE_DMG) >= GEN_3)
         {
             randDamage = Random() % 11;
             dmg = gBattleMons[ctx->battlerAtk].level * ((randDamage * 10) + 50) / 100;
@@ -8048,7 +8088,7 @@ s32 CalcCritChanceStage(struct DamageContext *ctx)
         critChance  = gBattleMons[ctx->battlerAtk].volatiles.criticalHitBoost
                     + GetMoveCriticalHitStage(ctx->move)
                     + GetHoldEffectCritChanceIncrease(ctx->battlerAtk, ctx->holdEffects[ctx->battlerAtk])
-                    + ((B_AFFECTION_MECHANICS == TRUE && GetBattlerAffectionHearts(ctx->battlerAtk) == AFFECTION_FIVE_HEARTS) ? 2 : 0)
+                    + ((GetConfig(B_AFFECTION_MECHANICS) == TRUE && GetBattlerAffectionHearts(ctx->battlerAtk) == AFFECTION_FIVE_HEARTS) ? 2 : 0)
                     + (ctx->abilities[ctx->battlerAtk] == ABILITY_SUPER_LUCK ? 1 : 0)
                     + gBattleMons[ctx->battlerAtk].volatiles.bonusCritStages;
 
@@ -8155,9 +8195,10 @@ static bool32 IsCriticalHit(struct DamageContext *ctx)
         isCrit = RandomChance(RNG_CRITICAL_HIT, 1, GetCriticalHitOdds(critChance));
 
     // Counter for IF_CRITICAL_HITS_GE evolution condition.
-    if (isCrit && IsOnPlayerSide(ctx->battlerAtk)
-     && !HasAnyBattleFlags(BATTLE_TYPE_MULTI) && GetBattlerPosition(ctx->battlerAtk) == B_POSITION_PLAYER_LEFT)
+    if (isCrit && BattlerIsPlayer(ctx->battlerAtk))
+    {
         gPartyCriticalHits[gBattlerPartyIndexes[ctx->battlerAtk]]++;
+    }
 
     gSpecialStatuses[ctx->battlerDef].criticalHit = isCrit;
     return isCrit;
@@ -8207,7 +8248,7 @@ s32 GetAdjustedDamage(struct DamageContext *ctx, s32 damage)
         gLastUsedItem = gBattleMons[ctx->battlerDef].item;
         AddBattlerMoveResultFlag(ctx->battlerDef, MOVE_RESULT_FOE_HUNG_ON);
     }
-    else if (B_AFFECTION_MECHANICS == TRUE && IsOnPlayerSide(ctx->battlerDef) && affectionScore >= AFFECTION_THREE_HEARTS)
+    else if (GetConfig(B_AFFECTION_MECHANICS) == TRUE && IsOnPlayerSide(ctx->battlerDef) && affectionScore >= AFFECTION_THREE_HEARTS)
     {
         if ((affectionScore == AFFECTION_FIVE_HEARTS && rand < 20)
          || (affectionScore == AFFECTION_FOUR_HEARTS && rand < 15)
@@ -8269,29 +8310,45 @@ static inline void MulByTypeEffectiveness(struct DamageContext *ctx, uq4_12_t *m
     }
 
     if (ctx->moveType == TYPE_PSYCHIC && defType == TYPE_DARK && gBattleMons[ctx->battlerDef].volatiles.miracleEye && mod == UQ_4_12(0.0))
-        mod = UQ_4_12(1.0);
-    if (GetMoveEffect(ctx->move) == EFFECT_SUPER_EFFECTIVE_ON_ARG && defType == GetMoveArgType(ctx->move) && !ctx->isAnticipation)
-        mod = UQ_4_12(2.0);
-    if (ctx->moveType == TYPE_GROUND && defType == TYPE_FLYING && IsBattlerGrounded(ctx->battlerDef, ctx->abilities[ctx->battlerDef], ctx->holdEffects[ctx->battlerDef]) && mod == UQ_4_12(0.0))
-        mod = UQ_4_12(1.0);
-    if (ctx->moveType == TYPE_STELLAR && GetActiveGimmick(ctx->battlerDef) == GIMMICK_TERA)
-        mod = UQ_4_12(2.0);
-
-    // B_WEATHER_STRONG_WINDS weakens Super Effective moves against Flying-type Pokémon
-    if (ctx->weather & B_WEATHER_STRONG_WINDS && !ctx->isAnticipation)
     {
-        if (defType == TYPE_FLYING && mod >= UQ_4_12(2.0))
-            mod = UQ_4_12(1.0);
+        mod = UQ_4_12(1.0);
     }
 
-    if (mod > UQ_4_12(0.0) && ShouldTeraShellDistortTypeMatchups(ctx))
+    if (GetMoveEffect(ctx->move) == EFFECT_SUPER_EFFECTIVE_ON_ARG && defType == GetMoveArgType(ctx->move) && !ctx->isAnticipation)
     {
-        mod = UQ_4_12(0.5);
-        if (ctx->updateFlags)
+        mod = UQ_4_12(2.0);
+    }
+
+    if (ctx->moveType == TYPE_GROUND)
+    {
+        bool32 isNotGrounded = defType == TYPE_FLYING
+                            && IsBattlerGroundedInternal(ctx->battlerDef, ctx->abilities[ctx->battlerDef], ctx->holdEffects[ctx->battlerDef], ctx->isAnticipation)
+                            && mod == UQ_4_12(0.0);
+
+        // Iron Ball ignores type modifiers for flying-type mons if it is the only source of grounding, except in inverse battles
+        bool32 isIronBall = GetConfig(B_IRON_BALL) >= GEN_5
+                         && ctx->holdEffects[ctx->battlerDef] == HOLD_EFFECT_IRON_BALL
+                         && IS_BATTLER_OF_TYPE(ctx->battlerDef, TYPE_FLYING)
+                         && !IsBattlerGrounded(ctx->battlerDef, ctx->abilities[ctx->battlerDef], HOLD_EFFECT_NONE) // We want to ignore Iron Ball so skip item check
+                         && !FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_B_FLAG_INVERSE_BATTLE));
+        if (isNotGrounded || isIronBall)
         {
-            gSpecialStatuses[ctx->battlerDef].teraShellAbilityDone = TRUE;
-            RecordAbilityBattle(ctx->battlerDef, ctx->abilities[ctx->battlerDef]);
+            mod = UQ_4_12(1.0);
         }
+    }
+
+    if (ctx->moveType == TYPE_STELLAR && GetActiveGimmick(ctx->battlerDef) == GIMMICK_TERA)
+    {
+        mod = UQ_4_12(2.0);
+    }
+
+    // B_WEATHER_STRONG_WINDS weakens Super Effective moves against Flying-type Pokémon
+    if (ctx->weather & B_WEATHER_STRONG_WINDS
+     && defType == TYPE_FLYING
+     && !ctx->isAnticipation
+     && mod >= UQ_4_12(2.0))
+    {
+        mod = UQ_4_12(1.0);
     }
 
     *modifier = uq4_12_multiply(*modifier, mod);
@@ -8371,13 +8428,13 @@ static inline uq4_12_t CalcTypeEffectivenessMultiplierInternal(struct DamageCont
     if (ignoreTypeCalc && ctx->move != MOVE_THUNDER_WAVE)
     {
         modifier = UQ_4_12(1.0);
-        if (B_GLARE_GHOST < GEN_4 && ctx->move == MOVE_GLARE && IS_BATTLER_OF_TYPE(ctx->battlerDef, TYPE_GHOST))
+        if (GetConfig(B_GLARE_GHOST) < GEN_4 && ctx->move == MOVE_GLARE && IS_BATTLER_OF_TYPE(ctx->battlerDef, TYPE_GHOST))
             modifier = UQ_4_12(0.0);
     }
     else if (ctx->moveType == TYPE_GROUND
-        && !IsBattlerGroundedInverseCheck(ctx->battlerDef, ctx->abilities[ctx->battlerDef], ctx->holdEffects[ctx->battlerDef], INVERSE_BATTLE, ctx->isAnticipation)
-        && !(MoveIgnoresTypeIfFlyingAndUngrounded(ctx->move))
-        && !(ctx->holdEffects[ctx->battlerDef] == HOLD_EFFECT_RING_TARGET && IS_BATTLER_OF_TYPE(ctx->battlerDef, TYPE_FLYING) && !IsBattlerUngroundedByAbilityItemOrEffect(ctx->battlerDef, ctx->abilities[ctx->battlerDef], ctx->holdEffects[ctx->battlerDef])))
+          && !(MoveIgnoresTypeIfFlyingAndUngrounded(ctx->move))
+          && !IsBattlerGroundedInternal(ctx->battlerDef, ctx->abilities[ctx->battlerDef], ctx->holdEffects[ctx->battlerDef], ctx->isAnticipation)
+          && IsBattlerUngroundedByAbilityItemOrEffect(ctx->battlerDef, ctx->abilities[ctx->battlerDef], ctx->holdEffects[ctx->battlerDef]))
     {
         modifier = UQ_4_12(0.0);
         if (ctx->updateFlags && (ctx->abilities[ctx->battlerDef] == ABILITY_LEVITATE || ctx->abilities[ctx->battlerDef] == ABILITY_EELEVATE))
@@ -8405,19 +8462,8 @@ static inline uq4_12_t CalcTypeEffectivenessMultiplierInternal(struct DamageCont
         modifier = UQ_4_12(1.0);
     }
 
-    // Iron Ball ignores type modifiers for flying-type mons if it is the only source of grounding
-    if (GetConfig(B_IRON_BALL) >= GEN_5
-        && ctx->moveType == TYPE_GROUND
-        && ctx->holdEffects[ctx->battlerDef] == HOLD_EFFECT_IRON_BALL
-        && IS_BATTLER_OF_TYPE(ctx->battlerDef, TYPE_FLYING)
-        && !IsBattlerGrounded(ctx->battlerDef, ctx->abilities[ctx->battlerDef], HOLD_EFFECT_NONE) // We want to ignore Iron Ball so skip item check
-        && !FlagGet(B_FLAG_INVERSE_BATTLE))
-    {
-        modifier = UQ_4_12(1.0);
-    }
-
     if (((ctx->abilities[ctx->battlerDef] == ABILITY_WONDER_GUARD && modifier <= UQ_4_12(1.0) && !isPresentHealing)
-        || (ctx->abilities[ctx->battlerDef] == ABILITY_TELEPATHY && ctx->battlerDef == GetPartnerBattler(ctx->battlerAtk)))
+     || (ctx->abilities[ctx->battlerDef] == ABILITY_TELEPATHY && ctx->battlerDef == GetPartnerBattler(ctx->battlerAtk)))
         && GetMovePower(ctx->move) != 0)
     {
         modifier = UQ_4_12(0.0);
@@ -8469,6 +8515,17 @@ uq4_12_t CalcTypeEffectivenessMultiplier(struct DamageContext *ctx)
             ctx->moveType = GetMoveArgType(ctx->move);
             modifier = CalcTypeEffectivenessMultiplierInternal(ctx, modifier);
             ctx->moveType = primaryType;
+        }
+
+        // Tera Shell overrides the whole move's effectiveness, including Tar Shot, but not immunity.
+        if (modifier > UQ_4_12(0.0) && ShouldTeraShellDistortTypeMatchups(ctx))
+        {
+            modifier = UQ_4_12(0.5);
+            if (ctx->updateFlags)
+            {
+                gSpecialStatuses[ctx->battlerDef].teraShellAbilityDone = TRUE;
+                RecordAbilityBattle(ctx->battlerDef, ctx->abilities[ctx->battlerDef]);
+            }
         }
     }
 
@@ -8555,9 +8612,9 @@ uq4_12_t GetTypeModifier(enum Type atkType, enum Type defType)
     if (RandomizerFeatureEnabled(RANDOMIZE_TYPE_EFFECTIVENESS))
         atkType = RandomizeType(atkType);
 #endif
-    if (B_FLAG_INVERSE_BATTLE != 0 && FlagGet(B_FLAG_INVERSE_BATTLE))
-        return GetInverseTypeMultiplier(gTypeEffectivenessTable[atkType][defType]);
-    return gTypeEffectivenessTable[atkType][defType];
+    if (ADMG_GetFeatureBinding(ADMG_BINDING_B_FLAG_INVERSE_BATTLE) != 0 && FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_B_FLAG_INVERSE_BATTLE)))
+        return GetInverseTypeMultiplier(ADMG_TypeChartEntry(atkType, defType));
+    return ADMG_TypeChartEntry(atkType, defType);
 }
 
 s32 GetStealthHazardDamageByTypesAndHP(enum TypeSideHazard hazardType, enum Type type1, enum Type type2, u32 maxHp)
@@ -8855,6 +8912,10 @@ bool32 TryRevertPartyMonFormChange(enum PartySlot partyIndex)
     if (!changedForm)
         changedForm = TryFormChange(&gParties[B_TRAINER_PLAYER][partyIndex], FORM_CHANGE_END_BATTLE, B_TRAINER_PLAYER);
 
+    // Check move-based forms after battle if neither earlier check changed the form
+    if (!changedForm)
+        changedForm = TryFormChange(&gParties[B_TRAINER_PLAYER][partyIndex], FORM_CHANGE_MOVE, B_TRAINER_PLAYER);
+
     // Clear original species field
     gBattleStruct->partyState[B_SIDE_PLAYER][partyIndex].changedSpecies = SPECIES_NONE;
 
@@ -8891,6 +8952,8 @@ bool32 TryBattleFormChange(enum BattlerId battler, enum FormChanges method, enum
 
     if (targetSpecies != currentSpecies)
     {
+        enum Ability currentAbility = gBattleMons[battler].ability;
+        enum Ability currSpeciesAbility = GetAbilityBySpecies(currentSpecies, GetMonData(mon, MON_DATA_ABILITY_NUM));
         // Saves the original species on the first form change.
         if (GetBattlerPartyState(battler)->changedSpecies == SPECIES_NONE)
             GetBattlerPartyState(battler)->changedSpecies = gBattleMons[battler].species;
@@ -8901,6 +8964,20 @@ bool32 TryBattleFormChange(enum BattlerId battler, enum FormChanges method, enum
         if (GetConfig(B_AUTOTOMIZE_FORM_CHANGE) >= GEN_6)
             gBattleMons[battler].volatiles.autotomizeCount = 0;
         RecalcBattlerStats(battler, mon, method == FORM_CHANGE_BATTLE_GIGANTAMAX);
+
+        if (!gSpeciesInfo[targetSpecies].isMegaEvolution && currSpeciesAbility == gBattleMons[battler].ability)
+        {
+            gBattleMons[battler].ability = currentAbility;
+        }
+        else if (gBattleMons[battler].ability != currentAbility)
+        {
+            // Remove flags from the original ability
+            enum Ability newAbility = gBattleMons[battler].ability;
+            gBattleMons[battler].ability = currentAbility;
+            RemoveAbilityFlags(battler);
+            gBattleMons[battler].ability = newAbility;
+        }
+
         UpdateTruantToggleForAbilityChange(battler, oldAbility);
         return TRUE;
     }
@@ -9174,6 +9251,11 @@ uq4_12_t GetBadgeBoostModifier(void)
 
 bool32 ShouldGetStatBadgeBoost(u16 badgeFlag, enum BattlerId battler)
 {
+    if ((u32)battler >= MAX_BATTLERS_COUNT || !ADMG_IsFlagIdValid(badgeFlag))
+    {
+        ADMG_StateAccessRejected((u32)battler >= MAX_BATTLERS_COUNT ? battler : badgeFlag, __func__);
+        return FALSE;
+    }
     if (GetConfig(B_BADGE_BOOST) <= GEN_3 && badgeFlag != 0)
     {
         if (HasAnyBattleFlags(BATTLE_TYPE_LINK | BATTLE_TYPE_EREADER_TRAINER | BATTLE_TYPE_RECORDED_LINK | BATTLE_TYPE_FRONTIER))
@@ -9195,10 +9277,11 @@ enum DamageCategory GetBattleMoveCategory(enum Move move)
     if (inBattle && gBattleStruct->dynamicMoveCategory != DAMAGE_CATEGORY_NONE)
         return gBattleStruct->dynamicMoveCategory;
 
-    if (GetMoveCategory(move) == DAMAGE_CATEGORY_STATUS)
+    enum DamageCategory category = GetMoveCategory(move);
+    if (category == DAMAGE_CATEGORY_STATUS)
         return DAMAGE_CATEGORY_STATUS;
 
-    if (B_PHYSICAL_SPECIAL_SPLIT < GEN_4 || gSaveBlock3Ptr->challengeSettings.optionStyle == 1)
+    if (GetConfig(B_PHYSICAL_SPECIAL_SPLIT) < GEN_4 || gSaveBlock3Ptr->challengeSettings.optionStyle == 1)
     {
         if (inBattle)
             return gTypesInfo[GetBattleMoveType(move)].damageCategory;
@@ -9206,7 +9289,7 @@ enum DamageCategory GetBattleMoveCategory(enum Move move)
             return gTypesInfo[GetMoveType(move)].damageCategory;
     }
 
-    return GetMoveCategory(move);
+    return category;
 }
 
 void SetDynamicMoveCategory(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Move move)
@@ -9417,7 +9500,7 @@ void SetItemsToRestoreAfterBattle(enum BattleTrainer trainer, u32 partySlot)
 
     struct LostItem *lostItem = GetLostItemState(trainer, partySlot);
     lostItem->originalItem = GetMonData(&gParties[trainer][partySlot], MON_DATA_HELD_ITEM);
-    lostItem->restoreAfterBattle = B_RESTORE_HELD_BATTLE_ITEMS >= GEN_9 || B_TRAINERS_KNOCK_OFF_ITEMS;
+    lostItem->restoreAfterBattle = GetConfig(B_RESTORE_HELD_BATTLE_ITEMS) >= GEN_9 || GetConfig(B_TRAINERS_KNOCK_OFF_ITEMS);
 }
 
 void TryRestoreHeldItems(void)
@@ -9460,7 +9543,7 @@ void RestoreCaughtWildMonHeldItem(struct Pokemon *mon, enum BattlerId battler)
         SetMonData(mon, MON_DATA_HELD_ITEM, &item);
     }
 
-    bool32 shouldRestoreBattleItem = B_RESTORE_HELD_BATTLE_ITEMS >= GEN_9
+    bool32 shouldRestoreBattleItem = GetConfig(B_RESTORE_HELD_BATTLE_ITEMS) >= GEN_9
                                   && itemToRestore != ITEM_NONE
                                   && GetItemPocket(itemToRestore) != POCKET_BERRIES;
 
@@ -9485,7 +9568,7 @@ bool32 CanStealItem(enum BattlerId battlerStealing, enum BattlerId battlerItem, 
               | BATTLE_TYPE_LINK
               | BATTLE_TYPE_RECORDED_LINK
               | BATTLE_TYPE_SECRET_BASE
-              | (B_TRAINERS_KNOCK_OFF_ITEMS == TRUE ? BATTLE_TYPE_TRAINER : 0)
+              | (GetConfig(B_TRAINERS_KNOCK_OFF_ITEMS) == TRUE ? BATTLE_TYPE_TRAINER : 0)
               ))
     {
         return FALSE;
@@ -9511,7 +9594,7 @@ void TrySaveExchangedItem(enum BattlerId battler, enum Item stolenItem)
 {
     // Because BtlController_EmitSetMonData does SetMonData, we need to save the stolen item only if it matches the battler's original
     // So, if the player steals an item during battle and has it stolen from it, it will not end the battle with it (naturally)
-    if (B_TRAINERS_KNOCK_OFF_ITEMS == FALSE)
+    if (GetConfig(B_TRAINERS_KNOCK_OFF_ITEMS) == FALSE)
         return;
 
     if (!IsTrainerBattle() || HasAnyBattleFlags(BATTLE_TYPE_FRONTIER))
@@ -9662,15 +9745,14 @@ bool32 CanTargetBattler(enum BattlerId battlerAtk, enum BattlerId battlerDef, en
     return TRUE;
 }
 
-void CopyMonLevelAndBaseStatsToBattleMon(enum BattlerId battler, struct Pokemon *mon, bool32 updateSpeedStat)
+void CopyMonLevelAndBaseStatsToBattleMon(enum BattlerId battler, struct Pokemon *mon)
 {
     gBattleMons[battler].level = GetMonData(mon, MON_DATA_LEVEL);
     gBattleMons[battler].hp = GetMonData(mon, MON_DATA_HP);
     gBattleMons[battler].maxHP = GetMonData(mon, MON_DATA_MAX_HP);
     gBattleMons[battler].attack = GetMonData(mon, MON_DATA_ATK);
     gBattleMons[battler].defense = GetMonData(mon, MON_DATA_DEF);
-    if (updateSpeedStat)
-        gBattleMons[battler].speed = GetMonData(mon, MON_DATA_SPEED);
+    gBattleMons[battler].speed = GetMonData(mon, MON_DATA_SPEED);
     gBattleMons[battler].spAttack = GetMonData(mon, MON_DATA_SPATK);
     gBattleMons[battler].spDefense = GetMonData(mon, MON_DATA_SPDEF);
 }
@@ -9696,10 +9778,7 @@ void RecalcBattlerStats(enum BattlerId battler, struct Pokemon *mon, bool32 isDy
 {
     u32 hp = GetMonData(mon, MON_DATA_HP);
     u32 oldMaxHp = GetMonData(mon, MON_DATA_MAX_HP);
-    if (gBattleMons[battler].volatiles.speedSwapped && GetConfig(B_MEGA_EVO_SPEED_SWAP) >= GEN_CHAMPIONS)
-        CalculateMonStatsCont(mon, FALSE);
-    else
-        CalculateMonStats(mon);
+    CalculateMonStats(mon);
 
     if (GetActiveGimmick(battler) == GIMMICK_DYNAMAX && gChosenActionByBattler[battler] != B_ACTION_SWITCH)
     {
@@ -9718,10 +9797,7 @@ void RecalcBattlerStats(enum BattlerId battler, struct Pokemon *mon, bool32 isDy
             }
         }
     }
-    if (gBattleMons[battler].volatiles.speedSwapped && GetConfig(B_MEGA_EVO_SPEED_SWAP) >= GEN_CHAMPIONS)
-        CopyMonLevelAndBaseStatsToBattleMon(battler, mon, FALSE);
-    else
-        CopyMonLevelAndBaseStatsToBattleMon(battler, mon, TRUE);
+    CopyMonLevelAndBaseStatsToBattleMon(battler, mon);
     CopyMonAbilityAndTypesToBattleMon(battler, mon);
 }
 
@@ -9774,10 +9850,10 @@ bool32 MoveEffectIsGuaranteed(enum BattlerId battler, enum Ability battlerAbilit
 
 bool32 IsGen6ExpShareEnabled(void)
 {
-    if (I_EXP_SHARE_FLAG <= TEMP_FLAGS_END)
+    if (ADMG_GetFeatureBinding(ADMG_BINDING_I_EXP_SHARE_FLAG) <= TEMP_FLAGS_END)
         return FALSE;
 
-    return FlagGet(I_EXP_SHARE_FLAG);
+    return FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_I_EXP_SHARE_FLAG));
 }
 
 bool32 MoveHasAdditionalEffect(enum Move move, enum MoveEffect moveEffect)
@@ -9902,7 +9978,7 @@ void GetBattlerTypes(enum BattlerId battler, bool32 ignoreTera, enum Type types[
     if (!isTera && gBattleMons[battler].volatiles.roostActive)
     {
         if (types[0] == TYPE_FLYING && types[1] == TYPE_FLYING)
-            types[0] = types[1] = B_ROOST_PURE_FLYING >= GEN_5 ? TYPE_NORMAL : TYPE_MYSTERY;
+            types[0] = types[1] = GetConfig(B_ROOST_PURE_FLYING) >= GEN_5 ? TYPE_NORMAL : TYPE_MYSTERY;
         else if (types[0] == TYPE_FLYING)
             types[0] = TYPE_MYSTERY;
         else if (types[1] == TYPE_FLYING)
@@ -10062,7 +10138,7 @@ bool32 IsSleepClauseEnabled(void)
 {
     if (B_SLEEP_CLAUSE)
         return TRUE;
-    if (FlagGet(B_FLAG_SLEEP_CLAUSE))
+    if (FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_B_FLAG_SLEEP_CLAUSE)))
         return TRUE;
     return FALSE;
 }
@@ -10104,7 +10180,9 @@ bool32 AreMultiPartiesHalfTeams(void)
         return TRUE;
     }
 #else
-    enum DifficultyLevel difficulty = GetCurrentDifficultyLevel();
+    const struct Trainer *first, *second;
+    u64 generation;
+    enum DifficultyLevel difficulty;
 
     if (B_MULTI_HALF_TEAMS)
     {
@@ -10118,10 +10196,18 @@ bool32 AreMultiPartiesHalfTeams(void)
         return FALSE;
     }
 
-    if (TRAINER_BATTLE_PARAM.opponentA == TRAINER_LINK_OPPONENT
-     || IsTowerLinkMulti()
-     || (gTrainers[difficulty][TRAINER_BATTLE_PARAM.opponentA].multiTeamSize == MULTI_TEAM_SIZE_HALF)
-     || (gTrainers[difficulty][TRAINER_BATTLE_PARAM.opponentB].multiTeamSize == MULTI_TEAM_SIZE_HALF))
+    if (TRAINER_BATTLE_PARAM.opponentA == TRAINER_LINK_OPPONENT || IsTowerLinkMulti())
+    {
+        gSpecialVar_Result = TRUE;
+        return TRUE;
+    }
+    generation = ADMG_BeginStateAccessCheck();
+    difficulty = GetCurrentDifficultyLevel();
+    if (!ADMG_EndStateAccessCheck(generation)
+     || !ADMG_TryGetTrainerRow(TRAINER_BATTLE_PARAM.opponentA, difficulty, &first)
+     || !ADMG_TryGetTrainerRow(TRAINER_BATTLE_PARAM.opponentB, difficulty, &second))
+        return TRUE;
+    if (first->multiTeamSize == MULTI_TEAM_SIZE_HALF || second->multiTeamSize == MULTI_TEAM_SIZE_HALF)
     {
         gSpecialVar_Result = TRUE;
         return TRUE;
@@ -10192,16 +10278,16 @@ bool32 DoesDestinyBondFail(enum BattlerId battler)
 }
 
 // This check has always to be the last in a condtion statement because of the recording of AI data.
-bool32 IsMoveEffectBlockedByTarget(enum Ability ability)
+bool32 IsMoveEffectBlockedByTarget(enum BattlerId battler, enum Ability ability, enum HoldEffect holdEffect)
 {
     if (ability == ABILITY_SHIELD_DUST)
     {
-        RecordAbilityBattle(gBattlerTarget, ability);
+        RecordAbilityBattle(battler, ability);
         return TRUE;
     }
-    else if (GetBattlerHoldEffect(gBattlerTarget) == HOLD_EFFECT_COVERT_CLOAK)
+    else if (holdEffect == HOLD_EFFECT_COVERT_CLOAK)
     {
-        RecordItemEffectBattle(gBattlerTarget, HOLD_EFFECT_COVERT_CLOAK);
+        RecordItemEffectBattle(battler, HOLD_EFFECT_COVERT_CLOAK);
         return TRUE;
     }
 
@@ -10219,7 +10305,7 @@ bool32 SetTargetToNextPursuiter(enum BattlerId battlerDef)
         && IsBattlerAlive(battlerDef)
         && IsBattlerAlive(battler)
         && !IsBattlerAlly(battler, battlerDef)
-        && (B_PURSUIT_TARGET >= GEN_4 || gBattleStruct->moveTarget[battler] == battlerDef)
+        && (GetConfig(B_PURSUIT_TARGET) >= GEN_4 || gBattleStruct->moveTarget[battler] == battlerDef)
         && !IsGimmickSelected(battler, GIMMICK_Z_MOVE)
         && !IsGimmickSelected(battler, GIMMICK_DYNAMAX)
         && GetActiveGimmick(battler) != GIMMICK_DYNAMAX)
@@ -10416,7 +10502,26 @@ ARM_FUNC u32 GetBattlerVolatile(enum BattlerId battler, enum Volatile _volatile)
 
 // Sets the value of a volatile status flag for a certain battler
 // Primarily used for the debug menu and scripts. Outside of it explicit references are preferred
-void SetMonVolatile(enum BattlerId battler, enum Volatile _volatile, u32 newValue)
+// Uses Arm for the same Thumb compiler bug as GetBattlerVolatile, which full-width fields trigger here too
+// Check that the configured maxima fit the timer fields sized by ADMG_VOLATILE_TIMER_MAX
+// Allow up to 3 extra turns for Disable and keep one spare count for rampage
+#define ADMG_VOLATILE_TIMER_CAPACITY ((1u << BIT_SIZE(ADMG_VOLATILE_TIMER_MAX)) - 1)
+STATIC_ASSERT(ADMG_CONFIG_EXTRA_MAX_B_DISABLE_TIMER + 3 <= ADMG_VOLATILE_TIMER_CAPACITY, AdmgVolatileFieldHoldsDisableTimer)
+STATIC_ASSERT(ADMG_CONFIG_EXTRA_MAX_B_EMBARGO_TIMER + 0 <= ADMG_VOLATILE_TIMER_CAPACITY, AdmgVolatileFieldHoldsEmbargoTimer)
+STATIC_ASSERT(ADMG_CONFIG_EXTRA_MAX_B_ENCORE_TIMER + 0 <= ADMG_VOLATILE_TIMER_CAPACITY, AdmgVolatileFieldHoldsEncoreTimer)
+STATIC_ASSERT(ADMG_CONFIG_EXTRA_MAX_B_HEAL_BLOCK_TIMER + 0 <= ADMG_VOLATILE_TIMER_CAPACITY, AdmgVolatileFieldHoldsHealBlockTimer)
+STATIC_ASSERT(ADMG_CONFIG_EXTRA_MAX_B_LASER_FOCUS_TIMER + 0 <= ADMG_VOLATILE_TIMER_CAPACITY, AdmgVolatileFieldHoldsLaserFocusTimer)
+STATIC_ASSERT(ADMG_CONFIG_EXTRA_MAX_B_MAGNET_RISE_TIMER + 0 <= ADMG_VOLATILE_TIMER_CAPACITY, AdmgVolatileFieldHoldsMagnetRiseTimer)
+STATIC_ASSERT(ADMG_CONFIG_EXTRA_MAX_B_RAMPAGE_TURNS + 1 <= ADMG_VOLATILE_TIMER_CAPACITY, AdmgVolatileFieldHoldsRampageTurns)
+STATIC_ASSERT(ADMG_CONFIG_EXTRA_MAX_B_SLOW_START_TIMER + 0 <= ADMG_VOLATILE_TIMER_CAPACITY, AdmgVolatileFieldHoldsSlowStartTimer)
+STATIC_ASSERT(ADMG_CONFIG_EXTRA_MAX_B_SYRUP_BOMB_TIMER + 0 <= ADMG_VOLATILE_TIMER_CAPACITY, AdmgVolatileFieldHoldsSyrupBombTimer)
+STATIC_ASSERT(ADMG_CONFIG_EXTRA_MAX_B_TAUNT_TIMER + 0 <= ADMG_VOLATILE_TIMER_CAPACITY, AdmgVolatileFieldHoldsTauntTimer)
+STATIC_ASSERT(ADMG_CONFIG_EXTRA_MAX_B_TELEKINESIS_TIMER + 0 <= ADMG_VOLATILE_TIMER_CAPACITY, AdmgVolatileFieldHoldsTelekinesisTimer)
+STATIC_ASSERT(ADMG_CONFIG_EXTRA_MAX_B_THROAT_CHOP_TIMER + 0 <= ADMG_VOLATILE_TIMER_CAPACITY, AdmgVolatileFieldHoldsThroatChopTimer)
+STATIC_ASSERT(ADMG_CONFIG_EXTRA_MAX_B_TORMENT_TIMER + 0 <= ADMG_VOLATILE_TIMER_CAPACITY, AdmgVolatileFieldHoldsTormentTimer)
+STATIC_ASSERT(ADMG_CONFIG_EXTRA_MAX_B_WRAP_TURNS + 0 <= ADMG_VOLATILE_TIMER_CAPACITY, AdmgVolatileFieldHoldsWrapTurns)
+
+ARM_FUNC void SetMonVolatile(enum BattlerId battler, enum Volatile _volatile, u32 newValue)
 {
     switch (_volatile)
     {
@@ -10435,7 +10540,7 @@ bool32 ItemHealMonVolatile(enum BattlerId battler, enum Item itemId)
 {
     bool32 statusChanged = FALSE;
     const u8 *effect = GetItemEffect(itemId);
-    if (effect[3] & ITEM3_STATUS_ALL)
+    if (effect[3] == ITEM3_STATUS_ALL)
     {
         statusChanged = (gBattleMons[battler].volatiles.infatuation || gBattleMons[battler].volatiles.confusionTimer > 0);
         gBattleMons[battler].volatiles.infatuation = 0;
@@ -10628,7 +10733,7 @@ bool32 CanMoveSkipAccuracyCalc(struct BattleCalcValues *cv, u32 weather, enum Re
     {
         effect = TRUE;
     }
-    else if (B_MINIMIZE_DMG_ACC >= GEN_6
+    else if (GetConfig(B_MINIMIZE_DMG_ACC) >= GEN_6
      && gBattleMons[battlerDef].volatiles.minimize
      && MoveIncreasesPowerToMinimizedTargets(cv->move))
     {
@@ -10786,7 +10891,7 @@ u32 GetTotalAccuracy(struct BattleCalcValues *cv, u32 weather)
     if (gFieldStatuses & STATUS_FIELD_GRAVITY)
         calc = (calc * 5) / 3; // 1.66 Gravity acc boost
 
-    if (B_AFFECTION_MECHANICS == TRUE && GetBattlerAffectionHearts(battlerDef) == AFFECTION_FIVE_HEARTS)
+    if (GetConfig(B_AFFECTION_MECHANICS) == TRUE && GetBattlerAffectionHearts(battlerDef) == AFFECTION_FIVE_HEARTS)
         calc = (calc * 90) / 100;
 
     if (weather & B_WEATHER_FOG)
@@ -10972,6 +11077,7 @@ void RemoveAbilityFlags(enum BattlerId battler)
 {
     gBattleMons[battler].volatiles.unburdenActive = FALSE;
     gBattleMons[battler].volatiles.traceActivated = FALSE;
+    gBattleMons[battler].volatiles.usedProteanLibero = FALSE;
 
     switch (GetBattlerAbility(battler))
     {
@@ -11071,7 +11177,7 @@ bool32 IsBattlerInvalidForSpreadMove(enum BattlerId battlerAtk, enum BattlerId b
 
 bool32 IsAllowedToUseBag(void)
 {
-    switch (VarGet(B_VAR_NO_BAG_USE))
+    switch (VarGet(ADMG_GetFeatureBinding(ADMG_BINDING_B_VAR_NO_BAG_USE)))
     {
     case NO_BAG_RESTRICTION:
         return TRUE;
@@ -11271,7 +11377,7 @@ void TryResetConsecutiveUseCounter(enum BattlerId battler)
     }
 
     enum BattleMoveEffects lastEffect = GetMoveEffect(lastMove);
-    if (!gBattleMoveEffects[lastEffect].usesProtectCounter)
+    if (!GetBattleMoveEffectInfo(lastEffect)->usesProtectCounter)
     {
         if (GetConfig(B_ALLY_SWITCH_FAIL_CHANCE) < GEN_9 || lastEffect != EFFECT_ALLY_SWITCH)
             gBattleMons[battler].volatiles.consecutiveMoveUses = 0;
@@ -11321,7 +11427,7 @@ enum BattlerId GetTargetBySlot(enum BattlerId battlerAtk, u32 slot)
 
 bool32 IsNaturalEnemy(enum Species speciesAttacker, enum Species speciesTarget)
 {
-    if (WE_WILD_NATURAL_ENEMIES != TRUE)
+    if (GetConfig(WE_WILD_NATURAL_ENEMIES) != TRUE)
         return FALSE;
 
     switch (speciesAttacker)
@@ -11415,14 +11521,14 @@ void SetValuesOnFaint(enum BattlerId battler)
 bool32 IsVictoryCatch(void)
 {
     return HasAnyBattleFlags(BATTLE_TYPE_RAID)
-        || FlagGet(B_FLAG_VICTORY_CATCH_RANDOM)
-        || FlagGet(B_FLAG_VICTORY_CATCH_GUARANTEED);
+        || FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_B_FLAG_VICTORY_CATCH_RANDOM))
+        || FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_B_FLAG_VICTORY_CATCH_GUARANTEED));
 }
 
 bool32 IsVictoryCatchGuaranteed(void)
 {
     return HasAnyBattleFlags(BATTLE_TYPE_RAID)
-        || FlagGet(B_FLAG_VICTORY_CATCH_GUARANTEED);
+        || FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_B_FLAG_VICTORY_CATCH_GUARANTEED));
 }
 
 bool32 IsBattlerInvolvedInSkyDrop(enum BattlerId battler)
@@ -11462,6 +11568,26 @@ bool32 IsAsleepOrComatose(enum BattlerId battler, enum Ability ability)
     return (gBattleMons[battler].status1 & STATUS1_SLEEP) || ability == ABILITY_COMATOSE;
 }
 
+ADMG_NATIVE_ENTRY ADMG_Word ADMG_CanPrimalRevert(ADMG_Word battler)
+{
+    if (!gMain.inBattle || gBattleStruct == NULL || battler >= gBattlersCount
+        || (gAbsentBattlerFlags & (1u << battler)) || gBattleMons[battler].hp == 0
+        || !CanBattlerFormChange(battler, FORM_CHANGE_BATTLE_PRIMAL_REVERSION))
+        return FALSE;
+    return GetBattleFormChangeTargetSpecies(battler, FORM_CHANGE_BATTLE_PRIMAL_REVERSION, GetBattlerAbility(battler))
+        != gBattleMons[battler].species;
+}
+ADMG_NATIVE_ENTRY ADMG_Word ADMG_CanGigantamax(ADMG_Word battler)
+{
+    if (!gMain.inBattle || gBattleStruct == NULL || battler >= gBattlersCount
+        || (gAbsentBattlerFlags & (1u << battler)) || gBattleMons[battler].hp == 0
+        || gBattleMons[battler].volatiles.transformed || !CanDynamax(battler))
+        return FALSE;
+    return GetBattleFormChangeTargetSpecies(battler, FORM_CHANGE_BATTLE_GIGANTAMAX, GetBattlerAbility(battler))
+        != gBattleMons[battler].species;
+}
+ADMG_RETAIN_FUNCTION(ADMG_CanPrimalRevert);
+ADMG_RETAIN_FUNCTION(ADMG_CanGigantamax);
 u32 GetWeatherFromOverworldWeather(u32 owWeather)
 {
     switch (owWeather)
@@ -11470,12 +11596,12 @@ u32 GetWeatherFromOverworldWeather(u32 owWeather)
     case WEATHER_SUNNY_CLOUDS:          return B_WEATHER_NONE;
     case WEATHER_SUNNY:                 return B_WEATHER_NONE;
     case WEATHER_RAIN:                  return B_WEATHER_RAIN_NORMAL;
-    case WEATHER_SNOW:                  return B_OVERWORLD_SNOW >= GEN_9 ? B_WEATHER_SNOW : B_WEATHER_HAIL;
+    case WEATHER_SNOW:                  return GetConfig(B_OVERWORLD_SNOW) >= GEN_9 ? B_WEATHER_SNOW : B_WEATHER_HAIL;
     case WEATHER_RAIN_THUNDERSTORM:     return B_WEATHER_RAIN_NORMAL;
-    case WEATHER_FOG_HORIZONTAL:        return B_OVERWORLD_FOG == GEN_4 ? B_WEATHER_FOG : B_WEATHER_NONE;
+    case WEATHER_FOG_HORIZONTAL:        return GetConfig(B_OVERWORLD_FOG) == GEN_4 ? B_WEATHER_FOG : B_WEATHER_NONE;
     case WEATHER_VOLCANIC_ASH:          return B_WEATHER_NONE;
     case WEATHER_SANDSTORM:             return B_WEATHER_SANDSTORM;
-    case WEATHER_FOG_DIAGONAL:          return B_OVERWORLD_FOG == GEN_4 ? B_WEATHER_FOG : B_WEATHER_NONE;
+    case WEATHER_FOG_DIAGONAL:          return GetConfig(B_OVERWORLD_FOG) == GEN_4 ? B_WEATHER_FOG : B_WEATHER_NONE;
     case WEATHER_UNDERWATER:            return B_WEATHER_NONE;
     case WEATHER_SHADE:                 return B_WEATHER_NONE;
     case WEATHER_DROUGHT:               return B_WEATHER_SUN_NORMAL;
@@ -11499,10 +11625,10 @@ enum BattleTerrain GetBattleTerrainFromOverworldWeather(u32 owWeather)
     case WEATHER_RAIN:                  return B_TERRAIN_NONE;
     case WEATHER_SNOW:                  return B_TERRAIN_NONE;
     case WEATHER_RAIN_THUNDERSTORM:     return B_THUNDERSTORM_TERRAIN ? B_TERRAIN_ELECTRIC : B_TERRAIN_NONE;
-    case WEATHER_FOG_HORIZONTAL:        return B_OVERWORLD_FOG >= GEN_8 ? B_TERRAIN_MISTY : B_TERRAIN_NONE;
+    case WEATHER_FOG_HORIZONTAL:        return GetConfig(B_OVERWORLD_FOG) >= GEN_8 ? B_TERRAIN_MISTY : B_TERRAIN_NONE;
     case WEATHER_VOLCANIC_ASH:          return B_TERRAIN_NONE;
     case WEATHER_SANDSTORM:             return B_TERRAIN_NONE;
-    case WEATHER_FOG_DIAGONAL:          return B_OVERWORLD_FOG >= GEN_8 ? B_TERRAIN_MISTY : B_TERRAIN_NONE;
+    case WEATHER_FOG_DIAGONAL:          return GetConfig(B_OVERWORLD_FOG) >= GEN_8 ? B_TERRAIN_MISTY : B_TERRAIN_NONE;
     case WEATHER_UNDERWATER:            return B_TERRAIN_NONE;
     case WEATHER_SHADE:                 return B_TERRAIN_NONE;
     case WEATHER_DROUGHT:               return B_TERRAIN_NONE;

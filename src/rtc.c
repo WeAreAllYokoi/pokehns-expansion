@@ -3,6 +3,7 @@
 #include "battle_pyramid.h"
 #include "datetime.h"
 #include "rtc.h"
+#include "admg_feature_policies.h"
 #include "string_util.h"
 #include "strings.h"
 #include "text.h"
@@ -53,7 +54,7 @@ void RtcRestoreInterrupts(void)
 
 u32 ConvertBcdToBinary(u8 bcd)
 {
-    if (UseFakeRtc())
+    if (FakeRtc_IsActive())
         return bcd;
 
     if (bcd > 0x9F)
@@ -73,10 +74,10 @@ bool8 IsLeapYear(u32 year)
     return FALSE;
 }
 
-u16 ConvertDateToDayCount(u8 year, u8 month, u8 day)
+u32 ConvertDateToDayCount(u8 year, u8 month, u8 day)
 {
     s32 i;
-    u16 dayCount = 0;
+    u32 dayCount = 0;
 
     for (i = year - 1; i >= 0; i--)
     {
@@ -97,7 +98,7 @@ u16 ConvertDateToDayCount(u8 year, u8 month, u8 day)
     return dayCount;
 }
 
-u16 RtcGetDayCount(struct SiiRtcInfo *rtc)
+u32 RtcGetDayCount(struct SiiRtcInfo *rtc)
 {
     u8 year, month, day;
 
@@ -109,7 +110,7 @@ u16 RtcGetDayCount(struct SiiRtcInfo *rtc)
 
 void RtcInit(void)
 {
-    if (UseFakeRtc())
+    if (FakeRtc_IsActive())
         return;
 
     sErrorStatus = 0;
@@ -136,12 +137,12 @@ void RtcInit(void)
 
 u16 RtcGetErrorStatus(void)
 {
-    return UseFakeRtc() ? 0 : sErrorStatus;
+    return (FakeRtc_IsActive()) ? 0 : sErrorStatus;
 }
 
 void RtcGetInfo(struct SiiRtcInfo *rtc)
 {
-    if (UseFakeRtc())
+    if (FakeRtc_IsActive())
         FakeRtc_GetRawInfo(rtc);
     else if (sErrorStatus & RTC_ERR_FLAG_MASK)
         *rtc = sRtcDummy;
@@ -176,7 +177,7 @@ u16 RtcCheckInfo(struct SiiRtcInfo *rtc)
     s32 month;
     s32 value;
 
-    if (UseFakeRtc())
+    if (FakeRtc_IsActive())
         return 0;
 
     if (rtc->status & SIIRTCINFO_POWER)
@@ -231,7 +232,7 @@ u16 RtcCheckInfo(struct SiiRtcInfo *rtc)
 
 void RtcReset(void)
 {
-    if (UseFakeRtc())
+    if (FakeRtc_IsActive())
     {
         FakeRtc_Reset();
         return;
@@ -289,7 +290,7 @@ static void UNUSED FormatHexDate(u8 *dest, s32 year, s32 month, s32 day)
 
 void RtcCalcTimeDifference(struct SiiRtcInfo *rtc, struct Time *result, struct Time *t)
 {
-    u16 days = RtcGetDayCount(rtc);
+    u32 days = RtcGetDayCount(rtc);
     result->seconds = ConvertBcdToBinary(rtc->second) - t->seconds;
     result->minutes = ConvertBcdToBinary(rtc->minute) - t->minutes;
     result->hours = ConvertBcdToBinary(rtc->hour) - t->hours;
@@ -336,7 +337,7 @@ enum TimeOfDay GetTimeOfDay(void)
 
 enum TimeOfDay GetTimeOfDayForDex(void)
 {
-    enum TimeOfDay timeOfDay = OW_TIME_OF_DAY_ENCOUNTERS ? GetTimeOfDay() : TIME_OF_DAY_DEFAULT;
+    enum TimeOfDay timeOfDay = ADMG_GetFeaturePolicy(ADMG_POLICY_TIME_ENCOUNTERS) ? GetTimeOfDay() : TIME_OF_DAY_DEFAULT;
     return GenConfigTimeOfDay(timeOfDay);
 }
 
@@ -351,7 +352,7 @@ void RtcCalcLocalTimeOffset(s32 days, s32 hours, s32 minutes, s32 seconds)
     gLocalTime.hours = hours;
     gLocalTime.minutes = minutes;
     gLocalTime.seconds = seconds;
-    if (UseFakeRtc())
+    if (FakeRtc_IsActive())
         FakeRtc_ManuallySetTime(gLocalTime.days, gLocalTime.hours, gLocalTime.minutes, seconds);
     RtcGetInfo(&sRtc);
     RtcCalcTimeDifference(&sRtc, &gSaveBlock2Ptr->localTimeOffset, &gLocalTime);
@@ -452,6 +453,47 @@ enum Weekday GetDayOfWeek(void)
     ConvertTimeToDateTime(&dateTime, &gLocalTime);
 
     return dateTime.dayOfWeek;
+}
+
+// Begin/end hour pairs for morning, day, evening and night, selected by OW_TIMES_OF_DAY
+// A time of day absent from that generation uses 0 for both hours
+static const u8 sTimeOfDayHours[][8] =
+{
+    {4, 10, 10, 18, 0, 0, 18, 4},                // GEN_2: no evening
+    {0, 0, 12, HOURS_PER_DAY, 0, 0, 0, 12},      // GEN_3: no morning or evening
+    {4, 10, 10, 20, 0, 0, 20, 4},                // GEN_4: no evening
+    {4, 11, 11, 18, 18, 21, 21, 4},              // GEN_1, GEN_5 and GEN_6 (Gen 5's seasons are not modelled)
+    {6, 10, 10, 17, 17, 18, 18, 6},              // GEN_7 (Sun and Ultra Sun)
+#if IS_HNS
+    {6, 10, 10, 18, 18, 19, 19, 6},              // GEN_8 and later, with evening and night an hour earlier
+#else
+    {6, 10, 10, 19, 19, 20, 20, 6},              // GEN_8 and later
+#endif
+};
+
+u32 ADMG_GetTimeOfDayHour(u32 which)
+{
+    u32 row;
+
+    switch (OW_TIMES_OF_DAY)
+    {
+    case GEN_2:
+        row = 0;
+        break;
+    case GEN_3:
+        row = 1;
+        break;
+    case GEN_4:
+        row = 2;
+        break;
+    case GEN_7:
+        row = 4;
+        break;
+    default:
+        row = OW_TIMES_OF_DAY <= GEN_6 ? 3 : 5;
+        break;
+    }
+    return sTimeOfDayHours[row][which];
 }
 
 enum TimeOfDay GenConfigTimeOfDay(enum TimeOfDay timeOfDay)

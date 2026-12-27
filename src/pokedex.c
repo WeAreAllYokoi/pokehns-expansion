@@ -1,4 +1,7 @@
 #include "global.h"
+#include "admg_character.h"
+#include "admg_feature_policies.h"
+#include "admg_region_menus.h"
 #include "battle_main.h"
 #include "battle_script_commands.h"
 #include "bg.h"
@@ -38,6 +41,7 @@ EWRAM_DATA struct PokedexView *sPokedexView = NULL;
 static EWRAM_DATA void (*sExternalReturnCallback)(void) = NULL;
 static EWRAM_DATA u16 sLastSelectedPokemon = 0;
 static EWRAM_DATA u8 sPokeBallRotation = 0;
+static EWRAM_DATA bool8 sLastListWasKantos = FALSE;
 EWRAM_DATA struct PokedexListItem *sPokedexListItem = NULL;
 
 COMMON_DATA void (*gPokedexVBlankCB)(void) = NULL;
@@ -1479,13 +1483,19 @@ void CB2_OpenPokedex(void)
         if (!IsNationalPokedexEnabled())
             sPokedexView->dexMode = DEX_MODE_HOENN;
         sPokedexView->dexOrder = gSaveBlock2Ptr->pokedex.order;
+        // The place in one region's list means nothing in the other's, which can end before it
+        if (sLastListWasKantos != ADMG_ShowsKantoPokedex())
+        {
+            sLastListWasKantos = !sLastListWasKantos;
+            ResetPokedexScrollPositions();
+        }
         sPokedexView->selectedPokemon = sLastSelectedPokemon;
         sPokedexView->pokeBallRotation = sPokeBallRotation;
         sPokedexView->selectedScreen = AREA_SCREEN;
         if (!IsNationalPokedexEnabled())
         {
-            sPokedexView->seenCount = GetRegionalPokedexCount(FLAG_GET_SEEN);
-            sPokedexView->ownCount = GetRegionalPokedexCount(FLAG_GET_CAUGHT);
+            sPokedexView->seenCount = ADMG_CountInShownPokedex(FLAG_GET_SEEN);
+            sPokedexView->ownCount = ADMG_CountInShownPokedex(FLAG_GET_CAUGHT);
         }
         else
         {
@@ -2152,7 +2162,7 @@ void CreatePokedexList(u8 dexMode, u8 order)
     {
     default:
     case DEX_MODE_HOENN:
-        temp_dexCount = REGIONAL_DEX_COUNT;
+        temp_dexCount = ADMG_ShowsKantoPokedex() ? KANTO_DEX_COUNT : REGIONAL_DEX_COUNT;
         temp_isHoennDex = TRUE;
         break;
     case DEX_MODE_NATIONAL:
@@ -2163,7 +2173,7 @@ void CreatePokedexList(u8 dexMode, u8 order)
         }
         else
         {
-            temp_dexCount = REGIONAL_DEX_COUNT;
+            temp_dexCount = ADMG_ShowsKantoPokedex() ? KANTO_DEX_COUNT : REGIONAL_DEX_COUNT;
             temp_isHoennDex = TRUE;
         }
         break;
@@ -2278,7 +2288,7 @@ static void PrintMonDexNum(u8 windowId, u8 fontId, const u8 *str, u8 left, u8 to
 {
     static const u8 color[3] = { TEXT_COLOR_TRANSPARENT, TEXT_DYNAMIC_COLOR_6, TEXT_COLOR_LIGHT_GRAY };
     u32 xOffset = 0;
-    if (POKEDEX_PLUS_HGSS)
+    if (ADMG_GetFeaturePolicy(ADMG_POLICY_HGSS_POKEDEX))
         xOffset = 4;
     AddTextPrinterParameterized4(windowId, fontId, left * 8 - xOffset, (top * 8) + 1, 0, 0, color, TEXT_SKIP_DRAW, str);
 }
@@ -2287,7 +2297,7 @@ static void PrintMonName(u8 windowId, u8 fontId, const u8 *str, u8 left, u8 top)
 {
     static const u8 color[3] = { TEXT_COLOR_TRANSPARENT, TEXT_DYNAMIC_COLOR_6, TEXT_COLOR_LIGHT_GRAY };
     u32 xOffset = 0;
-    if (POKEDEX_PLUS_HGSS)
+    if (ADMG_GetFeaturePolicy(ADMG_POLICY_HGSS_POKEDEX))
         xOffset = 13;
     fontId = GetFontIdToFit(str, fontId, 0, 50 + xOffset);
     AddTextPrinterParameterized4(windowId, fontId, left * 8 - xOffset, (top * 8) + 1, 0, 0, color, TEXT_SKIP_DRAW, str);
@@ -2390,7 +2400,7 @@ void CreateMonDexNum(u16 entryNum, u8 left, u8 top, u16 unused)
 {
     u8 text[7];
     u16 dexNum, offset = 2;
-    if (POKEDEX_PLUS_HGSS)
+    if (ADMG_GetFeaturePolicy(ADMG_POLICY_HGSS_POKEDEX))
         offset = 0;
 
     dexNum = sPokedexView->pokedexList[entryNum].dexNum;
@@ -2421,7 +2431,7 @@ void CreateMonDexNum(u16 entryNum, u8 left, u8 top, u16 unused)
 void CreateCaughtBall(bool16 owned, u8 x, u8 y, u16 unused)
 {
     u32 xMultiplier = 8;
-    if (POKEDEX_PLUS_HGSS)
+    if (ADMG_GetFeaturePolicy(ADMG_POLICY_HGSS_POKEDEX))
         xMultiplier = 6;
 
     if (owned)
@@ -2430,7 +2440,7 @@ void CreateCaughtBall(bool16 owned, u8 x, u8 y, u16 unused)
         FillWindowPixelRect(0, PIXEL_FILL(0), x * xMultiplier, y * 8, 8, 16);
 }
 
-u8 CreateMonName(enum NationalDexOrder num, u8 left, u8 top)
+u8 CreateMonName(u32 num, u8 left, u8 top)
 {
     const u8 *str;
 
@@ -2446,7 +2456,7 @@ u8 CreateMonName(enum NationalDexOrder num, u8 left, u8 top)
 void ClearMonListEntry(u8 x, u8 y, u16 unused)
 {
     u32 xMultiplier = 8;
-    if (POKEDEX_PLUS_HGSS)
+    if (ADMG_GetFeaturePolicy(ADMG_POLICY_HGSS_POKEDEX))
         xMultiplier = 6;
 
     FillWindowPixelRect(0, PIXEL_FILL(0), x * xMultiplier, y * 8, 0x60, 16);
@@ -2459,7 +2469,7 @@ void CreateMonSpritesAtPos(u16 selectedMon, u16 ignored)
     u16 dexNum;
     u8 spriteId;
     u32 scrollingMonX = 0x60;
-    if (POKEDEX_PLUS_HGSS)
+    if (ADMG_GetFeaturePolicy(ADMG_POLICY_HGSS_POKEDEX))
         scrollingMonX = 0x92;
 
     gPaletteFade.bufferTransferDisabled = TRUE;
@@ -2549,7 +2559,7 @@ static void CreateScrollingPokemonSprite(u8 direction, u16 selectedMon)
     u16 dexNum;
     u8 spriteId;
     u32 scrollingMonX = 0x60;
-    if (POKEDEX_PLUS_HGSS)
+    if (ADMG_GetFeaturePolicy(ADMG_POLICY_HGSS_POKEDEX))
         scrollingMonX = 0x92;
 
     sPokedexView->listMovingVOffset = sPokedexView->listVOffset;
@@ -2784,7 +2794,8 @@ static u32 CreatePokedexMonSprite(enum NationalDexOrder num, s16 x, s16 y)
             gSprites[spriteId].oam.priority = 3;
             gSprites[spriteId].data[0] = 0;
             gSprites[spriteId].data[1] = i;
-            gSprites[spriteId].data[2] = NationalPokedexNumToSpeciesForm(num);
+            gSprites[spriteId].contentId = NationalPokedexNumToSpeciesForm(num);
+            gSprites[spriteId].data[2] = (s16)gSprites[spriteId].contentId;  // Low 16 bits; contentId holds the full species ID
             sPokedexView->monSpriteIds[i] = spriteId;
             return spriteId;
         }
@@ -3875,6 +3886,7 @@ void Task_LoadSizeScreen(u8 taskId)
         break;
     case 5:
         spriteId = CreateSizeScreenTrainerPic(PlayerGenderToFrontTrainerPicId(gSaveBlock2Ptr->playerGender), 152, 56, 0);
+        ADMG_ShowPlayerSilhouetteOnSprite(spriteId);
         gSprites[spriteId].oam.affineMode = ST_OAM_AFFINE_NORMAL;
         gSprites[spriteId].oam.matrixNum = 1;
         gSprites[spriteId].oam.priority = 0;
@@ -4037,7 +4049,7 @@ static void HighlightSubmenuScreenSelectBarItem(u8 a, u16 b)
 }
 
 #define tState         data[0]
-#define tSpecies        data[1]
+#define tSpecies        contentIds[0]
 #define tPalTimer      data[2]
 #define tMonSpriteId   data[3]
 #define tIsShiny       data[13]
@@ -4047,7 +4059,7 @@ static void HighlightSubmenuScreenSelectBarItem(u8 a, u16 b)
 u8 DisplayCaughtMonDexPage(enum Species species, bool32 isShiny, u32 personality)
 {
     u8 taskId = 0;
-    if (POKEDEX_PLUS_HGSS)
+    if (ADMG_GetFeaturePolicy(ADMG_POLICY_HGSS_POKEDEX))
         taskId = CreateTask(Task_DisplayCaughtMonDexPageHGSS, 0);
     else
         taskId = CreateTask(Task_DisplayCaughtMonDexPage, 0);
@@ -4197,7 +4209,8 @@ static void Task_ExitCaughtMonPage(u8 taskId)
         isShiny = (bool8)gTasks[taskId].tIsShiny;
         LoadDexMonPalette(taskId, isShiny);
 
-        if (POKEDEX_PLUS_HGSS)
+        // The dex is chosen at run time (ADMG_POLICY_HGSS_POKEDEX), so test the view, not POKEDEX_PLUS_HGSS
+        if (sPokedexView)
         {
             FREE_AND_SET_NULL(sPokedexView);
         }
@@ -4290,7 +4303,7 @@ void PrintMonMeasurements(enum Species species, u32 owned)
 
 static u32 GetMeasurementTextPositions(u32 textElement)
 {
-    if (!POKEDEX_PLUS_HGSS)
+    if (!ADMG_GetFeaturePolicy(ADMG_POLICY_HGSS_POKEDEX))
         return textElement;
 
     switch (textElement)
@@ -4563,6 +4576,29 @@ s8 GetSetPokedexFlag(enum NationalDexOrder nationalDexNo, u8 caseID)
     u32 index, bit, mask;
     s8 retVal = 0;
 
+    // No National Dex number means no seen or caught flags
+    // Stop here so decrementing zero doesn't take us past the flag arrays
+    if (nationalDexNo == NATIONAL_DEX_NONE)
+        return 0;
+
+    if (nationalDexNo >= FIRST_ADDED_NATIONAL_DEX)
+    {
+        // A number added at run time: its flags are in the extended stores
+        enum ADMG_ExtendedStore store = (caseID == FLAG_GET_SEEN || caseID == FLAG_SET_SEEN) ? ADMG_EXTENDED_DEX_SEEN : ADMG_EXTENDED_DEX_CAUGHT;
+        u8 *byte = ADMG_GetExtendedBitPointer(store, nationalDexNo - FIRST_ADDED_NATIONAL_DEX);
+        if (byte == NULL)
+            return 0;
+        mask = 1 << ((nationalDexNo - FIRST_ADDED_NATIONAL_DEX) % 8);
+        if (caseID == FLAG_GET_SEEN || caseID == FLAG_GET_CAUGHT)
+            return (*byte & mask) != 0;
+        *byte |= mask;
+        return 0;
+    }
+
+    // The numbers between the built-in and the added ones have no flags
+    if (nationalDexNo > NATIONAL_DEX_COUNT)
+        return 0;
+
     nationalDexNo--;
     index = nationalDexNo / 8;
     bit = nationalDexNo % 8;
@@ -4590,6 +4626,7 @@ s8 GetSetPokedexFlag(enum NationalDexOrder nationalDexNo, u8 caseID)
 u16 GetNationalPokedexCount(u8 caseID)
 {
     u16 count = 0;
+    u32 i;
 
     for (enum ObtainableDexOrder i = 0; i < OBTAINABLE_DEX_COUNT - 1; i++)
     {
@@ -4799,7 +4836,7 @@ static void UNUSED UnusedPrintNum(u8 windowId, u16 num, u8 left, u8 top)
     PrintInfoSubMenuText(windowId, str, left, top);
 }
 
-u8 PrintCryScreenSpeciesName(u8 windowId, enum NationalDexOrder num, u8 left, u8 top)
+u8 PrintCryScreenSpeciesName(u8 windowId, u32 num, u8 left, u8 top)
 {
     u8 str[POKEMON_NAME_BUFFER_SIZE];
     u8 i;
@@ -4893,7 +4930,9 @@ void DrawFootprint(u8 windowId, enum Species species)
     const u8 *footprintGfx = NULL;
     u32 i, j, tileIdx = 0;
 
-#if P_FOOTPRINTS
+#if ADMG_DEFAULT_P_FOOTPRINTS
+    if (!P_FOOTPRINTS)
+        return;
     footprintGfx = gSpeciesInfo[SanitizeSpeciesId(species)].footprint;
 #else
     return;
@@ -4987,31 +5026,31 @@ u16 CreateMonSpriteFromNationalDexNumber(enum NationalDexOrder nationalNum, s16 
     return CreateMonPicSprite(species, FALSE, GetPokedexMonPersonality(species), TRUE, x, y, paletteSlot, TAG_NONE);
 }
 
-u16 GetPokemonScaleFromNationalDexNumber(enum NationalDexOrder nationalNum)
+u16 GetPokemonScaleFromNationalDexNumber(u32 nationalNum)
 {
     enum Species species = NationalPokedexNumToSpeciesForm(nationalNum);
     return gSpeciesInfo[species].pokemonScale;
 }
 
-u16 GetPokemonOffsetFromNationalDexNumber(enum NationalDexOrder nationalNum)
+u16 GetPokemonOffsetFromNationalDexNumber(u32 nationalNum)
 {
     enum Species species = NationalPokedexNumToSpeciesForm(nationalNum);
     return gSpeciesInfo[species].pokemonOffset;
 }
 
-u16 GetTrainerScaleFromNationalDexNumber(enum NationalDexOrder nationalNum)
+u16 GetTrainerScaleFromNationalDexNumber(u32 nationalNum)
 {
     enum Species species = NationalPokedexNumToSpeciesForm(nationalNum);
     return gSpeciesInfo[species].trainerScale;
 }
 
-u16 GetTrainerOffsetFromNationalDexNumber(enum NationalDexOrder nationalNum)
+u16 GetTrainerOffsetFromNationalDexNumber(u32 nationalNum)
 {
     enum Species species = NationalPokedexNumToSpeciesForm(nationalNum);
     return gSpeciesInfo[species].trainerOffset;
 }
 
-u16 CreateSizeScreenTrainerPic(u16 species, s16 x, s16 y, s8 paletteSlot)
+u16 CreateSizeScreenTrainerPic(u32 species, s16 x, s16 y, s8 paletteSlot)
 {
     return CreateTrainerPicSprite(species, TRUE, x, y, paletteSlot, TAG_NONE);
 }
@@ -6008,7 +6047,7 @@ static void ClearSearchParameterBoxText(void)
 
 enum Species NationalPokedexNumToSpeciesForm(enum NationalDexOrder nationalNum)
 {
-    if (POKEDEX_PLUS_HGSS && nationalNum && sPokedexView && sPokedexView->formSpecies)
+    if (ADMG_GetFeaturePolicy(ADMG_POLICY_HGSS_POKEDEX) && nationalNum && sPokedexView && sPokedexView->formSpecies)
         return sPokedexView->formSpecies;
 
     return NationalPokedexNumToSpecies(nationalNum);

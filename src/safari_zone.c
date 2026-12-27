@@ -1,4 +1,6 @@
 #include "global.h"
+#include "admg_native_save.h"
+#include "constants/admg_state_ids.h"
 #include "event_data.h"
 #include "field_player_avatar.h"
 #include "item.h"
@@ -8,6 +10,7 @@
 #include "pokeblock.h"
 #include "random.h"
 #include "safari_zone.h"
+#include "save.h"
 #include "script.h"
 #include "strings.h"
 #include "string_util.h"
@@ -38,27 +41,13 @@ struct SafariData
 #define POKEFEEDER_RANGE_WHOLE_MAP -1
 #define POKEFEEDER_RANGE POKEFEEDER_RANGE_WHOLE_MAP
 
-#if OW_ALLOW_SAFARI_SAVING
-
-#define sActiveSafari           gSaveBlock3Ptr->activeSafari
-#define sNumSafariBalls         gSaveBlock3Ptr->numSafariBalls
-#define sSafariZoneCaughtMons   gSaveBlock3Ptr->safariZoneCaughtMons
-#define sSafariZonePkblkUses    gSaveBlock3Ptr->safariZonePkblkUses
-#define sSafariZoneStepCounter  gSaveBlock3Ptr->safariZoneStepCounter
-#define sPokeblockFeeders       gSaveBlock3Ptr->pokeblockFeeders
-
-#else
-
 EWRAM_DATA static enum SafariEvents sActiveSafari = 0;
 EWRAM_DATA static u8 sNumSafariBalls = 0;
 EWRAM_DATA static u8 sSafariZoneCaughtMons = 0;
 EWRAM_DATA static u8 sSafariZonePkblkUses = 0;
 EWRAM_DATA static u16 sSafariZoneStepCounter = 0;
-#if !OW_DISABLE_POKEFEEDERS
 EWRAM_DATA static struct PokeblockFeeder sPokeblockFeeders[NUM_POKEBLOCK_FEEDERS] = {0};
-#endif // !OW_DISABLE_POKEFEEDERS
-
-#endif // OW_ALLOW_SAFARI_SAVING
+EWRAM_DATA struct ADMG_SafariState gADMG_SafariState = {0}; // the section as saved or loaded
 
 static void ClearAllPokeblockFeeders(void);
 static bool32 DecrementFeederStepCounters(void);
@@ -71,6 +60,72 @@ bool32 GetSafariZoneFlag(void)
 void ResetSafariZoneFlag(void)
 {
     sActiveSafari = SAFARI_EVENT_NONE;
+}
+
+void ADMG_ResetSafari(void)
+{
+    sActiveSafari = SAFARI_EVENT_NONE;
+    sNumSafariBalls = 0;
+    sSafariZoneCaughtMons = 0;
+    sSafariZonePkblkUses = 0;
+    sSafariZoneStepCounter = 0;
+    memset(sPokeblockFeeders, 0, sizeof(sPokeblockFeeders));
+}
+
+void ADMG_GetSafariSaveRegion(struct ADMG_SaveRegion *region)
+{
+    memset(&gADMG_SafariState, 0, sizeof(gADMG_SafariState));
+    if (OW_ALLOW_SAFARI_SAVING && GetSafariZoneFlag())
+    {
+        gADMG_SafariState.activeSafari = sActiveSafari;
+        gADMG_SafariState.numSafariBalls = sNumSafariBalls;
+        gADMG_SafariState.safariZoneCaughtMons = sSafariZoneCaughtMons;
+        gADMG_SafariState.safariZonePkblkUses = sSafariZonePkblkUses;
+        gADMG_SafariState.safariZoneStepCounter = sSafariZoneStepCounter;
+        memcpy(gADMG_SafariState.pokeblockFeeders, sPokeblockFeeders, sizeof(sPokeblockFeeders));
+    }
+    *region = (struct ADMG_SaveRegion){ADMG_SAVE_SECTION_SAFARI, &gADMG_SafariState, sizeof(gADMG_SafariState)};
+}
+
+u8 ADMG_LoadSafari(u8 slotStatus)
+{
+    struct ADMG_SaveRegion region = {ADMG_SAVE_SECTION_SAFARI, &gADMG_SafariState, sizeof(gADMG_SafariState)};
+    u8 status = slotStatus;
+
+    memset(&gADMG_SafariState, 0, sizeof(gADMG_SafariState));
+    if (slotStatus == SAVE_STATUS_OK)
+    {
+        status = ADMG_NativeSaveRead(&region, 1);
+        if (status == SAVE_STATUS_EMPTY) // a save from before the section
+            status = SAVE_STATUS_OK;
+        if (status != SAVE_STATUS_OK || gADMG_SafariState.activeSafari >= SAFARI_EVENT_COUNT)
+            memset(&gADMG_SafariState, 0, sizeof(gADMG_SafariState));
+    }
+
+    // The option isn't read here: a player who saved in a Safari is still in it if the option has been turned off since
+    sActiveSafari = gADMG_SafariState.activeSafari;
+    sNumSafariBalls = gADMG_SafariState.numSafariBalls;
+    sSafariZoneCaughtMons = gADMG_SafariState.safariZoneCaughtMons;
+    sSafariZonePkblkUses = gADMG_SafariState.safariZonePkblkUses;
+    sSafariZoneStepCounter = gADMG_SafariState.safariZoneStepCounter;
+    memcpy(sPokeblockFeeders, gADMG_SafariState.pokeblockFeeders, sizeof(sPokeblockFeeders));
+    return status;
+}
+
+// Upstream keeps the Safari warp state in VAR_SAFARI_WARP_STATE. Kanto's maps keep their variables in the Kanto bank,
+// so a Kanto Safari keeps its state in the Kanto entrance's variable, and Hoenn's entrance never sees it
+void SetSafariWarpState(u32 state)
+{
+    if (sActiveSafari == SAFARI_EVENT_KANTO)
+        VarSet(ADMG_KANTO_VAR_MAP_SCENE_FUCHSIA_CITY_SAFARI_ZONE_ENTRANCE, state);
+    else
+        VarSet(VAR_SAFARI_WARP_STATE, state);
+}
+
+void ClearSafariWarpState(void)
+{
+    VarSet(VAR_SAFARI_WARP_STATE, 0);
+    VarSet(ADMG_KANTO_VAR_MAP_SCENE_FUCHSIA_CITY_SAFARI_ZONE_ENTRANCE, 0);
 }
 
 void EnterSafariMode(enum SafariEvents safariId)
@@ -86,8 +141,8 @@ void EnterSafariMode(enum SafariEvents safariId)
     // Multi-catching is allowed via IsNuzlockeCaptureSuspended(); FLAG_START_NUZLOCKE
     // must stay set so deaths, revive blocking and the PC rules keep applying.
     IncrementGameStat(GAME_STAT_ENTERED_SAFARI_ZONE);
-    VarSet(VAR_SAFARI_WARP_STATE, SAFARI_WARP_ENTERING);
     sActiveSafari = safariId;
+    SetSafariWarpState(SAFARI_WARP_ENTERING);
     sNumSafariBalls = sSafariZones[safariId].startingBalls;
     assertf(sNumSafariBalls < 100, "\nStarting Safari Ball count set to %d\n"
                                     "UI was not designed to support 3 digit values for safari ball count",
@@ -159,15 +214,6 @@ void SafariZoneRetirePrompt(void)
     ScriptContext_SetupScript(SafariZone_EventScript_RetirePrompt);
 }
 
-#if OW_DISABLE_POKEFEEDERS
-void GetPokeblockFeederInFront(void) {gSpecialVar_Result = -1;}
-void GetPokeblockFeederWithinRange(void) {gSpecialVar_Result = -1;}
-void SafariZoneActivatePokeblockFeeder(u8 pkblId) {}
-static void ClearAllPokeblockFeeders(void) {}
-static bool32 DecrementFeederStepCounters(void) {return FALSE;}
-struct Pokeblock *SafariZoneGetActivePokeblock(void) {return NULL;}
-#else
-
 static void ClearPokeblockFeeder(u8 index)
 {
     memset(&sPokeblockFeeders[index], 0, sizeof(struct PokeblockFeeder));
@@ -183,6 +229,12 @@ void GetPokeblockFeederInFront(void)
     s16 x, y;
     u16 i;
 
+    if (OW_DISABLE_POKEFEEDERS)
+    {
+        gSpecialVar_Result = -1;
+        return;
+    }
+
     GetXYCoordsOneStepInFrontOfPlayer(&x, &y);
 
     for (i = 0; i < NUM_POKEBLOCK_FEEDERS; i++)
@@ -191,8 +243,7 @@ void GetPokeblockFeederInFront(void)
         if (sPokeblockFeeders[i].stepCounter == 0)
             continue;
 
-        if (gSaveBlock1Ptr->location.mapNum == sPokeblockFeeders[i].mapNum
-         && gSaveBlock1Ptr->location.mapGroup == sPokeblockFeeders[i].mapGroup
+        if (gSaveBlock1Ptr->location.mapId == sPokeblockFeeders[i].mapId
          && sPokeblockFeeders[i].x == x
          && sPokeblockFeeders[i].y == y)
         {
@@ -210,6 +261,12 @@ void GetPokeblockFeederWithinRange(void)
     s16 x, y;
     u16 i;
 
+    if (OW_DISABLE_POKEFEEDERS)
+    {
+        gSpecialVar_Result = -1;
+        return;
+    }
+
     PlayerGetDestCoords(&x, &y);
 
     for (i = 0; i < NUM_POKEBLOCK_FEEDERS; i++)
@@ -218,8 +275,7 @@ void GetPokeblockFeederWithinRange(void)
         if (sPokeblockFeeders[i].stepCounter == 0)
             continue;
 
-        if (gSaveBlock1Ptr->location.mapNum != sPokeblockFeeders[i].mapNum
-         || gSaveBlock1Ptr->location.mapGroup != sPokeblockFeeders[i].mapGroup)
+        if (gSaveBlock1Ptr->location.mapId != sPokeblockFeeders[i].mapId)
             continue;
 
         // Distance from the Pokeblock feeder. Measured from the player's own coords each
@@ -240,7 +296,7 @@ struct Pokeblock *SafariZoneGetActivePokeblock(void)
 {
     GetPokeblockFeederWithinRange();
 
-    if (gSpecialVar_Result == 0xFFFF)
+    if (gSpecialVar_Result >= NUM_POKEBLOCK_FEEDERS) // -1 when no feeder is in range
         return NULL;
     else
         return &sPokeblockFeeders[gSpecialVar_Result].pokeblock;
@@ -251,17 +307,19 @@ void SafariZoneActivatePokeblockFeeder(u8 pkblId)
     s16 x, y;
     u8 i;
 
+    if (OW_DISABLE_POKEFEEDERS)
+        return;
+
     for (i = 0; i < NUM_POKEBLOCK_FEEDERS; i++)
     {
         // Find free entry in sPokeblockFeeders
-        if (sPokeblockFeeders[i].mapNum == 0
+        if (sPokeblockFeeders[i].mapId == 0
          && sPokeblockFeeders[i].x == 0
          && sPokeblockFeeders[i].y == 0)
         {
             // Initialize Pokeblock feeder
             GetXYCoordsOneStepInFrontOfPlayer(&x, &y);
-            sPokeblockFeeders[i].mapNum = gSaveBlock1Ptr->location.mapNum;
-            sPokeblockFeeders[i].mapGroup = gSaveBlock1Ptr->location.mapGroup;
+            sPokeblockFeeders[i].mapId = gSaveBlock1Ptr->location.mapId;
             sPokeblockFeeders[i].pokeblock = gSaveBlock1Ptr->pokeblocks[pkblId];
             sPokeblockFeeders[i].stepCounter = POKEFEEDER_STEP_DURATION;
             sPokeblockFeeders[i].x = x;
@@ -287,8 +345,7 @@ static bool32 DecrementFeederStepCounters(void)
             sPokeblockFeeders[i].stepCounter--;
             if (sPokeblockFeeders[i].stepCounter == 0)
             {
-                if (gSaveBlock1Ptr->location.mapNum == sPokeblockFeeders[i].mapNum
-                 && gSaveBlock1Ptr->location.mapGroup == sPokeblockFeeders[i].mapGroup)
+                if (gSaveBlock1Ptr->location.mapId == sPokeblockFeeders[i].mapId)
                 {
                     // Copy the name out before the feeder is wiped, for the message.
                     StringCopy(gStringVar1, gPokeblockNames[sPokeblockFeeders[i].pokeblock.color]);
@@ -301,7 +358,6 @@ static bool32 DecrementFeederStepCounters(void)
 
     return expiredHere;
 }
-#endif
 
 u32 GetPokeblockFeederNature(void)
 {

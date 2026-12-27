@@ -1109,6 +1109,7 @@ enum NationalDexOrder
     NATIONAL_DEX_WOOPER_PALDEA,
 #endif
 #endif
+    NATIONAL_DEX_ID_MAX = 0xFFFFFFFF, // Only makes the enum 32 bits wide
 };
 
 #if P_SEPARATE_REGIONAL_FORMS && (P_PALDEAN_FORMS || P_HISUIAN_FORMS || P_GALARIAN_FORMS || P_ALOLAN_FORMS)

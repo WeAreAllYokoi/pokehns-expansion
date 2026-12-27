@@ -49,9 +49,9 @@
 //
 // If you choose to widen Map Sections, be aware that Met Locations (below)
 // are based on Map Sections and will also be widened.
-typedef u8  mapsec_u8_t;
-typedef u16 mapsec_u16_t;
-typedef s16 mapsec_s16_t;
+typedef u32 mapsec_u8_t;
+typedef u32 mapsec_u16_t;
+typedef s32 mapsec_s16_t;
 typedef s32 mapsec_s32_t;
 
 // Met Locations for caught Pokemon use the same values as Map Sections,
@@ -63,5 +63,18 @@ typedef s32 mapsec_s32_t;
 // would have to rearrange the substructs' contents in order to minimize
 // how much more space a wider Met Location would consume.
 typedef mapsec_u8_t metloc_u8_t;
+
+// Keep nature IDs 32-bit, like species and move IDs
+typedef u32 nature_t;
+
+// Map identities are full-width: MAP_ID(group, num); see constants/maps.h.
+typedef u32 MapId;
+
+// Trainer IDs (TRAINER_* in constants/opponents.h, Kanto trainers, partners and the special IDs of other battle
+// kinds) are content IDs too. The enum only gives them a 32-bit type of their own, so a narrowing is visible.
+enum TrainerId
+{
+    TRAINER_ID_MAX = 0xFFFFFFFF,
+};
 
 #endif //GUARD_GAMETYPES_H

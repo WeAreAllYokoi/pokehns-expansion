@@ -39,9 +39,9 @@ static u8 GetMewObjectEventId(void)
 {
     u8 objectEventId;
     u8 localId = LOCALID_FARAWAY_ISLAND_MEW;
-    if (gSaveBlock1Ptr->location.mapNum == MAP_NUM(MAP_FARAWAY_ISLAND_INTERIOR_HNS) && gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_FARAWAY_ISLAND_INTERIOR_HNS))
+    if (gSaveBlock1Ptr->location.mapId == MAP_FARAWAY_ISLAND_INTERIOR_HNS)
         localId = LOCALID_FARAWAY_ISLAND_INTERIOR_HNS_MEW;
-    TryGetObjectEventIdByLocalIdAndMap(localId, gSaveBlock1Ptr->location.mapNum, gSaveBlock1Ptr->location.mapGroup, &objectEventId);
+    TryGetObjectEventIdByLocalIdAndMap(localId, gSaveBlock1Ptr->location.mapId, &objectEventId);
     return objectEventId;
 }
 
@@ -337,11 +337,9 @@ void UpdateFarawayIslandStepCounter(void)
 
 static bool8 IsOnFarawayIslandInterior(void)
 {
-    if (gSaveBlock1Ptr->location.mapNum == MAP_NUM(MAP_FARAWAY_ISLAND_INTERIOR)
-     && gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_FARAWAY_ISLAND_INTERIOR))
+    if (gSaveBlock1Ptr->location.mapId == MAP_FARAWAY_ISLAND_INTERIOR)
         return TRUE;
-    if (gSaveBlock1Ptr->location.mapNum == MAP_NUM(MAP_FARAWAY_ISLAND_INTERIOR_HNS)
-     && gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_FARAWAY_ISLAND_INTERIOR_HNS))
+    if (gSaveBlock1Ptr->location.mapId == MAP_FARAWAY_ISLAND_INTERIOR_HNS)
         return TRUE;
     return FALSE;
 }

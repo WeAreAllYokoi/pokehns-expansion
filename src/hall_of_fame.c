@@ -1,4 +1,5 @@
 #include "global.h"
+#include "admg_character.h"
 #include "hall_of_fame.h"
 #include "task.h"
 #include "palette.h"
@@ -35,10 +36,8 @@
 #include "confetti_util.h"
 #include "constants/rgb.h"
 
-#define HALL_OF_FAME_MAX_TEAMS 30
 #define TAG_CONFETTI 1001
 
-STATIC_ASSERT(sizeof(struct HallofFameTeam) * HALL_OF_FAME_MAX_TEAMS <= SECTOR_DATA_SIZE * NUM_HOF_SECTORS, HallOfFameFreeSpace);
 
 struct HofGfx
 {
@@ -52,6 +51,7 @@ static EWRAM_DATA u32 sHofFadePalettes = 0;
 static EWRAM_DATA struct HallofFameTeam *sHofMonPtr = NULL;
 static EWRAM_DATA struct HofGfx *sHofGfxPtr = NULL;
 EWRAM_DATA struct HallofFameTeam *gHoFSaveBuffer = NULL;
+const u32 gHoFSaveBufferSize = sizeof(struct HallofFameTeam) * HALL_OF_FAME_MAX_TEAMS;
 
 static void ClearVramOamPltt_LoadHofPal(void);
 static void LoadHofGfx(void);
@@ -407,7 +407,7 @@ static bool8 InitHallOfFameScreen(void)
 static void AllocateHoFTeams(void)
 {
     sHofMonPtr = AllocZeroed(sizeof(*sHofMonPtr));
-    gHoFSaveBuffer = Alloc(SECTOR_SIZE * NUM_HOF_SECTORS);
+    gHoFSaveBuffer = AllocZeroed(gHoFSaveBufferSize);
 }
 
 void CB2_DoHallOfFameScreen(void)
@@ -484,12 +484,12 @@ static void Task_Hof_InitTeamSaveData(u8 taskId)
 
     if (!gHasHallOfFameRecords)
     {
-        memset(gHoFSaveBuffer, 0, SECTOR_SIZE * NUM_HOF_SECTORS);
+        memset(gHoFSaveBuffer, 0, gHoFSaveBufferSize);
     }
     else
     {
         if (LoadGameSave(SAVE_HALL_OF_FAME) != SAVE_STATUS_OK)
-            memset(gHoFSaveBuffer, 0, SECTOR_SIZE * NUM_HOF_SECTORS);
+            memset(gHoFSaveBuffer, 0, gHoFSaveBufferSize);
     }
 
     for (i = 0; i < HALL_OF_FAME_MAX_TEAMS; i++, lastSavedTeam++)
@@ -559,7 +559,7 @@ static void Task_Hof_SetMonDisplayTask(u8 taskId)
 
 #define tDestinationX  data[1]
 #define tDestinationY  data[2]
-#define tSpecies       data[7]
+#define tSpecies       contentId
 
 static void Task_Hof_DisplayMon(u8 taskId)
 {
@@ -704,6 +704,7 @@ static void Task_Hof_DisplayPlayer(u8 taskId)
     ShowBg(1);
     ShowBg(3);
     gTasks[taskId].tPlayerSpriteID = CreateTrainerPicSprite(PlayerGenderToFrontTrainerPicId_Debug(gSaveBlock2Ptr->playerGender, TRUE), TRUE, 120, 72, 6, TAG_NONE);
+    ADMG_ShowPlayerOnSprite(gTasks[taskId].tPlayerSpriteID, 7);
     AddWindow(&sHof_WindowTemplate);
     LoadWindowGfx(1, gSaveBlock2Ptr->optionsWindowFrameType, 0x21D, BG_PLTT_ID(13));
     LoadPalette(GetTextWindowPalette(1), BG_PLTT_ID(14), PLTT_SIZE_4BPP);
@@ -1340,7 +1341,7 @@ static void SpriteCB_GetOnScreenAndAnimate(struct Sprite *sprite)
     }
     else
     {
-        s16 species = sprite->tSpecies;
+        enum Species species = sprite->tSpecies;
 
         if (species == SPECIES_EGG)
             DoMonFrontSpriteAnimation(sprite, species, TRUE, 3);

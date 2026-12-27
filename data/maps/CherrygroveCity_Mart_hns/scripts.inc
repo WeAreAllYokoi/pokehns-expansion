@@ -43,9 +43,9 @@ Cherrygrove_Pokemart_EventScript_Clerk2::
 
 	.align 3
 Cherrygrove_Pokemart_Pokemart:
-	.2byte ITEM_POTION
-	.2byte ITEM_ANTIDOTE
-	.2byte ITEM_NONE
+	.4byte ITEM_POTION
+	.4byte ITEM_ANTIDOTE
+	.4byte ITEM_NONE
 	release
 	end
 

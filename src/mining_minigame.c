@@ -38,6 +38,9 @@
 
 #include "data/mining_minigame/enums.h"
 
+// The four zones hold one item each, so a wall never has more buried items than this
+#define MINING_BURIED_ITEMS_CAPACITY    4
+
 #define MINING_POS_OFFS_32X32           16
 #define MINING_POS_OFFS_64X64           32
 
@@ -127,7 +130,7 @@ static void ExitMiningUI(u8 taskId);
 
 struct MiningObject
 {
-    enum Item itemId:16;
+    enum Item itemId; // ADMG-101: full width, since item IDs are 32-bit
     u16 tag;
     const struct CompressedSpriteSheet *sheet;
     const struct SpritePalette *palette;
@@ -157,9 +160,9 @@ struct MiningState
     u8 *sBg2TilemapBuffer;
     u8 *sBg3TilemapBuffer;
 
-    // Items and Stones
-    struct BuriedItem buriedItems[MINING_MAX_NUM_BURIED_ITEMS];
-    struct BuriedItem buriedStones[MINING_NUM_BURIED_STONES];
+    // Items and Stones: sized for the largest counts the run-time options allow
+    struct BuriedItem buriedItems[MINING_BURIED_ITEMS_CAPACITY];
+    struct BuriedItem buriedStones[ADMG_DEFAULT_MINING_NUM_BURIED_STONES];
 
     // Tools
     bool32 tool;    // Hammer or Pickaxe
@@ -803,7 +806,9 @@ static void Mining_Init(MainCallback callback)
             sMiningUiState->buriedItems[i].isSelected = TRUE;
     }
     else {
-        amountItemsToSelect = RandomUniform(RNG_NONE, MINING_MIN_NUM_BURIED_ITEMS, MINING_MAX_NUM_BURIED_ITEMS);
+        // A minimum above the maximum picks the maximum
+        u32 maxItems = min(MINING_MAX_NUM_BURIED_ITEMS, MINING_BURIED_ITEMS_CAPACITY);
+        amountItemsToSelect = RandomUniform(RNG_NONE, min(MINING_MIN_NUM_BURIED_ITEMS, maxItems), maxItems);
         u32 zones[4] = {0, 1, 2, 3};
         Shuffle(zones, 4, sizeof(u32));
 
@@ -1234,7 +1239,8 @@ static void Mining_LoadSpriteGraphics(void)
     else
     {
         enum MiningEntity stone;
-        for (u32 i = 0; i < MINING_NUM_BURIED_STONES; i++)
+        u32 stonesCount = min(MINING_NUM_BURIED_STONES, ARRAY_COUNT(sMiningUiState->buriedStones));
+        for (u32 i = 0; i < stonesCount; i++)
         {
             do {
                 stone = RandomUniform(RNG_NONE, MINING_ENTITY_STONE_START, MINING_ENTITY_STONE_LAST);
@@ -1357,7 +1363,7 @@ static void Task_MiningMainInput(u8 taskId)
     if (IsStressLevelMax())
     {
         EndMining(taskId);
-        PlaySE(SE_M_EARTHQUAKE);
+        PlaySE(MINING_SE_WALL_COLLAPSE);
     }
 }
 
@@ -1744,7 +1750,7 @@ static void GetRandomTile(u32 *x, u32 *y)
 {
     u32 rand = RandomUniform(RNG_NONE, 0, MINING_WALL_HEIGHT * MINING_WALL_WIDTH - 1);
     *x = rand % MINING_WALL_WIDTH;
-    *y = rand % MINING_WALL_HEIGHT;
+    *y = rand / MINING_WALL_WIDTH;
 }
 
 static void DoDrawRandomStone(enum MiningEntity miningEntity)
@@ -1780,7 +1786,7 @@ static void HandleItemState(u32 buriedItemIndex)
         BeginNormalPaletteFade(1 << (16 + gSprites[item->spriteId].oam.paletteNum), 2, 16, 0, RGB_WHITE);
         item->buriedItemTileCount = tileCount + 1;
         SetBuriedItemStatus(buriedItemIndex, TRUE);
-        PlaySE(SE_RG_CARD_OPEN);
+        PlaySE(MINING_SE_ITEM_SPARKLE);
     }
 }
 
@@ -2303,7 +2309,7 @@ static u32 GetTotalNumberOfBuriedItems(void)
 {
     u32 count = 0;
 
-    for (u32 itemIndex = 0; itemIndex < MINING_MAX_NUM_BURIED_ITEMS; itemIndex++)
+    for (u32 itemIndex = 0; itemIndex < MINING_BURIED_ITEMS_CAPACITY; itemIndex++)
         if (GetBuriedBagItemId(itemIndex) != ITEM_NONE)
             count++;
 
@@ -2314,7 +2320,7 @@ static u32 GetNumberOfFoundItems(void)
 {
     u32 count = 0;
 
-    for (u32 itemIndex = 0; itemIndex < MINING_MAX_NUM_BURIED_ITEMS; itemIndex++)
+    for (u32 itemIndex = 0; itemIndex < MINING_BURIED_ITEMS_CAPACITY; itemIndex++)
         if (GetBuriedItemStatus(itemIndex))
             count++;
 
@@ -2328,7 +2334,7 @@ static bool32 AreAllItemsFound(void)
 
 static void InitBuriedItems(void)
 {
-    for (u32 index = 0; index < MINING_MAX_NUM_BURIED_ITEMS; index++)
+    for (u32 index = 0; index < MINING_BURIED_ITEMS_CAPACITY; index++)
     {
         SetBuriedItemsId(index, MINING_ENTITY_NONE);
         SetBuriedItemStatus(index, FALSE);

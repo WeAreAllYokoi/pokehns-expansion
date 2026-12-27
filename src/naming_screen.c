@@ -1,4 +1,5 @@
 #include "global.h"
+#include "admg_character.h"
 #include "naming_screen.h"
 #include "malloc.h"
 #include "palette.h"
@@ -415,7 +416,7 @@ static bool8 IsWideLetter(u8);
 
 static const u8 sText_MoveOkBack[] = _("{DPAD_NONE}MOVE  {A_BUTTON}OK  {B_BUTTON}BACK");
 
-void DoNamingScreen(u8 templateNum, u8 *destBuffer, u16 monSpeciesOrPlayerGender, u16 monGender, u32 monPersonality, bool8 isShiny, MainCallback returnCallback)
+void DoNamingScreen(u8 templateNum, u8 *destBuffer, u32 monSpeciesOrPlayerGender, u16 monGender, u32 monPersonality, bool8 isShiny, MainCallback returnCallback)
 {
     sNamingScreen = Alloc(sizeof(struct NamingScreenData));
     if (!sNamingScreen)
@@ -1398,7 +1399,10 @@ static void NamingScreen_CreatePlayerIcon(void)
     u16 rivalGfxId;
     u8 spriteId;
 
-    rivalGfxId = GetRivalAvatarGraphicsIdByStateIdAndGender(PLAYER_AVATAR_STATE_NORMAL, (enum Gender)sNamingScreen->monSpecies);
+    if (ADMG_IsPlayerCustom())
+        rivalGfxId = GetPlayerAvatarGraphicsIdByStateIdAndGender(PLAYER_AVATAR_STATE_NORMAL, (enum Gender)sNamingScreen->monSpecies);
+    else
+        rivalGfxId = GetRivalAvatarGraphicsIdByStateIdAndGender(PLAYER_AVATAR_STATE_NORMAL, (enum Gender)sNamingScreen->monSpecies);
     spriteId = CreateObjectGraphicsSprite(rivalGfxId, SpriteCallbackDummy, 56, 37, 0);
     gSprites[spriteId].oam.priority = 3;
     StartSpriteAnim(&gSprites[spriteId], ANIM_STD_GO_SOUTH);
@@ -1460,7 +1464,7 @@ static void NamingScreen_CreateRivalIcon(void)
     const struct SpritePalette palette = {
         sRival_Pal, PALTAG_RIVAL
     };
-    struct SpriteTemplate template;
+    struct SpriteTemplate template = {0};
     const struct SubspriteTable * tables_p;
     u8 spriteId;
 

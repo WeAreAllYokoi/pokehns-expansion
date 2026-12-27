@@ -73,6 +73,8 @@ void InitMapFromSavedGame(void);
 void InitTrainerHillMap(void);
 void InitBattlePyramidMap(bool8 setPlayerPosition);
 void CopyMapTilesetsToVram(struct MapLayout const *mapLayout);
+void CopyPrimaryTilesetToVramUsingHeap(struct MapLayout const *mapLayout);
+void LoadPrimaryTilesetPaletteForTransition(struct MapLayout const *mapLayout);
 void LoadMapTilesetPalettes(struct MapLayout const *mapLayout);
 void LoadSecondaryTilesetPalette(struct MapLayout const *mapLayout, bool8 skipFaded);
 void CopySecondaryTilesetToVramUsingHeap(struct MapLayout const *mapLayout);
@@ -81,7 +83,7 @@ void CopySecondaryTilesetToVram(struct MapLayout const *mapLayout);
 const struct MapHeader *const GetMapHeaderFromConnection(const struct MapConnection *connection);
 const struct MapConnection *GetMapConnectionAtPos(s16 x, s16 y);
 void MapGridSetMetatileImpassabilityAt(s32 x, s32 y, bool32 impassable);
-bool32 AreCoordsInsideMap(u8 mapGroup, u8 mapNum, s16 x, s16 y);
+bool32 AreCoordsInsideMap(MapId mapId, s16 x, s16 y);
 bool32 AreCoordsInsidePlayerMap(s16 x, s16 y);
 
 // field_region_map.c

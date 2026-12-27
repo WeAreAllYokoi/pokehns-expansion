@@ -75,6 +75,7 @@ BattleFrontier_BattleDomeBattleRoom_EventScript_BattleOpponent_hns::
 	tower_getopponentintro 0
 	msgbox gStringVar4, MSGBOX_DEFAULT
 	closemessage
+	dome_initopponentparty
 	call BattleFrontier_BattleDomeBattleRoom_EventScript_DoDomeBattle_hns
 	setvar VAR_TEMP_2, NO_DRAW
 	switch VAR_RESULT

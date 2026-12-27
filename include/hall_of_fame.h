@@ -1,12 +1,14 @@
 #ifndef GUARD_HALL_OF_FAME_H
 #define GUARD_HALL_OF_FAME_H
 
+#define HALL_OF_FAME_MAX_TEAMS 30
+
 struct HallofFameMon
 {
     u32 tid;
     u32 personality;
     u16 isShiny:1;
-    enum Species species:15;
+    enum Species species;
     u8 lvl;
     u8 nickname[POKEMON_NAME_LENGTH];
 };
@@ -24,5 +26,7 @@ void CB2_DoHallOfFamePC(void);
 
 // hof_pc.c
 void ReturnFromHallOfFamePC(void);
+
+extern const u32 gHoFSaveBufferSize;
 
 #endif // GUARD_HALL_OF_FAME_H

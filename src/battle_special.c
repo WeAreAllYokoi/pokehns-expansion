@@ -1,4 +1,5 @@
 #include "global.h"
+#include "admg_state.h"
 #include "main.h"
 #include "battle_special.h"
 #include "battle.h"
@@ -43,17 +44,8 @@ void CB2_EndSpecialTrainerBattle(void)
     case SPECIAL_BATTLE_EREADER:
         CopyEReaderTrainerFarewellMessage();
         break;
-    case SPECIAL_BATTLE_MULTI:
-        if (AreMultiPartiesHalfTeams())
-        {
-            for (i = 0; i < MULTI_PARTY_SIZE; i++)
-            {
-                if (GetMonData(&gParties[B_TRAINER_PLAYER][i], MON_DATA_SPECIES))
-                    gSaveBlock1Ptr->playerParty[i] = gParties[B_TRAINER_PLAYER][i];
-            }
-        }
-        gSpecialVar_Result = gBattleOutcome;
-        break;
+    default:
+        errorf("Unknown special battle type %d", gBattleScripting.specialTrainerBattleType);
     }
 
     SetMainCallback2(CB2_ReturnToFieldContinueScriptPlayMapMusic);
@@ -98,7 +90,6 @@ void DoSpecialTrainerBattle(void)
         BattleTransition_StartOnField(GetSpecialBattleTransition(B_TRANSITION_GROUP_E_READER));
     #endif //FREE_BATTLE_TOWER_E_READER
         break;
-    case SPECIAL_BATTLE_MULTI:
     default:
         errorf("Unknown special battle type %d", gSpecialVar_0x8004);
     }
@@ -152,7 +143,11 @@ static void UNUSED FillEReaderTrainerWithPlayerData(void)
 u8 GetEreaderTrainerFrontSpriteId(void)
 {
 #if FREE_BATTLE_TOWER_E_READER == FALSE
-    return gFacilityClassToPicIndex[gSaveBlock2Ptr->frontier.ereaderTrainer.facilityClass];
+    u32 facilityClass = gSaveBlock2Ptr->frontier.ereaderTrainer.facilityClass;
+    /* Card records are checksummed, not range-checked. */
+    if (facilityClass >= FACILITY_CLASSES_COUNT)
+    { ADMG_StateAccessRejected(facilityClass, __func__); return TRAINER_PIC_NONE; }
+    return gFacilityClassToPicIndex[facilityClass];
 #else
     return 0;
 #endif //FREE_BATTLE_TOWER_E_READER
@@ -161,7 +156,11 @@ u8 GetEreaderTrainerFrontSpriteId(void)
 enum TrainerClassID GetEreaderTrainerClassId(void)
 {
 #if FREE_BATTLE_TOWER_E_READER == FALSE
-    return gFacilityClassToTrainerClass[gSaveBlock2Ptr->frontier.ereaderTrainer.facilityClass];
+    u32 facilityClass = gSaveBlock2Ptr->frontier.ereaderTrainer.facilityClass;
+    /* Card records are checksummed, not range-checked. */
+    if (facilityClass >= FACILITY_CLASSES_COUNT)
+    { ADMG_StateAccessRejected(facilityClass, __func__); return 0; }
+    return gFacilityClassToTrainerClass[facilityClass];
 #else
     return 0;
 #endif //FREE_BATTLE_TOWER_E_READER

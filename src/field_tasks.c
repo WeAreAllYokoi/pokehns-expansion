@@ -2,6 +2,7 @@
 #include "bike.h"
 #include "clock.h"
 #include "event_data.h"
+#include "admg_state.h"
 #include "field_camera.h"
 #include "field_effect_helpers.h"
 #include "field_player_avatar.h"
@@ -634,16 +635,17 @@ static bool32 CoordInIcePuzzleRegion(s16 x, s16 y)
 static void MarkIcePuzzleCoordVisited(s16 x, s16 y)
 {
     if (CoordInIcePuzzleRegion(x, y))
-        *GetVarPointer(sSootopolisGymIceRowVars[y]) |= (1 << (x - ICE_PUZZLE_L));
+        *ADMG_REQUIRE_VAR_SPAN(sSootopolisGymIceRowVars[y], 1) |= (1 << (x - ICE_PUZZLE_L));
 }
 
 static bool32 IsIcePuzzleCoordVisited(s16 x, s16 y)
 {
-    u16 var;
+    u32 var;
     if (!CoordInIcePuzzleRegion(x, y))
         return FALSE;
 
-    var = VarGet(sSootopolisGymIceRowVars[y]);
+    if (!ADMG_TryReadVar(sSootopolisGymIceRowVars[y], &var, FALSE))
+        return FALSE;
     if (var &= (1 << (x - ICE_PUZZLE_L)))
         return TRUE;
     else
@@ -676,7 +678,7 @@ static void SootopolisGymIcePerStepCallback(u8 taskId)
 {
     s16 x, y;
     u16 tileBehavior;
-    u16 *iceStepCount;
+    u32 *iceStepCount = ADMG_REQUIRE_VAR_SPAN(VAR_ICE_STEP_COUNT, 1);
     s16 *data = gTasks[taskId].data;
     switch (tState)
     {
@@ -695,7 +697,6 @@ static void SootopolisGymIcePerStepCallback(u8 taskId)
         tPrevX = x;
         tPrevY = y;
         tileBehavior = MapGridGetMetatileBehaviorAt(x, y);
-        iceStepCount = GetVarPointer(VAR_ICE_STEP_COUNT);
         if (MetatileBehavior_IsThinIce(tileBehavior) == TRUE)
         {
             // Thin ice, set it to cracked ice
@@ -764,7 +765,7 @@ static void SootopolisGymIcePerStepCallback(u8 taskId)
 static void AshGrassPerStepCallback(u8 taskId)
 {
     s16 x, y;
-    u16 *ashGatherCount;
+    u32 *ashGatherCount = ADMG_REQUIRE_VAR_SPAN(VAR_ASH_GATHER_COUNT, 1);
     s16 *data = gTasks[taskId].data;
     PlayerGetDestCoords(&x, &y);
 
@@ -785,7 +786,6 @@ static void AshGrassPerStepCallback(u8 taskId)
         // Try to gather ash
         if (CheckBagHasItem(ITEM_SOOT_SACK, 1))
         {
-            ashGatherCount = GetVarPointer(VAR_ASH_GATHER_COUNT);
             if (*ashGatherCount < 9999)
                 (*ashGatherCount)++;
         }
@@ -866,7 +866,7 @@ static void CrackedFloorPerStepCallback(u8 taskId)
 #undef tFloor2X
 #undef tFloor2Y
 
-#define tMapId data[0]
+// data[0] is unused: the map is in sMuddySlopeMapId
 #define tState data[1]
 #define tPrevX data[2]
 #define tPrevY data[3]
@@ -882,6 +882,9 @@ enum {
     SLOPE_DATA_SIZE
 };
 #define tSlopeAnimTime(i) data[(i) * SLOPE_DATA_SIZE + SLOPE_DATA_START + SLOPE_TIME]
+
+// The map the muddy slope task's coordinates are relative to (one task at a time).
+static EWRAM_DATA MapId sMuddySlopeMapId = 0;
 
 static const u16 sMuddySlopeMetatiles[] = {
     METATILE_General_MuddySlope_Frame0,
@@ -910,14 +913,14 @@ static void Task_MuddySlope(u8 taskId)
 {
     s16 x, y, cameraOffsetX, cameraOffsetY;
     int i;
-    u16 mapId;
+    MapId mapId;
     s16 *data = gTasks[taskId].data;
     PlayerGetDestCoords(&x, &y);
-    mapId = (gSaveBlock1Ptr->location.mapGroup << 8) | gSaveBlock1Ptr->location.mapNum;
+    mapId = gSaveBlock1Ptr->location.mapId;
     switch (tState)
     {
     case 0:
-        tMapId = mapId;
+        sMuddySlopeMapId = mapId;
         tPrevX = x;
         tPrevY = y;
         tState = 1;
@@ -949,9 +952,9 @@ static void Task_MuddySlope(u8 taskId)
         break;
     }
 
-    if (gCamera.active && mapId != tMapId)
+    if (gCamera.active && mapId != sMuddySlopeMapId)
     {
-        tMapId = mapId;
+        sMuddySlopeMapId = mapId;
         cameraOffsetX = gCamera.x;
         cameraOffsetY = gCamera.y;
     }

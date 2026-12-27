@@ -1,4 +1,6 @@
 #include "global.h"
+#include "admg_state.h"
+#include "admg_trainer_actor.h"
 #include "battle.h"
 #include "battle_ai_switch.h"
 #include "battle_ai_util.h"
@@ -310,6 +312,24 @@ void OpponentBufferExecCompleted(enum BattlerId battler)
 
 static u32 OpponentGetTrainerPicId(enum BattlerId battlerId)
 {
+    if ((u32)battlerId >= MAX_BATTLERS_COUNT)
+    { ADMG_StateAccessRejected((u32)battlerId, __func__); return 0; }
+    struct ADMG_BattleTrainerActors snapshot;
+    u64 generation = ADMG_BeginStateAccessCheck();
+    if (!ADMG_TryCaptureBattleTrainerActors(gBattleTypeFlags, TRAINER_BATTLE_PARAM.opponentA,
+        TRAINER_BATTLE_PARAM.opponentB, gPartnerTrainerId, &snapshot)) return 0;
+    bool8 useSecond = (HasAnyBattleFlags(BATTLE_TYPE_TWO_OPPONENTS) || IsTowerLinkMulti())
+        && !IsMultiVsOneOpponentBattle() && battlerId != 1;
+    enum TrainerId identity = useSecond ? TRAINER_BATTLE_PARAM.opponentB : TRAINER_BATTLE_PARAM.opponentA;
+    u32 domain = gBattleTypeFlags & (BATTLE_TYPE_FRONTIER | BATTLE_TYPE_TRAINER_HILL)
+        ? ADMG_ACTOR_FACILITY : ADMG_ACTOR_CONTENT;
+    if (domain == ADMG_ACTOR_CONTENT
+     && HasAnyBattleFlags(BATTLE_TYPE_LINK | BATTLE_TYPE_RECORDED_LINK))
+    { ADMG_StateAccessRejected(identity, __func__); return 0; }
+    struct ADMG_TrainerActorRef actor;
+    if (!((gBattleTypeFlags & BATTLE_TYPE_EREADER_TRAINER)
+     && ADMG_IsBattleFacilityActor(gBattleTypeFlags, ADMG_ACTOR_OPPONENT, identity, ADMG_ACTOR_EREADER))
+     && !ADMG_TryClassifyTrainerActor(identity, domain, ADMG_ACTOR_OPPONENT, &actor)) return 0;
     enum TrainerPicID trainerPicId;
 
     if (HasAnyBattleFlags(BATTLE_TYPE_SECRET_BASE))
@@ -325,13 +345,13 @@ static u32 OpponentGetTrainerPicId(enum BattlerId battlerId)
         if (HasAnyBattleFlags(BATTLE_TYPE_TWO_OPPONENTS))
         {
             if (battlerId == 1)
-                trainerPicId = GetTrainerHillTrainerFrontSpriteId(TRAINER_BATTLE_PARAM.opponentA);
+                trainerPicId = GetTrainerHillTrainerFrontSpriteId(identity);
             else
-                trainerPicId = GetTrainerHillTrainerFrontSpriteId(TRAINER_BATTLE_PARAM.opponentB);
+                trainerPicId = GetTrainerHillTrainerFrontSpriteId(identity);
         }
         else
         {
-            trainerPicId = GetTrainerHillTrainerFrontSpriteId(TRAINER_BATTLE_PARAM.opponentA);
+            trainerPicId = GetTrainerHillTrainerFrontSpriteId(identity);
         }
     }
     else if (HasAnyBattleFlags(BATTLE_TYPE_FRONTIER))
@@ -339,13 +359,13 @@ static u32 OpponentGetTrainerPicId(enum BattlerId battlerId)
         if (HasAnyBattleFlags(BATTLE_TYPE_TWO_OPPONENTS) || IsTowerLinkMulti())
         {
             if (battlerId == 1)
-                trainerPicId = GetFrontierTrainerFrontSpriteId(TRAINER_BATTLE_PARAM.opponentA);
+                trainerPicId = GetFrontierTrainerFrontSpriteId(identity);
             else
-                trainerPicId = GetFrontierTrainerFrontSpriteId(TRAINER_BATTLE_PARAM.opponentB);
+                trainerPicId = GetFrontierTrainerFrontSpriteId(identity);
         }
         else
         {
-            trainerPicId = GetFrontierTrainerFrontSpriteId(TRAINER_BATTLE_PARAM.opponentA);
+            trainerPicId = GetFrontierTrainerFrontSpriteId(identity);
         }
     }
     else if (HasAnyBattleFlags(BATTLE_TYPE_EREADER_TRAINER))
@@ -355,26 +375,38 @@ static u32 OpponentGetTrainerPicId(enum BattlerId battlerId)
     else if (HasAnyBattleFlags(BATTLE_TYPE_TWO_OPPONENTS))
     {
         if (battlerId != 1)
-            trainerPicId = GetTrainerPicFromId(TRAINER_BATTLE_PARAM.opponentB);
+            trainerPicId = GetTrainerPicFromId(identity);
         else
-            trainerPicId = GetTrainerPicFromId(TRAINER_BATTLE_PARAM.opponentA);
+            trainerPicId = GetTrainerPicFromId(identity);
     }
     else
     {
-        trainerPicId = GetTrainerPicFromId(TRAINER_BATTLE_PARAM.opponentA);
+        trainerPicId = GetTrainerPicFromId(identity);
     }
 
+    if (!ADMG_EndStateAccessCheck(generation)
+     || !ADMG_BattleTrainerActorsCurrent(&snapshot, gBattleTypeFlags,
+        TRAINER_BATTLE_PARAM.opponentA, TRAINER_BATTLE_PARAM.opponentB, gPartnerTrainerId)) return 0;
+    if (identity != (useSecond ? TRAINER_BATTLE_PARAM.opponentB : TRAINER_BATTLE_PARAM.opponentA))
+    { ADMG_StateAccessRejected(identity, __func__); return 0; }
+    if (!IsTrainerPicIdValid(trainerPicId))
+    { ADMG_StateAccessRejected((u32)trainerPicId, __func__); return 0; }
     return trainerPicId;
 }
 
 static void OpponentHandleDrawTrainerPic(enum BattlerId battler)
 {
+    if ((u32)battler >= MAX_BATTLERS_COUNT)
+    { ADMG_StateAccessRejected((u32)battler, __func__); return; }
+    u64 generation = ADMG_BeginStateAccessCheck();
     s16 xPos;
     enum TrainerPicID trainerPicId;
 
     // Sets battle test opponent sprites to Leaf and Red
     if (TESTING)
     {
+        if (!ADMG_TryValidateBattleTrainerActors(gBattleTypeFlags, TRAINER_BATTLE_PARAM.opponentA,
+            TRAINER_BATTLE_PARAM.opponentB, gPartnerTrainerId)) return;
         if (GetBattlerPosition(battler) == B_POSITION_OPPONENT_LEFT)
         {
             trainerPicId = TRAINER_PIC_LEAF;
@@ -406,12 +438,15 @@ static void OpponentHandleDrawTrainerPic(enum BattlerId battler)
         }
     }
 
+    if (!ADMG_EndStateAccessCheck(generation)) return;
     BtlController_HandleDrawTrainerPic(battler, trainerPicId, TRUE, xPos, 40, -1);
 }
 
 void OpponentHandleTrainerSlide(enum BattlerId battler)
 {
+    u64 generation = ADMG_BeginStateAccessCheck();
     enum TrainerPicID trainerPicId = OpponentGetTrainerPicId(battler);
+    if (!ADMG_EndStateAccessCheck(generation)) return;
     BtlController_HandleTrainerSlide(battler, trainerPicId);
 }
 
@@ -477,7 +512,7 @@ static void OpponentHandleChooseMove(enum BattlerId battler)
             } while (!CanTargetBattler(battler, targetBattler, move));
 
             // Don't bother to check if they're enemies if the move can't attack ally
-            if (WE_WILD_NATURAL_ENEMIES && moveTarget != TARGET_BOTH)
+            if (GetConfig(WE_WILD_NATURAL_ENEMIES) && moveTarget != TARGET_BOTH)
             {
                 enum Species speciesAttacker, speciesTarget;
                 speciesAttacker = gBattleMons[battler].species;

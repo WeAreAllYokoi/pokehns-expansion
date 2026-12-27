@@ -1,4 +1,7 @@
 #include "global.h"
+#include "admg_region.h"
+#include "admg_feature_bindings.h"
+#include "admg_trainer_actor.h"
 #include "battle.h"
 #include "battle_hold_effects.h"
 #include "battle_message.h"
@@ -40,6 +43,7 @@
 #include "m4a.h"
 #include "mail.h"
 #include "event_data.h"
+#include "admg_state.h"
 #include "pokemon_storage_system.h"
 #include "task.h"
 #include "naming_screen.h"
@@ -96,6 +100,57 @@
 //
 // The arguments can be accessed as cmd->position
 // gBattlescriptCurrInstr = cmd->nextInstr; advances to the next instruction.
+
+// The battle scripts address gBattleScripting through the hand-written offsets in
+// include/constants/battle_script_commands.h, and write its multi-byte fields at a fixed width. A field that
+// is widened or moved must move them too, or scripts write into the wrong field (build 40: moveEffect and
+// abilityPopupOverwrite became 32-bit and every later offset was stale).
+#pragma push_macro("gBattleScripting")
+#define gBattleScripting 0
+STATIC_ASSERT(offsetof(struct BattleScripting, unused_0x00) == (uintptr_t)sUNUSED_0x00, ScriptingOffset_sUNUSED_0x00);
+STATIC_ASSERT(offsetof(struct BattleScripting, unused_0x04) == (uintptr_t)sUNUSED_0x04, ScriptingOffset_sUNUSED_0x04);
+STATIC_ASSERT(offsetof(struct BattleScripting, multihitString) == (uintptr_t)sMULTIHIT_STRING, ScriptingOffset_sMULTIHIT_STRING);
+STATIC_ASSERT(offsetof(struct BattleScripting, expOnCatch) == (uintptr_t)sEXP_CATCH, ScriptingOffset_sEXP_CATCH);
+STATIC_ASSERT(offsetof(struct BattleScripting, animArg1) == (uintptr_t)sB_ANIM_ARG1, ScriptingOffset_sB_ANIM_ARG1);
+STATIC_ASSERT(offsetof(struct BattleScripting, animArg2) == (uintptr_t)sB_ANIM_ARG2, ScriptingOffset_sB_ANIM_ARG2);
+STATIC_ASSERT(offsetof(struct BattleScripting, savedStringId) == (uintptr_t)sSAVED_STRINID, ScriptingOffset_sSAVED_STRINID);
+STATIC_ASSERT(offsetof(struct BattleScripting, moveendState) == (uintptr_t)sMOVEEND_STATE, ScriptingOffset_sMOVEEND_STATE);
+STATIC_ASSERT(offsetof(struct BattleScripting, unused_0x15) == (uintptr_t)sUNUSED_0x15, ScriptingOffset_sUNUSED_0x15);
+STATIC_ASSERT(offsetof(struct BattleScripting, shiftSwitched) == (uintptr_t)sSHIFT_SWITCHED, ScriptingOffset_sSHIFT_SWITCHED);
+STATIC_ASSERT(offsetof(struct BattleScripting, battler) == (uintptr_t)sBATTLER, ScriptingOffset_sBATTLER);
+STATIC_ASSERT(offsetof(struct BattleScripting, animTurn) == (uintptr_t)sB_ANIM_TURN, ScriptingOffset_sB_ANIM_TURN);
+STATIC_ASSERT(offsetof(struct BattleScripting, animTargetsHit) == (uintptr_t)sB_ANIM_TARGETS_HIT, ScriptingOffset_sB_ANIM_TARGETS_HIT);
+STATIC_ASSERT(offsetof(struct BattleScripting, unused_0x1a) == (uintptr_t)sUNUSED_0x1A, ScriptingOffset_sUNUSED_0x1A);
+STATIC_ASSERT(offsetof(struct BattleScripting, savedBattlerTwo) == (uintptr_t)sSAVED_BATTLER_2, ScriptingOffset_sSAVED_BATTLER_2);
+STATIC_ASSERT(offsetof(struct BattleScripting, getexpState) == (uintptr_t)sGIVEEXP_STATE, ScriptingOffset_sGIVEEXP_STATE);
+STATIC_ASSERT(offsetof(struct BattleScripting, battleStyle) == (uintptr_t)sBATTLE_STYLE, ScriptingOffset_sBATTLE_STYLE);
+STATIC_ASSERT(offsetof(struct BattleScripting, drawlvlupboxState) == (uintptr_t)sLVLBOX_STATE, ScriptingOffset_sLVLBOX_STATE);
+STATIC_ASSERT(offsetof(struct BattleScripting, learnMoveState) == (uintptr_t)sLEARNMOVE_STATE, ScriptingOffset_sLEARNMOVE_STATE);
+STATIC_ASSERT(offsetof(struct BattleScripting, savedBattler) == (uintptr_t)sSAVED_BATTLER, ScriptingOffset_sSAVED_BATTLER);
+STATIC_ASSERT(offsetof(struct BattleScripting, reshowMainState) == (uintptr_t)sRESHOW_MAIN_STATE, ScriptingOffset_sRESHOW_MAIN_STATE);
+STATIC_ASSERT(offsetof(struct BattleScripting, reshowHelperState) == (uintptr_t)sRESHOW_HELPER_STATE, ScriptingOffset_sRESHOW_HELPER_STATE);
+STATIC_ASSERT(offsetof(struct BattleScripting, levelUpHP) == (uintptr_t)sLVLUP_HP, ScriptingOffset_sLVLUP_HP);
+STATIC_ASSERT(offsetof(struct BattleScripting, windowsType) == (uintptr_t)sWINDOWS_TYPE, ScriptingOffset_sWINDOWS_TYPE);
+STATIC_ASSERT(offsetof(struct BattleScripting, multiplayerId) == (uintptr_t)sMULTIPLAYER_ID, ScriptingOffset_sMULTIPLAYER_ID);
+STATIC_ASSERT(offsetof(struct BattleScripting, specialTrainerBattleType) == (uintptr_t)sSPECIAL_TRAINER_BATTLE_TYPE, ScriptingOffset_sSPECIAL_TRAINER_BATTLE_TYPE);
+STATIC_ASSERT(offsetof(struct BattleScripting, monCaught) == (uintptr_t)sMON_CAUGHT, ScriptingOffset_sMON_CAUGHT);
+STATIC_ASSERT(offsetof(struct BattleScripting, unused_0x28) == (uintptr_t)sUNUSED_0x28, ScriptingOffset_sUNUSED_0x28);
+STATIC_ASSERT(offsetof(struct BattleScripting, unused_0x2c) == (uintptr_t)sUNUSED_0x2C, ScriptingOffset_sUNUSED_0x2C);
+STATIC_ASSERT(offsetof(struct BattleScripting, moveEffect) == (uintptr_t)sMOVE_EFFECT, ScriptingOffset_sMOVE_EFFECT);
+STATIC_ASSERT(offsetof(struct BattleScripting, unused_0x30) == (uintptr_t)sUNUSED_0x30, ScriptingOffset_sUNUSED_0x30);
+STATIC_ASSERT(offsetof(struct BattleScripting, illusionNickHack) == (uintptr_t)sILLUSION_NICK_HACK, ScriptingOffset_sILLUSION_NICK_HACK);
+STATIC_ASSERT(offsetof(struct BattleScripting, fixedPopup) == (uintptr_t)sFIXED_ABILITY_POPUP, ScriptingOffset_sFIXED_ABILITY_POPUP);
+STATIC_ASSERT(offsetof(struct BattleScripting, abilityPopupOverwrite) == (uintptr_t)sABILITY_OVERWRITE, ScriptingOffset_sABILITY_OVERWRITE);
+STATIC_ASSERT(offsetof(struct BattleScripting, switchCase) == (uintptr_t)sSWITCH_CASE, ScriptingOffset_sSWITCH_CASE);
+STATIC_ASSERT(offsetof(struct BattleScripting, overrideBerryRequirements) == (uintptr_t)sBERRY_OVERRIDE, ScriptingOffset_sBERRY_OVERRIDE);
+STATIC_ASSERT(offsetof(struct BattleScripting, stickyWebStatDrop) == (uintptr_t)sSTICKY_WEB_STAT_DROP, ScriptingOffset_sSTICKY_WEB_STAT_DROP);
+STATIC_ASSERT(sizeof(((struct BattleScripting *)0)->multihitString) == 6, ScriptingSize_multihitString);
+STATIC_ASSERT(sizeof(((struct BattleScripting *)0)->savedStringId) == 2, ScriptingSize_savedStringId);
+STATIC_ASSERT(sizeof(((struct BattleScripting *)0)->unused_0x28) == 4, ScriptingSize_unused_0x28);
+STATIC_ASSERT(sizeof(((struct BattleScripting *)0)->moveEffect) == 4, ScriptingSize_moveEffect);
+STATIC_ASSERT(sizeof(((struct BattleScripting *)0)->abilityPopupOverwrite) == 4, ScriptingSize_abilityPopupOverwrite);
+#pragma pop_macro("gBattleScripting")
+
 #define CMD_ARGS(...) const struct __attribute__((packed)) { u8 opcode; RECURSIVELY(R_FOR_EACH(APPEND_SEMICOLON, __VA_ARGS__)) const u8 nextInstr[0]; } *const cmd UNUSED = (const void *)gBattlescriptCurrInstr
 #define NATIVE_ARGS(...) CMD_ARGS(void (*func)(void), ##__VA_ARGS__)
 
@@ -933,9 +988,13 @@ static void Cmd_printattackstring(void)
     if (gBattleControllerExecFlags)
         return;
 
-    PrepareStringBattle(STRINGID_USEDMOVE, gBattlerAttacker);
+    {
+        u64 printGeneration = ADMG_BeginStateAccessCheck();
+        PrepareStringBattle(STRINGID_USEDMOVE, gBattlerAttacker);
+        if (!ADMG_EndStateAccessCheck(printGeneration)) return;
+    }
     gBattleCommunication[MSG_DISPLAY] = MSG_DISPLAY_CONTINUE;
-    if (gBattleMoveEffects[GetMoveEffect(gCurrentMove)].twoTurnEffect
+    if (GetBattleMoveEffectInfo(GetMoveEffect(gCurrentMove))->twoTurnEffect
      && !gBattleMons[gBattlerAttacker].volatiles.multipleTurns)
     {
         gBattleCommunication[MSG_DISPLAY] = MSG_DISPLAY_WAIT;
@@ -947,6 +1006,9 @@ static void Cmd_printselectionstringfromtable(void)
 {
     CMD_ARGS(const u16 *ptr);
 
+    if ((u32)gBattlerAttacker >= MAX_BATTLERS_COUNT)
+    { ADMG_StateAccessRejected((u32)gBattlerAttacker, __func__); return; }
+
     assertf(gSelectionBattleScripts[gBattlerAttacker] != NULL || gBattleTypeFlags & BATTLE_TYPE_PALACE, "wrong use of printselectionstringfromtable");
 
     if (gBattleControllerExecFlags == 0)
@@ -954,7 +1016,11 @@ static void Cmd_printselectionstringfromtable(void)
         const u16 *ptr = cmd->ptr;
         ptr += gBattleCommunication[MULTISTRING_CHOOSER];
 
+        {
+        u64 printGeneration = ADMG_BeginStateAccessCheck();
         BtlController_EmitPrintSelectionString(gBattlerAttacker, B_COMM_TO_CONTROLLER, *ptr);
+        if (!ADMG_EndStateAccessCheck(printGeneration)) return;
+    }
         MarkBattlerForControllerExec(gBattlerAttacker);
 
         gBattlescriptCurrInstr = cmd->nextInstr;
@@ -1027,6 +1093,7 @@ static void Cmd_attackanimation(void)
         if (!(moveResultFlags & MOVE_RESULT_NO_EFFECT) || moveTarget == TARGET_ALL_BATTLERS)
         {
             BtlController_EmitMoveAnimation(gBattlerAttacker,
+                                            gBattlerTarget,
                                             B_COMM_TO_CONTROLLER,
                                             gCurrentMove,
                                             gBattleScripting.animTurn,
@@ -1174,7 +1241,9 @@ static void Cmd_printstring(void)
         u16 id = (cmd->id == 0 ? gBattleScripting.savedStringId : cmd->id);
 
         gBattlescriptCurrInstr = cmd->nextInstr;
+        u64 printGeneration = ADMG_BeginStateAccessCheck();
         PrepareStringBattleWithWait(id, battler);
+        if (!ADMG_EndStateAccessCheck(printGeneration)) return;
     }
 }
 
@@ -1182,14 +1251,30 @@ static void Cmd_printselectionstring(void)
 {
     CMD_ARGS(u16 id);
 
+    if ((u32)gBattlerAttacker >= MAX_BATTLERS_COUNT)
+    { ADMG_StateAccessRejected((u32)gBattlerAttacker, __func__); return; }
+
     DebugPrintfLevel(MGBA_LOG_ERROR, "%d", cmd->id);
     assertf(gSelectionBattleScripts[gBattlerAttacker] != NULL || gBattleTypeFlags & BATTLE_TYPE_PALACE, "wrong use of printselectionstring");
 
-    BtlController_EmitPrintSelectionString(gBattlerAttacker, B_COMM_TO_CONTROLLER, cmd->id);
+    {
+        u64 printGeneration = ADMG_BeginStateAccessCheck();
+        BtlController_EmitPrintSelectionString(gBattlerAttacker, B_COMM_TO_CONTROLLER, cmd->id);
+        if (!ADMG_EndStateAccessCheck(printGeneration)) return;
+    }
     MarkBattlerForControllerExec(gBattlerAttacker);
 
     gBattlescriptCurrInstr = cmd->nextInstr;
     gBattleCommunication[MSG_DISPLAY] = MSG_DISPLAY_WAIT;
+}
+
+// Multiply marked wait units by the runtime B_WAIT_TIME_MULTIPLIER
+// Return unmarked frame counts unchanged
+u32 ADMG_BattleWaitFrames(u32 operand)
+{
+    if (operand & B_WAIT_TIME_UNITS)
+        return (operand & (B_WAIT_TIME_UNITS - 1)) * B_WAIT_TIME_MULTIPLIER;
+    return operand;
 }
 
 static void Cmd_waitmessage(void)
@@ -1204,7 +1289,7 @@ static void Cmd_waitmessage(void)
         }
         else
         {
-            u16 toWait = cmd->time;
+            u16 toWait = ADMG_BattleWaitFrames(cmd->time);
             if (gTestRunnerHeadless || !gSaveBlock3Ptr->challengeSettings.fastBattle)
                 gPauseCounterBattle = toWait;
             if (++gPauseCounterBattle >= toWait)
@@ -1226,7 +1311,11 @@ static void Cmd_printfromtable(void)
         const u16 *ptr = cmd->ptr;
         ptr += gBattleCommunication[MULTISTRING_CHOOSER];
         gBattlescriptCurrInstr = cmd->nextInstr;
+        {
+        u64 printGeneration = ADMG_BeginStateAccessCheck();
         PrepareStringBattleWithWait(*ptr, gBattlerAttacker);
+        if (!ADMG_EndStateAccessCheck(printGeneration)) return;
+    }
     }
 }
 
@@ -1756,7 +1845,7 @@ static void Cmd_getexp(void)
             else
                 calculatedExp /= 7;
 
-            if (GetConfig(B_TRAINER_EXP_MULTIPLIER) <= GEN_7 && IsTrainerBattle())
+            if (GetConfig(B_TRAINER_EXP_MULTIPLIER) <= GEN_6 && IsTrainerBattle())
                 calculatedExp = (calculatedExp * 150) / 100;
 
             if (UseClassicExpSplit())
@@ -1822,7 +1911,7 @@ static void Cmd_getexp(void)
             {
                 gBattleScripting.getexpState = 5;
                 gBattleStruct->battlerExpReward = 0;
-                if (B_MAX_LEVEL_EV_GAINS >= GEN_5)
+                if (GetConfig(B_MAX_LEVEL_EV_GAINS) >= GEN_5)
                     MonGainEVs(&gParties[B_TRAINER_PLAYER][*expMonId], faintedSpecies);
             }
             else
@@ -1886,12 +1975,20 @@ static void Cmd_getexp(void)
 
                     if (wasSentOut || holdEffect == HOLD_EFFECT_EXP_SHARE)
                     {
-                        PrepareStringBattle(STRINGID_PKMNGAINEDEXP, 0);
+                        {
+        u64 printGeneration = ADMG_BeginStateAccessCheck();
+        PrepareStringBattle(STRINGID_PKMNGAINEDEXP, 0);
+        if (!ADMG_EndStateAccessCheck(printGeneration)) return;
+    }
                     }
                     else if (IsGen6ExpShareEnabled() && !gBattleStruct->teamGotExpMsgPrinted) // Print 'the rest of your team got exp' message once, when all of the sent-in mons were given experience
                     {
                         gLastUsedItem = ITEM_EXP_SHARE;
-                        PrepareStringBattle(STRINGID_TEAMGAINEDEXP, 0);
+                        {
+        u64 printGeneration = ADMG_BeginStateAccessCheck();
+        PrepareStringBattle(STRINGID_TEAMGAINEDEXP, 0);
+        if (!ADMG_EndStateAccessCheck(printGeneration)) return;
+    }
                         gBattleStruct->teamGotExpMsgPrinted = TRUE;
                     }
 
@@ -1951,7 +2048,7 @@ static void Cmd_getexp(void)
                     }
                     else
                     {
-                        CopyMonLevelAndBaseStatsToBattleMon(battler, &gParties[B_TRAINER_PLAYER][*expMonId], TRUE);
+                        CopyMonLevelAndBaseStatsToBattleMon(battler, &gParties[B_TRAINER_PLAYER][*expMonId]);
                     }
                     if (gBattleMons[battler].volatiles.powerTrick)
                         SWAP(gBattleMons[battler].attack, gBattleMons[battler].defense, temp);
@@ -2486,7 +2583,7 @@ static void Cmd_pause(void)
 
     if (gBattleControllerExecFlags == 0)
     {
-        u16 value = cmd->frames;
+        u16 value = ADMG_BattleWaitFrames(cmd->frames);
         if (gTestRunnerHeadless || !gSaveBlock3Ptr->challengeSettings.fastBattle)
             gPauseCounterBattle = value;
         if (++gPauseCounterBattle >= value)
@@ -3352,7 +3449,7 @@ static void Cmd_handlelearnnewmove(void)
     if (!gBattleResources->beforeLvlUp->learnMultipleMoves && gBattleResources->beforeLvlUp->level != (currLvl - 1))
         gBattleResources->beforeLvlUp->learnMultipleMoves = TRUE;
 
-    if (B_LEVEL_UP_NOTIFICATION >= GEN_9 && gBattleResources->beforeLvlUp->learnMultipleMoves)
+    if (GetConfig(B_LEVEL_UP_NOTIFICATION) >= GEN_9 && gBattleResources->beforeLvlUp->learnMultipleMoves)
     {
         while (gBattleResources->beforeLvlUp->level < currLvl)
         {
@@ -3479,7 +3576,11 @@ static void Cmd_yesnoboxlearnmove(void)
                 enum Move move = GetMonData(&gParties[B_TRAINER_PLAYER][gBattleStruct->expGetterMonId], MON_DATA_MOVE1 + movePosition);
                 if (CannotForgetMove(move))
                 {
-                    PrepareStringBattle(STRINGID_HMMOVESCANTBEFORGOTTEN, GetBattlerAtPosition(B_POSITION_PLAYER_LEFT));
+                    {
+        u64 printGeneration = ADMG_BeginStateAccessCheck();
+        PrepareStringBattle(STRINGID_HMMOVESCANTBEFORGOTTEN, GetBattlerAtPosition(B_POSITION_PLAYER_LEFT));
+        if (!ADMG_EndStateAccessCheck(printGeneration)) return;
+    }
                     gBattleScripting.learnMoveState = 6;
                 }
                 else
@@ -3590,30 +3691,51 @@ static void Cmd_hitanimation(void)
     gBattlescriptCurrInstr = cmd->nextInstr;
 }
 
-static u32 GetTrainerMoneyToGive(u16 trainerId)
+static u32 GetTrainerMoneyToGive(enum TrainerId trainerId)
 {
+    if (gBattleStruct == NULL)
+    { ADMG_StateAccessRejected(trainerId, __func__); return 0; }
+    struct BattleStruct *battle = gBattleStruct;
+    u32 flags = gBattleTypeFlags;
+    u32 multiplier = battle->moneyMultiplier;
+    struct ADMG_TrainerActorRef actor;
+    if (!ADMG_TryClassifyTrainerActor(trainerId, ADMG_ACTOR_CONTENT, ADMG_ACTOR_OPPONENT, &actor)) return 0;
+    if (actor.kind == ADMG_ACTOR_LINK || actor.kind == ADMG_ACTOR_UNION_ROOM)
+    { ADMG_StateAccessRejected(trainerId, __func__); return 0; }
+
     u32 lastMonLevel = 0;
     u32 moneyReward;
     u8 trainerMoney = 0;
 
     if (trainerId == TRAINER_SECRET_BASE)
     {
-        moneyReward = 20 * gBattleResources->secretBase->party.levels[0] * gBattleStruct->moneyMultiplier;
+        if (gBattleResources == NULL || gBattleResources->secretBase == NULL)
+        { ADMG_StateAccessRejected(trainerId, __func__); return 0; }
+        moneyReward = 20 * gBattleResources->secretBase->party.levels[0] * multiplier;
     }
     else
     {
-        const struct TrainerMon *party = GetTrainerPartyFromId(trainerId);
+        const struct Trainer *trainer;
+        if (!ADMG_TryGetTrainerStruct(trainerId, &trainer)) return 0;
+        const struct TrainerMon *party = trainer->party;
+        if (gBattleStruct != battle || gBattleTypeFlags != flags)
+        { ADMG_StateAccessRejected(trainerId, __func__); return 0; }
         if (party == NULL)
             return 20;
-        lastMonLevel = party[GetTrainerPartySizeFromId(trainerId) - 1].lvl;
-        trainerMoney = gTrainerClasses[GetTrainerClassFromId(trainerId)].money ?: 5;
+        u32 partySize = trainer->partySize;
+        if (partySize == 0) { ADMG_StateAccessRejected(partySize, __func__); return 0; }
+        u32 trainerClass = trainer->trainerClass;
+        if (!IsTrainerClassIdValid(trainerClass))
+        { ADMG_StateAccessRejected(trainerClass, __func__); return 0; }
+        lastMonLevel = party[partySize - 1].lvl;
+        trainerMoney = gTrainerClasses[trainerClass].money ?: 5;
 
         if (HasAnyBattleFlags(BATTLE_TYPE_TWO_OPPONENTS))
-            moneyReward = 4 * lastMonLevel * gBattleStruct->moneyMultiplier * trainerMoney;
+            moneyReward = 4 * lastMonLevel * multiplier * trainerMoney;
         else if (IsDoubleBattle())
-            moneyReward = 4 * lastMonLevel * gBattleStruct->moneyMultiplier * 2 * trainerMoney;
+            moneyReward = 4 * lastMonLevel * multiplier * 2 * trainerMoney;
         else
-            moneyReward = 4 * lastMonLevel * gBattleStruct->moneyMultiplier * trainerMoney;
+            moneyReward = 4 * lastMonLevel * multiplier * trainerMoney;
     }
 
     return moneyReward;
@@ -3621,17 +3743,50 @@ static u32 GetTrainerMoneyToGive(u16 trainerId)
 
 static void Cmd_getmoneyreward(void)
 {
+    if (gBattlescriptCurrInstr == NULL)
+    { ADMG_StateAccessRejected(0, __func__); return; }
     CMD_ARGS();
+
+    if (gSaveBlock1Ptr == NULL || gSaveBlock2Ptr == NULL)
+    {
+        ADMG_StateAccessRejected(FLAG_BADGE01_GET, __func__);
+        return;
+    }
+    if (gBattleOutcome != B_OUTCOME_WON && GetConfig(B_WHITEOUT_MONEY) > GEN_3)
+    {
+        for (u32 i = 0; i < ARRAY_COUNT(gBadgeFlags); ++i)
+        {
+            if (!ADMG_IsFlagIdValid(gBadgeFlags[i]))
+            {
+                ADMG_StateAccessRejected(gBadgeFlags[i], __func__);
+                return;
+            }
+        }
+    }
 
     u32 money;
     u8 sPartyLevel = 1;
 
     if (gBattleOutcome == B_OUTCOME_WON)
     {
-        money = GetTrainerMoneyToGive(TRAINER_BATTLE_PARAM.opponentA);
+        struct SaveBlock1 *save = gSaveBlock1Ptr;
+        struct SaveBlock2 *save2 = gSaveBlock2Ptr;
+        struct BattleStruct *battle = gBattleStruct;
+        u32 flags = gBattleTypeFlags;
+        enum TrainerId opponentA = TRAINER_BATTLE_PARAM.opponentA, opponentB = TRAINER_BATTLE_PARAM.opponentB;
+        u64 generation = ADMG_BeginStateAccessCheck();
+        money = GetTrainerMoneyToGive(opponentA);
+        if (!ADMG_EndStateAccessCheck(generation)) return;
         if (HasAnyBattleFlags(BATTLE_TYPE_TWO_OPPONENTS))
-            money += GetTrainerMoneyToGive(TRAINER_BATTLE_PARAM.opponentB);
-        AddMoney(&gSaveBlock1Ptr->money, money);
+        {
+            generation = ADMG_BeginStateAccessCheck();
+            money += GetTrainerMoneyToGive(opponentB);
+            if (!ADMG_EndStateAccessCheck(generation)) return;
+        }
+        if (gSaveBlock1Ptr != save || gSaveBlock2Ptr != save2 || gBattleStruct != battle || gBattleTypeFlags != flags
+         || TRAINER_BATTLE_PARAM.opponentA != opponentA || TRAINER_BATTLE_PARAM.opponentB != opponentB)
+        { ADMG_StateAccessRejected(opponentA, __func__); return; }
+        AddMoney(&save->money, money);
 #if IS_HNS
         if (Mom_IsSavingEnabled())
         {
@@ -3643,7 +3798,7 @@ static void Cmd_getmoneyreward(void)
     }
     else
     {
-        if (B_WHITEOUT_MONEY <= GEN_3)
+        if (GetConfig(B_WHITEOUT_MONEY) <= GEN_3)
         {
             money = GetMoney(&gSaveBlock1Ptr->money) / 2;
         }
@@ -3652,7 +3807,8 @@ static void Cmd_getmoneyreward(void)
             s32 i, count;
             for (i = 0; i < PARTY_SIZE; i++)
             {
-                if (IsMonValidForBattle(&gParties[B_TRAINER_PLAYER][i]))
+                if (GetMonData(&gParties[B_TRAINER_PLAYER][i], MON_DATA_SPECIES_OR_EGG) != SPECIES_NONE
+                && GetMonData(&gParties[B_TRAINER_PLAYER][i], MON_DATA_SPECIES_OR_EGG) != SPECIES_EGG)
                 {
                     if (GetMonData(&gParties[B_TRAINER_PLAYER][i], MON_DATA_LEVEL) > sPartyLevel)
                         sPartyLevel = GetMonData(&gParties[B_TRAINER_PLAYER][i], MON_DATA_LEVEL);
@@ -3792,7 +3948,7 @@ static void Cmd_jumptocalledmove(void)
 
     gBattleStruct->baseMove = gCurrentMove;
     ResetValuesForCalledMove();
-    gBattlescriptCurrInstr = BattleScript_MoveResolution;
+    gBattlescriptCurrInstr = GetMoveResolutionScript(gCurrentMove);
 }
 
 static void Cmd_statusanimation(void)
@@ -4427,7 +4583,7 @@ static void RemoveAllTerrains(void)
     {                                                       \
         if (clear)                                          \
         {                                                   \
-            if (move)                                       \
+            if ((move) != MOVE_NONE)                      \
                 PREPARE_MOVE_BUFFER(gBattleTextBuff1, move);\
             *sideStatuses &= ~status;                       \
             sideTimer->structField = 0;                     \
@@ -4993,7 +5149,7 @@ static void Cmd_transformdataexecution(void)
 static void Cmd_setcalledmove(void)
 {
     CMD_ARGS();
-    gCurrentMove = gBattleStruct->baseMove = gCalledMove;
+    gCurrentMove = gCalledMove;
     ClearDamageCalcResults();
     gBattlescriptCurrInstr = cmd->nextInstr;
 }
@@ -5098,8 +5254,19 @@ static void Cmd_healpartystatus(void)
 static void Cmd_setvolatile(void)
 {
     CMD_ARGS(u8 battler, u8 _volatile, u8 value);
+    u32 value = cmd->value;
 
-    SetMonVolatile(GetBattlerForBattleScript(cmd->battler), cmd->_volatile, cmd->value);
+    if (value == ADMG_VOLATILE_CONFIGURED_TIMER)
+    {
+        switch (cmd->_volatile)
+        {
+        case VOLATILE_LASER_FOCUS_TIMER: value = B_LASER_FOCUS_TIMER; break;
+        case VOLATILE_MAGNET_RISE_TIMER: value = B_MAGNET_RISE_TIMER; break;
+        case VOLATILE_HEAL_BLOCK_TIMER: value = B_HEAL_BLOCK_TIMER; break;
+        default: value = 0; break;
+        }
+    }
+    SetMonVolatile(GetBattlerForBattleScript(cmd->battler), cmd->_volatile, value);
     gBattlescriptCurrInstr = cmd->nextInstr;
 }
 
@@ -5231,7 +5398,7 @@ static void Cmd_setsemiinvulnerablebit(void)
 {
     CMD_ARGS(bool8 clear);
 
-    if (gBattleMoveEffects[GetMoveEffect(gCurrentMove)].semiInvulnerableEffect == TRUE)
+    if (GetBattleMoveEffectInfo(GetMoveEffect(gCurrentMove))->semiInvulnerableEffect == TRUE)
     {
         u32 semiInvulnerableEffect = GetTwoTurnMoveSemiInvulnerability(gCurrentMove);
         if (cmd->clear)
@@ -5535,9 +5702,11 @@ static void FinalizeCapture(void)
     }
     else if (ballId == BALL_FRIEND)
     {
-        u32 friendship = (B_FRIEND_BALL_MODIFIER >= GEN_8 ? 150 : 200);
+        u32 friendship = (GetConfig(B_FRIEND_BALL_MODIFIER) >= GEN_8 ? 150 : 200);
         SetMonData(caughtMon, MON_DATA_FRIENDSHIP, &friendship);
     }
+
+    ADMG_OnBallCatch(caughtMon, ballId);
 }
 
 struct BallData
@@ -5561,7 +5730,7 @@ static void ComputeBallData(u32 wildMonBattler, u32 playerBattler, struct BallDa
     ball->flatBonus = 0;
     ball->guaranteedCapture = FALSE;
 
-    if (gSpeciesInfo[battleMon->species].isUltraBeast && ballId != BALL_MASTER)
+    if (gSpeciesInfo[battleMon->species].isUltraBeast && !IsBallGuaranteedCapture(ballId))
     {
         if (ballId == BALL_BEAST)
             ball->multiplier = 500;
@@ -5570,6 +5739,12 @@ static void ComputeBallData(u32 wildMonBattler, u32 playerBattler, struct BallDa
             ball->multiplier = 410;
             ball->divider = 4096;
         }
+        return;
+    }
+
+    if ((u32)ballId >= FIRST_ADDED_BALL)
+    {
+        ball->guaranteedCapture = IsBallGuaranteedCapture(ballId);
         return;
     }
 
@@ -5593,12 +5768,12 @@ static void ComputeBallData(u32 wildMonBattler, u32 playerBattler, struct BallDa
         break;
     case BALL_NET:
         if (IS_BATTLER_ANY_TYPE(wildMonBattler, TYPE_WATER, TYPE_BUG))
-            ball->multiplier = B_NET_BALL_MODIFIER >= GEN_7 ? 350 : 300;
+            ball->multiplier = GetConfig(B_NET_BALL_MODIFIER) >= GEN_7 ? 350 : 300;
         break;
     case BALL_NEST:
         ball->multiplier = 100;
-        if ((B_NEST_BALL_MODIFIER == GEN_5 && battleMon->level < 31)
-            || (B_NEST_BALL_MODIFIER >= GEN_6 && battleMon->level < 30))
+        if ((GetConfig(B_NEST_BALL_MODIFIER) == GEN_5 && battleMon->level < 31)
+            || (GetConfig(B_NEST_BALL_MODIFIER) >= GEN_6 && battleMon->level < 30))
         {
             ball->multiplier = (41 - battleMon->level) * 4096 / 10;
             ball->divider = 4096;
@@ -5610,7 +5785,7 @@ static void ComputeBallData(u32 wildMonBattler, u32 playerBattler, struct BallDa
         break;
     case BALL_DIVE:
         if (GetCurrentMapType() == MAP_TYPE_UNDERWATER
-            || (B_DIVE_BALL_MODIFIER >= GEN_4 && (gIsFishingEncounter || gIsSurfingEncounter)))
+            || (GetConfig(B_DIVE_BALL_MODIFIER) >= GEN_4 && (gIsFishingEncounter || gIsSurfingEncounter)))
         {
             ball->multiplier = 350;
         }
@@ -5618,10 +5793,10 @@ static void ComputeBallData(u32 wildMonBattler, u32 playerBattler, struct BallDa
     case BALL_DUSK:
         i = GetTimeOfDay();
         if (i == TIME_EVENING || i == TIME_NIGHT || gMapHeader.cave || gMapHeader.mapType == MAP_TYPE_UNDERGROUND)
-            ball->multiplier = (B_DUSK_BALL_MODIFIER >= GEN_7 ? 300 : 350);
+            ball->multiplier = (GetConfig(B_DUSK_BALL_MODIFIER) >= GEN_7 ? 300 : 350);
         break;
     case BALL_TIMER:
-        if (B_TIMER_BALL_MODIFIER >= GEN_5)
+        if (GetConfig(B_TIMER_BALL_MODIFIER) >= GEN_5)
         {
             ball->multiplier = 4096 + gBattleResults.battleTurnCounter * 1229;
             ball->divider = 4096;
@@ -5635,11 +5810,11 @@ static void ComputeBallData(u32 wildMonBattler, u32 playerBattler, struct BallDa
         break;
     case BALL_QUICK:
         if (gBattleResults.battleTurnCounter == 0)
-            ball->multiplier = (B_QUICK_BALL_MODIFIER >= GEN_5 ? 500 : 400);
+            ball->multiplier = (GetConfig(B_QUICK_BALL_MODIFIER) >= GEN_5 ? 500 : 400);
         break;
     case BALL_REPEAT:
         if (GetSetPokedexFlag(SpeciesToNationalPokedexNum(battleMon->species), FLAG_GET_CAUGHT))
-            ball->multiplier = (B_REPEAT_BALL_MODIFIER >= GEN_7 ? 350 : 300);
+            ball->multiplier = (GetConfig(B_REPEAT_BALL_MODIFIER) >= GEN_7 ? 350 : 300);
         break;
     case BALL_LEVEL:
         if (gBattleMons[playerBattler].level >= 4 * battleMon->level)
@@ -5659,9 +5834,9 @@ static void ComputeBallData(u32 wildMonBattler, u32 playerBattler, struct BallDa
     case BALL_LURE:
         if (gIsFishingEncounter)
         {
-            if (B_LURE_BALL_MODIFIER >= GEN_8)
+            if (GetConfig(B_LURE_BALL_MODIFIER) >= GEN_8)
                 ball->multiplier = 400;
-            else if (B_LURE_BALL_MODIFIER >= GEN_7)
+            else if (GetConfig(B_LURE_BALL_MODIFIER) >= GEN_7)
                 ball->multiplier = 500;
             else
                 ball->multiplier = 300;
@@ -5723,7 +5898,7 @@ static void ComputeBallData(u32 wildMonBattler, u32 playerBattler, struct BallDa
         break;
     case BALL_HEAVY:
         i = GetSpeciesWeight(battleMon->species);
-        if (B_HEAVY_BALL_MODIFIER >= GEN_7)
+        if (GetConfig(B_HEAVY_BALL_MODIFIER) >= GEN_7)
         {
             if (i < 1000)
                 ball->flatBonus = -20;
@@ -5734,7 +5909,7 @@ static void ComputeBallData(u32 wildMonBattler, u32 playerBattler, struct BallDa
             else
                 ball->flatBonus = 30;
         }
-        else if (B_HEAVY_BALL_MODIFIER >= GEN_4)
+        else if (GetConfig(B_HEAVY_BALL_MODIFIER) >= GEN_4)
         {
             if (i < 2048)
                 ball->flatBonus = -20;
@@ -5782,7 +5957,7 @@ static void ComputeBallData(u32 wildMonBattler, u32 playerBattler, struct BallDa
             ball->multiplier = 150;
         break;
     case BALL_DREAM:
-        if (B_DREAM_BALL_MODIFIER >= GEN_8 && (battleMon->status1 & STATUS1_SLEEP || (GetBattlerAbilityIgnoreMoldBreaker(wildMonBattler) == ABILITY_COMATOSE)))
+        if (GetConfig(B_DREAM_BALL_MODIFIER) >= GEN_8 && (battleMon->status1 & STATUS1_SLEEP || (GetBattlerAbilityIgnoreMoldBreaker(wildMonBattler) == ABILITY_COMATOSE)))
             ball->multiplier = 400;
         break;
     case BALL_BEAST:
@@ -5832,6 +6007,7 @@ static u32 ComputeCaptureOdds(u32 wildMonBattler, u32 playerBattler)
 
     if (ball.guaranteedCapture)
         return CAPTURE_GUARANTEED;
+    ADMG_REQUIRE_FLAG_RANGE(FLAG_BADGE01_GET, NUM_BADGES, 1, 0);
     struct BattlePokemon *battleMon = &gBattleMons[wildMonBattler];
     u32 odds = (battleMon->maxHP * 3 -  battleMon->hp * 2);
     s32 catchRate;
@@ -5941,8 +6117,21 @@ static u32 ComputeBallShakeOdds(u32 odds)
     return odds;
 }
 
+static bool32 ADMG_ValidateCaptureBadgeState(u32 wildMonBattler, u32 playerBattler)
+{
+    struct BallData ball;
+    ComputeBallData(wildMonBattler, playerBattler, &ball);
+    if (ball.guaranteedCapture)
+        return TRUE;
+    ADMG_REQUIRE_FLAG_RANGE(FLAG_BADGE01_GET, NUM_BADGES, 1, FALSE);
+    return TRUE;
+}
+
 static void SetBallThrowShakes(void)
 {
+    if (!ADMG_ValidateCaptureBadgeState(gBattlerTarget, gBattlerAttacker))
+        return;
+
     gBallToDisplay = gLastThrownBall = gLastUsedItem;
 
     u32 odds = ComputeCaptureOdds(gBattlerTarget, gBattlerAttacker);
@@ -5950,7 +6139,7 @@ static void SetBallThrowShakes(void)
         TestRunner_Battle_RecordCatchChance(odds);
 
     enum PokeBall ballId = ItemIdToBallId(gLastUsedItem);
-    if (gBattleResults.catchAttempts[ballId] < 255)
+    if ((u32)ballId < BALL_ID_LIMIT && gBattleResults.catchAttempts[ballId] < 255)
         gBattleResults.catchAttempts[ballId]++;
 
     gBattleSpritesDataPtr->animationData->isCriticalCapture = FALSE;
@@ -6016,7 +6205,12 @@ static void Cmd_handleballthrow(void)
     if (gBattleControllerExecFlags)
         return;
 
-    gBattlerTarget = GetCatchingBattler();
+    enum BattlerId catchingBattler = GetCatchingBattler();
+    if (!(gBattleTypeFlags & (BATTLE_TYPE_GHOST | BATTLE_TYPE_TRAINER | BATTLE_TYPE_CATCH_TUTORIAL))
+        && !ADMG_ValidateCaptureBadgeState(catchingBattler, gBattlerAttacker))
+        return;
+
+    gBattlerTarget = catchingBattler;
 
     if (HasAnyBattleFlags(BATTLE_TYPE_GHOST))
     {
@@ -6055,7 +6249,11 @@ static void Cmd_givecaughtmon(void)
     case GIVECAUGHTMON_CHECK_PARTY_SIZE:
         if (CalculatePlayerPartyCount() == GetMaxPartySize() && B_CATCH_SWAP_INTO_PARTY >= GEN_7 && !IsPartyLimitChallengeActive()) // tx_randomizer_and_challenges: no swapping into a limited party
         {
-            PrepareStringBattleWithWait(STRINGID_SENDCAUGHTMONPARTYORBOX, gBattlerAttacker);
+            {
+        u64 printGeneration = ADMG_BeginStateAccessCheck();
+        PrepareStringBattleWithWait(STRINGID_SENDCAUGHTMONPARTYORBOX, gBattlerAttacker);
+        if (!ADMG_EndStateAccessCheck(printGeneration)) return;
+    }
             gBattleCommunication[MULTIUSE_STATE] = GIVECAUGHTMON_ASK_ADD_TO_PARTY;
         }
         else
@@ -6159,7 +6357,7 @@ static void Cmd_givecaughtmon(void)
             }
 
             // Change to B_MSG_SENT_LANETTES_PC or B_MSG_LANETTES_BOX_FULL
-            if (FlagGet(FLAG_SYS_PC_LANETTE))
+            if (FlagGet(ADMG_IsFrlgContext() ? ADMG_KANTO_FLAG_SYS_PC_LANETTE : FLAG_SYS_PC_LANETTE))
                 gBattleCommunication[MULTISTRING_CHOOSER]++;
         }
 
@@ -6168,6 +6366,8 @@ static void Cmd_givecaughtmon(void)
             gBattleStruct->partyState[B_SIDE_PLAYER][emptySlot].changedSpecies = GetBattlerPartyState(GetCatchingBattler())->changedSpecies;
 
         gBattleResults.caughtMonSpecies = GetMonData(caughtMon, MON_DATA_SPECIES);
+        // TryPutPokemonTodayOnAir reads the name even when the player gives no nickname
+        GetMonData(caughtMon, MON_DATA_NICKNAME, gBattleResults.caughtMonNick);
         gBattleResults.caughtMonBall = GetMonData(caughtMon, MON_DATA_POKEBALL);
 
         gSelectedMonPartyId = PARTY_SLOT_NONE;
@@ -6241,7 +6441,7 @@ static void Cmd_displaydexinfo(void)
         break;
     case 3:
         InitBattleBgsVideo();
-        LoadBattleTextboxAndBackground();
+        { u64 background = ADMG_BeginStateAccessCheck(); LoadBattleTextboxAndBackground(); if (!ADMG_EndStateAccessCheck(background)) return; }
         gBattle_BG3_X = 256;
         gBattleCommunication[0]++;
         break;
@@ -6548,17 +6748,23 @@ static void TryClearPrimalWeather(void)
     if (gBattleWeather & B_WEATHER_SUN_PRIMAL)
     {
         gBattleWeather &= ~B_WEATHER_SUN_PRIMAL;
+        u64 printGeneration = ADMG_BeginStateAccessCheck();
         PrepareStringBattleWithWait(STRINGID_EXTREMESUNLIGHTFADED, gBattlerAttacker);
+        if (!ADMG_EndStateAccessCheck(printGeneration)) return;
     }
     else if (gBattleWeather & B_WEATHER_RAIN_PRIMAL)
     {
         gBattleWeather &= ~B_WEATHER_RAIN_PRIMAL;
+        u64 printGeneration = ADMG_BeginStateAccessCheck();
         PrepareStringBattleWithWait(STRINGID_HEAVYRAINLIFTED, gBattlerAttacker);
+        if (!ADMG_EndStateAccessCheck(printGeneration)) return;
     }
     else if (gBattleWeather & B_WEATHER_STRONG_WINDS)
     {
         gBattleWeather &= ~B_WEATHER_STRONG_WINDS;
+        u64 printGeneration = ADMG_BeginStateAccessCheck();
         PrepareStringBattleWithWait(STRINGID_STRONGWINDSDISSIPATED, gBattlerAttacker);
+        if (!ADMG_EndStateAccessCheck(printGeneration)) return;
     }
 
     BattleScriptCall(BattleScript_WaitMessage);
@@ -7065,6 +7271,16 @@ void BS_JumpIfMoreThanHalfHP(void)
         gBattlescriptCurrInstr = cmd->nextInstr;
 }
 
+void BS_JumpIfADMGFrlgContext(void)
+{
+    NATIVE_ARGS(const u8 *jumpInstr);
+
+    if (ADMG_IsFrlgContext())
+        gBattlescriptCurrInstr = cmd->jumpInstr;
+    else
+        gBattlescriptCurrInstr = cmd->nextInstr;
+}
+
 bool32 CanBurnHitThaw(enum Move move)
 {
     u8 i;
@@ -7558,7 +7774,9 @@ void BS_JumpIfBlockedBySoundproof(void)
 {
     NATIVE_ARGS(u8 battler, const u8 *jumpInstr);
     enum BattlerId battler = GetBattlerForBattleScript(cmd->battler);
-    if (IsSoundMove(gCurrentMove) && GetBattlerAbility(battler) == ABILITY_SOUNDPROOF)
+    // A battler that isn't in this battle (the partner in a singles battle) can't block: its gBattleMons slot holds
+    // whatever an earlier battle left there.
+    if (battler < gBattlersCount && IsSoundMove(gCurrentMove) && GetBattlerAbility(battler) == ABILITY_SOUNDPROOF)
     {
         gLastUsedAbility = ABILITY_SOUNDPROOF;
         gBattlescriptCurrInstr = cmd->jumpInstr;
@@ -7636,7 +7854,7 @@ void BS_TryRevivalBlessing(void)
     {
         struct Pokemon *party = GetBattlerParty(gBattlerAttacker);
 
-        u16 hp = GetMonData(&party[gSelectedMonPartyId], MON_DATA_MAX_HP) / 2;
+        u16 hp = max(1, GetMonData(&party[gSelectedMonPartyId], MON_DATA_MAX_HP) / 2);
         BtlController_EmitSetMonData(gBattlerAttacker, B_COMM_TO_CONTROLLER, REQUEST_HP_BATTLE, 1u << gSelectedMonPartyId, sizeof(hp), &hp);
         MarkBattlerForControllerExec(gBattlerAttacker);
         PREPARE_SPECIES_BUFFER(gBattleTextBuff1, GetMonData(&party[gSelectedMonPartyId], MON_DATA_SPECIES));
@@ -7779,7 +7997,7 @@ void BS_JumpIfNoWhiteOut(void)
 {
     NATIVE_ARGS(const u8 *jumpInstr);
 
-    if (FlagGet(B_FLAG_NO_WHITEOUT))
+    if (FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_B_FLAG_NO_WHITEOUT)))
         gBattlescriptCurrInstr = cmd->jumpInstr;
     else
         gBattlescriptCurrInstr = cmd->nextInstr;
@@ -8120,9 +8338,25 @@ void BS_EraseArenaRefTextBox(void)
 
 void BS_ArenaJudgmentString(void)
 {
+    if (gBattlescriptCurrInstr == NULL)
+    { ADMG_StateAccessRejected(0, __func__); return; }
     NATIVE_ARGS(u8 id);
-    BattleStringExpandPlaceholdersToDisplayedString(gRefereeStringsTable[cmd->id]);
+    const u8 *script = gBattlescriptCurrInstr;
+    const u8 *text;
+    u64 generation = ADMG_BeginStateAccessCheck();
+    if (!ADMG_TryGetBattleRefereeString(cmd->id, &text)) return;
+    if (BattleStringExpandPlaceholdersToDisplayedString(text) == 0
+        || !ADMG_EndStateAccessCheck(generation) || gBattlescriptCurrInstr != script)
+    {
+        if (ADMG_EndStateAccessCheck(generation)) ADMG_StateAccessRejected(cmd->id, __func__);
+        return;
+    }
     BattlePutTextOnWindow(gDisplayedStringBattle, ARENA_WIN_JUDGMENT_TEXT);
+    if (!ADMG_EndStateAccessCheck(generation) || gBattlescriptCurrInstr != script)
+    {
+        if (ADMG_EndStateAccessCheck(generation)) ADMG_StateAccessRejected(cmd->id, __func__);
+        return;
+    }
     gBattlescriptCurrInstr = cmd->nextInstr;
 }
 
@@ -8327,6 +8561,10 @@ void BS_ClearStatus(void)
 {
     NATIVE_ARGS(u8 battler);
     enum BattlerId battler = GetBattlerForBattleScript(cmd->battler);
+
+    if (gBattleMons[battler].status1 & STATUS1_SLEEP)
+        TryDeactivateSleepClause(battler, gBattlerPartyIndexes[battler]);
+
     gBattleMons[battler].status1 = 0;
     BtlController_EmitSetMonData(
         battler,
@@ -8358,14 +8596,15 @@ void BS_RestoreMovePp(void)
 
 void BS_PlayMoveAnimation(void)
 {
-    NATIVE_ARGS(u16 move);
+    NATIVE_ARGS(u16 move, u8 animAttacker, u8 animTarget);
 
     enum Move move = cmd->move;
     if (move == MOVE_NONE)
         move = gCurrentMove;
 
     BtlController_EmitMoveAnimation(
-        gBattlerAttacker,
+        GetBattlerForBattleScript(cmd->animAttacker),
+        GetBattlerForBattleScript(cmd->animTarget),
         B_COMM_TO_CONTROLLER,
         move,
         gBattleScripting.animTurn,
@@ -8373,7 +8612,7 @@ void BS_PlayMoveAnimation(void)
         0,
         gBattleMons[gBattlerAttacker].friendship,
         gMultiHitCounter);
-    MarkBattlerForControllerExec(gBattlerAttacker);
+    MarkBattlerForControllerExec(GetBattlerForBattleScript(cmd->animAttacker));
     gBattlescriptCurrInstr = cmd->nextInstr;
 }
 
@@ -8437,76 +8676,6 @@ void BS_JumpIfTargetAlly(void)
         gBattlescriptCurrInstr = cmd->jumpInstr;
 }
 
-void BS_TryPsychoShift(void)
-{
-    NATIVE_ARGS(const u8 *failInstr, const u8 *sleepClauseFailInstr);
-    enum Ability attackerAbility = GetBattlerAbility(gBattlerAttacker);
-    enum Ability targetAbility = GetBattlerAbility(gBattlerTarget);
-    enum MoveEffect synchronizeEffect = MOVE_EFFECT_NONE;
-
-    // Psycho shift works
-    if ((gBattleMons[gBattlerAttacker].status1 & STATUS1_POISON)
-     && CanSetNonVolatileStatus(gBattlerAttacker, gBattlerTarget, attackerAbility, targetAbility, MOVE_EFFECT_TOXIC, CHECK_TRIGGER))
-    {
-        gBattleCommunication[MULTISTRING_CHOOSER] = 0;
-        synchronizeEffect = MOVE_EFFECT_POISON;
-    }
-    else if ((gBattleMons[gBattlerAttacker].status1 & STATUS1_TOXIC_POISON)
-          && CanSetNonVolatileStatus(gBattlerAttacker, gBattlerTarget, attackerAbility, targetAbility, MOVE_EFFECT_TOXIC, CHECK_TRIGGER))
-    {
-        gBattleCommunication[MULTISTRING_CHOOSER] = 1;
-        synchronizeEffect = MOVE_EFFECT_TOXIC;
-    }
-    else if ((gBattleMons[gBattlerAttacker].status1 & STATUS1_BURN)
-          && CanSetNonVolatileStatus(gBattlerAttacker, gBattlerTarget, attackerAbility, targetAbility, MOVE_EFFECT_BURN, CHECK_TRIGGER))
-    {
-        gBattleCommunication[MULTISTRING_CHOOSER] = 2;
-        synchronizeEffect = MOVE_EFFECT_BURN;
-    }
-    else if ((gBattleMons[gBattlerAttacker].status1 & STATUS1_PARALYSIS)
-          && CanSetNonVolatileStatus(gBattlerAttacker, gBattlerTarget, attackerAbility, targetAbility, MOVE_EFFECT_PARALYSIS, CHECK_TRIGGER))
-    {
-        gBattleCommunication[MULTISTRING_CHOOSER] = 3;
-        synchronizeEffect = MOVE_EFFECT_PARALYSIS;
-    }
-    else if ((gBattleMons[gBattlerAttacker].status1 & STATUS1_SLEEP)
-          && !IsSleepClauseActiveForSide(GetBattlerSide(gBattlerTarget))
-          && CanSetNonVolatileStatus(gBattlerAttacker, gBattlerTarget, attackerAbility, targetAbility, MOVE_EFFECT_SLEEP, CHECK_TRIGGER))
-    {
-        gBattleCommunication[MULTISTRING_CHOOSER] = 4;
-    }
-    else if ((gBattleMons[gBattlerAttacker].status1 & STATUS1_FROSTBITE)
-          && CanSetNonVolatileStatus(gBattlerAttacker, gBattlerTarget, attackerAbility, targetAbility, MOVE_EFFECT_FREEZE_OR_FROSTBITE, CHECK_TRIGGER))
-    {
-        gBattleCommunication[MULTISTRING_CHOOSER] = 5;
-    }
-    else if (IsSleepClauseActiveForSide(GetBattlerSide(gBattlerTarget)))
-    {
-        gBattlescriptCurrInstr = cmd->sleepClauseFailInstr;
-        return;
-    }
-    else
-    {
-        gBattlescriptCurrInstr = cmd->failInstr;
-        return;
-    }
-    gBattleMons[gBattlerTarget].status1 = gBattleMons[gBattlerAttacker].status1 & STATUS1_ANY;
-    gBattleStruct->statusedBattler = gEffectBattler = gBattlerTarget;
-    gBattleStruct->statusInflicterBattler = gBattlerAttacker;
-
-    BtlController_EmitSetMonData(
-        gBattlerTarget,
-        B_COMM_TO_CONTROLLER,
-        REQUEST_STATUS_BATTLE,
-        0,
-        sizeof(gBattleMons[gBattlerTarget].status1),
-        &gBattleMons[gBattlerTarget].status1);
-    MarkBattlerForControllerExec(gBattlerTarget);
-    TryActivateSleepClause(gBattlerTarget, gBattlerPartyIndexes[gBattlerTarget]);
-    TrySynchronizeActivation(gBattlerAttacker, gBattlerTarget, synchronizeEffect);
-    gBattlescriptCurrInstr = cmd->nextInstr;
-}
-
 void BS_CureStatus(void)
 {
     NATIVE_ARGS(u8 battler);
@@ -8540,10 +8709,18 @@ void BS_CureStatus(void)
 void BS_HandleTrainerSlideMsg(void)
 {
     NATIVE_ARGS(u8 battler, u8 case_);
+    u64 battlerGeneration = ADMG_BeginStateAccessCheck();
     enum BattlerId battler = GetBattlerForBattleScript(cmd->battler);
+    if (!ADMG_EndStateAccessCheck(battlerGeneration)) return;
+    if ((u32)battler >= MAX_BATTLERS_COUNT)
+    { ADMG_StateAccessRejected((u32)battler, __func__); return; }
     if (cmd->case_ == PRINT_SLIDE_MESSAGE)
     {
+        {
+        u64 printGeneration = ADMG_BeginStateAccessCheck();
         BtlController_EmitPrintString(battler, B_COMM_TO_CONTROLLER, STRINGID_TRAINERSLIDE);
+        if (!ADMG_EndStateAccessCheck(printGeneration)) return;
+    }
         MarkBattlerForControllerExec(battler);
     }
     else if (cmd->case_ == RESTORE_BATTLER_SLIDE_CONTROL)

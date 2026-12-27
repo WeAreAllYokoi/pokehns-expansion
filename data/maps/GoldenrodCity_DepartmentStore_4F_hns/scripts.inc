@@ -69,12 +69,12 @@ GoldenrodDeptStore4_EventScript_Clerk::
 
 	.align 2
 GoldenrodDeptStore4_Pokemart:
-	.2byte ITEM_PROTEIN
-	.2byte ITEM_CALCIUM
-	.2byte ITEM_IRON
-	.2byte ITEM_ZINC
-	.2byte ITEM_CARBOS
-	.2byte ITEM_HP_UP
+	.4byte ITEM_PROTEIN
+	.4byte ITEM_CALCIUM
+	.4byte ITEM_IRON
+	.4byte ITEM_ZINC
+	.4byte ITEM_CARBOS
+	.4byte ITEM_HP_UP
 	pokemartlistend
 
 GoldenrodDeptStore_Text_4FDirectory:

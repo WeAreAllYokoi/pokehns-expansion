@@ -1,4 +1,5 @@
 #include "global.h"
+#include "admg_region.h"
 #include "bike.h"
 #include "event_object_movement.h"
 #include "field_player_avatar.h"
@@ -1329,8 +1330,8 @@ void GetOnOffBike(u8 transitionFlags)
         SetPlayerAvatarTransitionFlags(transitionFlags);
         if (!gSaveblock3.challengeSettings.bikeMusic)
         {
-            Overworld_SetSavedMusic(IS_HNS ? MUS_HG_CYCLING : IS_FRLG ? MUS_RG_CYCLING : MUS_CYCLING);
-            Overworld_ChangeMusicTo(IS_HNS ? MUS_HG_CYCLING : IS_FRLG ? MUS_RG_CYCLING : MUS_CYCLING);
+            Overworld_SetSavedMusic(IS_HNS ? MUS_HG_CYCLING : ADMG_IsFrlgContext() ? MUS_RG_CYCLING : MUS_CYCLING);
+            Overworld_ChangeMusicTo(IS_HNS ? MUS_HG_CYCLING : ADMG_IsFrlgContext() ? MUS_RG_CYCLING : MUS_CYCLING);
         }
     }
 }

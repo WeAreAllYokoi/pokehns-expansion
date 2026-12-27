@@ -1,4 +1,7 @@
 #include "global.h"
+#include "admg_retention.h"
+#include "admg_feature_bindings.h"
+#include "admg_feature_policies.h"
 #include "item.h"
 #include "berry.h"
 #include "pokeball.h"
@@ -247,9 +250,9 @@ bool32 HasAtLeastOneBerry(void)
 
 bool32 HasAtLeastOnePokeBall(void)
 {
-    for (enum PokeBall ballId = BALL_STRANGE; ballId < POKEBALL_COUNT; ballId++)
+    for (enum PokeBall ballId = BALL_STRANGE; ballId < RUNTIME_BALLS_END; ballId = NEXT_BALL_ID(ballId))
     {
-        if (CheckBagHasItem(gPokeBalls[ballId].itemId, 1) == TRUE)
+        if (CheckBagHasItem(GetBallSprite(ballId)->itemId, 1) == TRUE)
             return TRUE;
     }
     return FALSE;
@@ -371,6 +374,7 @@ bool32 AddBagItem(enum Item itemId, u16 count)
 static bool32 NONNULL BagPocket_RemoveItem(struct BagPocket *pocket, enum Item itemId, u16 count)
 {
     u32 itemLookupIndex, itemRemoveIndex = 0, totalQuantity = 0;
+    bool32 isSlotEmptied = FALSE;
     struct ItemSlot tempItem;
     u16 *tempPocketSlotQuantities = AllocZeroed(sizeof(u16) * pocket->capacity);
 
@@ -384,8 +388,12 @@ static bool32 NONNULL BagPocket_RemoveItem(struct BagPocket *pocket, enum Item i
                 itemRemoveIndex = itemLookupIndex + 1;
 
             // Gather quantities (+ 1 to tempPocketSlotQuantities so that even if setting to 0 we know which indices to target)
+            // Each slot gives only what the ones before it left to remove
+            u32 toRemove = min(tempItem.quantity, count - totalQuantity);
             totalQuantity += tempItem.quantity;
-            tempPocketSlotQuantities[itemLookupIndex] = (tempItem.quantity <= count ? 0 : tempItem.quantity - count) + 1;
+            tempPocketSlotQuantities[itemLookupIndex] = tempItem.quantity - toRemove + 1;
+            if (toRemove == tempItem.quantity)
+                isSlotEmptied = TRUE;
         }
     }
 
@@ -403,10 +411,10 @@ static bool32 NONNULL BagPocket_RemoveItem(struct BagPocket *pocket, enum Item i
             if (tempPocketSlotQuantities[itemRemoveIndex] > 0)
                 BagPocket_SetSlotItemIdAndCount(pocket, itemRemoveIndex, itemId, tempPocketSlotQuantities[itemRemoveIndex] - 1);
         }
-    }
 
-    if (totalQuantity == count)
-        BagPocket_CompactItems(pocket);
+        if (isSlotEmptied)
+            BagPocket_CompactItems(pocket);
+    }
 
     Free(tempPocketSlotQuantities);
     return totalQuantity >= count;
@@ -526,8 +534,10 @@ void SwapRegisteredBike(void)
     case ITEM_ACRO_BIKE:
         gSaveBlock1Ptr->registeredItem = ITEM_MACH_BIKE;
         break;
+    default:
+        break;
     }
-    switch (gSaveBlock3Ptr->registeredItemHold)
+    switch ((u32)gSaveBlock3Ptr->registeredItemHold)
     {
     case ITEM_MACH_BIKE:
         gSaveBlock3Ptr->registeredItemHold = ITEM_ACRO_BIKE;
@@ -656,7 +666,7 @@ bool32 AddPyramidBagItem(enum Item itemId, u16 count)
     u16 i;
 
     enum Item *items = gSaveBlock2Ptr->frontier.pyramidBag.itemId[gSaveBlock2Ptr->frontier.lvlMode];
-    u16 *newItems = Alloc(PYRAMID_BAG_ITEMS_COUNT * sizeof(*newItems));
+    enum Item *newItems = Alloc(PYRAMID_BAG_ITEMS_COUNT * sizeof(*newItems));
 
 #if MAX_PYRAMID_BAG_ITEM_CAPACITY > 255
     u16 *quantities = gSaveBlock2Ptr->frontier.pyramidBag.quantity[gSaveBlock2Ptr->frontier.lvlMode];
@@ -750,7 +760,7 @@ bool32 RemovePyramidBagItem(enum Item itemId, u16 count)
     }
     else
     {
-        u16 *newItems = Alloc(PYRAMID_BAG_ITEMS_COUNT * sizeof(*newItems));
+        enum Item *newItems = Alloc(PYRAMID_BAG_ITEMS_COUNT * sizeof(*newItems));
     #if MAX_PYRAMID_BAG_ITEM_CAPACITY > 255
         u16 *newQuantities = Alloc(PYRAMID_BAG_ITEMS_COUNT * sizeof(*newQuantities));
     #else
@@ -802,7 +812,7 @@ bool32 RemovePyramidBagItem(enum Item itemId, u16 count)
 
 static enum Item SanitizeItemId(enum Item itemId)
 {
-    assertf(itemId < ITEMS_COUNT, "invalid item: %d", itemId)
+    assertf(IsItemIdValid(itemId), "invalid item: %d", itemId)
     {
         return ITEM_NONE;
     }
@@ -881,8 +891,13 @@ u32 GetItemHoldEffectParam(enum Item itemId)
     return gItemsInfo[SanitizeItemId(itemId)].holdEffectParam;
 }
 
+// Keep both mulch descriptions so GetItemDescription can choose one at runtime
+static const u8 sText_MulchUnsuitableForSoil[] = _("It appears to be\nunsuitable for\nthe soil.");
+
 const u8 *GetItemDescription(enum Item itemId)
 {
+    if (itemId >= ITEM_GROWTH_MULCH && itemId <= ITEM_AMAZE_MULCH && !ADMG_GetFeaturePolicy(ADMG_POLICY_BERRY_MULCH))
+        return sText_MulchUnsuitableForSoil;
     return gItemsInfo[SanitizeItemId(itemId)].description;
 }
 
@@ -911,7 +926,12 @@ enum ItemType GetItemType(enum Item itemId)
 
 ItemUseFunc GetItemFieldFunc(enum Item itemId)
 {
-    return gItemsInfo[SanitizeItemId(itemId)].fieldUseFunc;
+    enum Item item = SanitizeItemId(itemId);
+    ItemUseFunc use = gItemsInfo[item].fieldUseFunc;
+    if (item == ITEM_VS_SEEKER && use == ItemUseOutOfBattle_CannotUse
+     && ADMG_GetFeatureBinding(ADMG_BINDING_I_VS_SEEKER_CHARGING) != 0)
+        return FieldUseFunc_VsSeeker;
+    return use;
 }
 
 // Returns an item's battle effect script ID.

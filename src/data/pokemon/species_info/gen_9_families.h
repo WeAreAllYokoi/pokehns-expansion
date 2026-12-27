@@ -124,7 +124,7 @@ const struct SpeciesInfo gSpeciesInfoGen9[] =
             SIZE_32x32,
             SHADOW_SIZE_S,
             TRACKS_FOOT,
-            sAnimTable_Following,
+            sAnimTable_Following_Asym,
             gOverworldPalette_Floragato,
             gShinyOverworldPalette_Floragato
         )
@@ -447,7 +447,7 @@ const struct SpeciesInfo gSpeciesInfoGen9[] =
             SIZE_32x32,
             SHADOW_SIZE_S,
             TRACKS_FOOT,
-            sAnimTable_Following,
+            sAnimTable_Following_Asym,
             gOverworldPalette_Quaxly,
             gShinyOverworldPalette_Quaxly
         )
@@ -771,7 +771,7 @@ const struct SpeciesInfo gSpeciesInfoGen9[] =
             SIZE_32x32,
             SHADOW_SIZE_M,
             TRACKS_FOOT,
-            sAnimTable_Following,
+            sAnimTable_Following_Asym,
             gOverworldPalette_OinkologneF,
             gShinyOverworldPalette_OinkologneF
         )
@@ -838,7 +838,7 @@ const struct SpeciesInfo gSpeciesInfoGen9[] =
             SIZE_32x32,
             SHADOW_SIZE_S,
             TRACKS_BUG,
-            sAnimTable_Following,
+            sAnimTable_Following_Asym,
             gOverworldPalette_Tarountula,
             gShinyOverworldPalette_Tarountula
         )
@@ -2080,7 +2080,7 @@ const struct SpeciesInfo gSpeciesInfoGen9[] =
             SIZE_32x32,
             SHADOW_SIZE_S,
             TRACKS_FOOT,
-            sAnimTable_Following,
+            sAnimTable_Following_Asym,
             gOverworldPalette_Nacli,
             gShinyOverworldPalette_Nacli
         )
@@ -3066,7 +3066,7 @@ const struct SpeciesInfo gSpeciesInfoGen9[] =
             SIZE_32x32,
             SHADOW_SIZE_M,
             TRACKS_NONE,
-            sAnimTable_Following,
+            sAnimTable_Following_Asym,
             gOverworldPalette_Brambleghast,
             gShinyOverworldPalette_Brambleghast
         )
@@ -3427,11 +3427,11 @@ const struct SpeciesInfo gSpeciesInfoGen9[] =
         .abilities = { ABILITY_SPICY_SPRAY, ABILITY_SPICY_SPRAY, ABILITY_SPICY_SPRAY },
         .bodyColor = BODY_COLOR_GREEN,
         .speciesName = _("SCOVILLAIN"),
-    #if P_MODIFIED_MEGA_CRIES
+    #if ADMG_DEFAULT_P_MODIFIED_MEGA_CRIES
         .cryId = CRY_SCOVILLAIN_MEGA,
     #else
         .cryId = CRY_SCOVILLAIN,
-    #endif // P_MODIFIED_MEGA_CRIES
+    #endif // ADMG_DEFAULT_P_MODIFIED_MEGA_CRIES
         .natDexNum = NATIONAL_DEX_SCOVILLAIN,
         .categoryName = _("Spicy Pepper"),
         .height = 12,
@@ -4727,11 +4727,11 @@ const struct SpeciesInfo gSpeciesInfoGen9[] =
         .abilities = { ABILITY_ADAPTABILITY, ABILITY_ADAPTABILITY, ABILITY_ADAPTABILITY },
         .bodyColor = BODY_COLOR_BLUE,
         .speciesName = _("GLIMMORA"),
-    #if P_MODIFIED_MEGA_CRIES
+    #if ADMG_DEFAULT_P_MODIFIED_MEGA_CRIES
         .cryId = CRY_GLIMMORA_MEGA,
     #else
         .cryId = CRY_GLIMMORA,
-    #endif // P_MODIFIED_MEGA_CRIES
+    #endif // ADMG_DEFAULT_P_MODIFIED_MEGA_CRIES
         .natDexNum = NATIONAL_DEX_GLIMMORA,
         .categoryName = _("Ore"),
         .height = 15,
@@ -5446,14 +5446,14 @@ const struct SpeciesInfo gSpeciesInfoGen9[] =
         .friendship = STANDARD_FRIENDSHIP,
         .growthRate = GROWTH_MEDIUM_SLOW,
         .eggGroups = MON_EGG_GROUPS(EGG_GROUP_WATER_2),
-        .abilities = { ABILITY_STORM_DRAIN, ABILITY_NONE, ABILITY_STORM_DRAIN },
+        .abilities = { ABILITY_SPECIAL_ORDER, ABILITY_SPECIAL_ORDER, ABILITY_SPECIAL_ORDER },
         .bodyColor = BODY_COLOR_RED,
         .speciesName = _("TATSUGIRI"),
-    #if P_MODIFIED_MEGA_CRIES
+    #if ADMG_DEFAULT_P_MODIFIED_MEGA_CRIES
         .cryId = CRY_TATSUGIRI_MEGA,
     #else
         .cryId = CRY_TATSUGIRI_CURLY,
-    #endif // P_MODIFIED_MEGA_CRIES
+    #endif // ADMG_DEFAULT_P_MODIFIED_MEGA_CRIES
         .natDexNum = NATIONAL_DEX_TATSUGIRI,
         .categoryName = _("Mimicry"),
         .height = 6,
@@ -5504,14 +5504,14 @@ const struct SpeciesInfo gSpeciesInfoGen9[] =
         .friendship = STANDARD_FRIENDSHIP,
         .growthRate = GROWTH_MEDIUM_SLOW,
         .eggGroups = MON_EGG_GROUPS(EGG_GROUP_WATER_2),
-        .abilities = { ABILITY_STORM_DRAIN, ABILITY_NONE, ABILITY_STORM_DRAIN },
+        .abilities = { ABILITY_SPECIAL_ORDER, ABILITY_SPECIAL_ORDER, ABILITY_SPECIAL_ORDER },
         .bodyColor = BODY_COLOR_PINK,
         .speciesName = _("TATSUGIRI"),
-    #if P_MODIFIED_MEGA_CRIES
+    #if ADMG_DEFAULT_P_MODIFIED_MEGA_CRIES
         .cryId = CRY_TATSUGIRI_MEGA,
     #else
         .cryId = CRY_TATSUGIRI_DROOPY,
-    #endif // P_MODIFIED_MEGA_CRIES
+    #endif // ADMG_DEFAULT_P_MODIFIED_MEGA_CRIES
         .natDexNum = NATIONAL_DEX_TATSUGIRI,
         .categoryName = _("Mimicry"),
         .height = 6,
@@ -5562,14 +5562,14 @@ const struct SpeciesInfo gSpeciesInfoGen9[] =
         .friendship = STANDARD_FRIENDSHIP,
         .growthRate = GROWTH_MEDIUM_SLOW,
         .eggGroups = MON_EGG_GROUPS(EGG_GROUP_WATER_2),
-        .abilities = { ABILITY_STORM_DRAIN, ABILITY_NONE, ABILITY_STORM_DRAIN },
+        .abilities = { ABILITY_SPECIAL_ORDER, ABILITY_SPECIAL_ORDER, ABILITY_SPECIAL_ORDER },
         .bodyColor = BODY_COLOR_YELLOW,
         .speciesName = _("TATSUGIRI"),
-    #if P_MODIFIED_MEGA_CRIES
+    #if ADMG_DEFAULT_P_MODIFIED_MEGA_CRIES
         .cryId = CRY_TATSUGIRI_MEGA,
     #else
         .cryId = CRY_TATSUGIRI_STRETCHY,
-    #endif // P_MODIFIED_MEGA_CRIES
+    #endif // ADMG_DEFAULT_P_MODIFIED_MEGA_CRIES
         .natDexNum = NATIONAL_DEX_TATSUGIRI,
         .categoryName = _("Mimicry"),
         .height = 6,
@@ -5796,7 +5796,7 @@ const struct SpeciesInfo gSpeciesInfoGen9[] =
             SIZE_32x32,
             SHADOW_SIZE_M,
             TRACKS_FOOT,
-            sAnimTable_Following,
+            sAnimTable_Following_Asym,
             gOverworldPalette_BruteBonnet,
             gShinyOverworldPalette_BruteBonnet
         )
@@ -6629,11 +6629,11 @@ const struct SpeciesInfo gSpeciesInfoGen9[] =
         .abilities = { ABILITY_THERMAL_EXCHANGE, ABILITY_THERMAL_EXCHANGE, ABILITY_THERMAL_EXCHANGE },
         .bodyColor = BODY_COLOR_BLUE,
         .speciesName = _("BAXCALIBUR"),
-    #if P_MODIFIED_MEGA_CRIES
+    #if ADMG_DEFAULT_P_MODIFIED_MEGA_CRIES
         .cryId = CRY_BAXCALIBUR_MEGA,
     #else
         .cryId = CRY_BAXCALIBUR,
-    #endif // P_MODIFIED_MEGA_CRIES
+    #endif // ADMG_DEFAULT_P_MODIFIED_MEGA_CRIES
         .natDexNum = NATIONAL_DEX_BAXCALIBUR,
         .categoryName = _("Ice Dragon"),
         .height = 21,
@@ -6857,7 +6857,7 @@ const struct SpeciesInfo gSpeciesInfoGen9[] =
             SIZE_32x32,
             SHADOW_SIZE_M,
             TRACKS_NONE,
-            sAnimTable_Following,
+            sAnimTable_Following_Asym,
             gOverworldPalette_Gholdengo,
             gShinyOverworldPalette_Gholdengo
         )
@@ -7595,7 +7595,7 @@ const struct SpeciesInfo gSpeciesInfoGen9[] =
             SIZE_32x32,
             SHADOW_SIZE_S,
             TRACKS_NONE,
-            sAnimTable_Following,
+            sAnimTable_Following_Asym,
             gOverworldPalette_Poltchageist,
             gShinyOverworldPalette_Poltchageist
         )
@@ -7663,7 +7663,7 @@ const struct SpeciesInfo gSpeciesInfoGen9[] =
             SIZE_32x32,
             SHADOW_SIZE_S,
             TRACKS_NONE,
-            sAnimTable_Following,
+            sAnimTable_Following_Asym,
             gOverworldPalette_Poltchageist,
             gShinyOverworldPalette_Poltchageist
         )
@@ -7731,7 +7731,7 @@ const struct SpeciesInfo gSpeciesInfoGen9[] =
             SIZE_32x32,
             SHADOW_SIZE_M,
             TRACKS_NONE,
-            sAnimTable_Following,
+            sAnimTable_Following_Asym,
             gOverworldPalette_Sinistcha,
             gShinyOverworldPalette_Sinistcha
         )
@@ -7797,7 +7797,7 @@ const struct SpeciesInfo gSpeciesInfoGen9[] =
             SIZE_32x32,
             SHADOW_SIZE_M,
             TRACKS_NONE,
-            sAnimTable_Following,
+            sAnimTable_Following_Asym,
             gOverworldPalette_Sinistcha,
             gShinyOverworldPalette_Sinistcha
         )
@@ -7864,7 +7864,7 @@ const struct SpeciesInfo gSpeciesInfoGen9[] =
             SIZE_32x32,
             SHADOW_SIZE_M,
             TRACKS_FOOT,
-            sAnimTable_Following,
+            sAnimTable_Following_Asym,
             gOverworldPalette_Okidogi,
             gShinyOverworldPalette_Okidogi
         )
@@ -7931,7 +7931,7 @@ const struct SpeciesInfo gSpeciesInfoGen9[] =
             SIZE_32x32,
             SHADOW_SIZE_M,
             TRACKS_FOOT,
-            sAnimTable_Following,
+            sAnimTable_Following_Asym,
             gOverworldPalette_Munkidori,
             gShinyOverworldPalette_Munkidori
         )
@@ -8062,7 +8062,7 @@ const struct SpeciesInfo gSpeciesInfoGen9[] =
             SIZE_32x32,                                                                                    \
             SHADOW_SIZE_M,                                                                                 \
             TRACKS_FOOT,                                                                                   \
-            sAnimTable_Following,                                                                          \
+            sAnimTable_Following_Asym,                                                                     \
             gOverworldPalette_Ogerpon##Form2,                                                              \
             gShinyOverworldPalette_Ogerpon##Form2                                                          \
         )                                                                                                  \
@@ -8214,7 +8214,7 @@ const struct SpeciesInfo gSpeciesInfoGen9[] =
             SIZE_64x64,
             SHADOW_SIZE_M,
             TRACKS_FOOT,
-            sAnimTable_Following,
+            sAnimTable_Following, //TODO: Asym
             gOverworldPalette_RagingBolt,
             gShinyOverworldPalette_RagingBolt
         )
@@ -8480,7 +8480,6 @@ const struct SpeciesInfo gSpeciesInfoGen9[] =
         .pokemonJumpType = PKMN_JUMP_TYPE_NONE,
         SHADOW(-4, 8, SHADOW_SIZE_L)
         FOOTPRINT(TerapagosTerastal)
-    #if OW_BATTLE_ONLY_FORMS
         OVERWORLD(
             sPicTable_TerapagosTerastal,
             SIZE_32x32,
@@ -8490,7 +8489,6 @@ const struct SpeciesInfo gSpeciesInfoGen9[] =
             gOverworldPalette_TerapagosTerastal,
             gShinyOverworldPalette_TerapagosTerastal
         )
-    #endif
         .isRestrictedLegendary = TRUE,
         .isFrontierBanned = TRUE,
         .perfectIVCount = LEGENDARY_PERFECT_IV_COUNT,
@@ -8552,7 +8550,6 @@ const struct SpeciesInfo gSpeciesInfoGen9[] =
         .pokemonJumpType = PKMN_JUMP_TYPE_NONE,
         SHADOW(0, 12, SHADOW_SIZE_L)
         FOOTPRINT(TerapagosStellar)
-    #if OW_BATTLE_ONLY_FORMS
         OVERWORLD(
             sPicTable_TerapagosStellar,
             SIZE_64x64,
@@ -8562,7 +8559,6 @@ const struct SpeciesInfo gSpeciesInfoGen9[] =
             gOverworldPalette_TerapagosStellar,
             gShinyOverworldPalette_TerapagosStellar
         )
-    #endif //OW_BATTLE_ONLY_FORMS
         .isRestrictedLegendary = TRUE,
         .isTeraForm = TRUE,
         .isFrontierBanned = TRUE,

@@ -1,4 +1,7 @@
 #include "global.h"
+#include "admg_feature_bindings.h"
+#include "admg_native.h"
+#include "admg_retention.h"
 #include "main.h"
 #include "menu.h"
 #include "bg.h"
@@ -30,7 +33,7 @@ static void WindowFunc_ClearNamebox(u8, u8, u8, u8, u8, u8);
 void PrepareNamebox(u32 tileNum)
 {
     u8 *strbuf = AllocZeroed(32 * sizeof(u8));
-    if (FlagGet(OW_FLAG_SUPPRESS_NAME_BOX) || !gSpeakerName || !strbuf)
+    if (FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_OW_FLAG_SUPPRESS_NAME_BOX)) || !gSpeakerName || !strbuf)
     {
         // Re-check again in case anything but !strbuf is TRUE.
         if (strbuf)
@@ -73,6 +76,11 @@ void PrepareNamebox(u32 tileNum)
     };
 
     sNameboxWindowId = AddWindow(&template);
+    if (sNameboxWindowId == WINDOW_NONE) // No window was created, so skip drawing
+    {
+        Free(strbuf);
+        return;
+    }
     FillNamebox();
 
     u8 colors[3] = {TEXT_COLOR_TRANSPARENT, OW_NAME_BOX_FOREGROUND_COLOR, OW_NAME_BOX_SHADOW_COLOR};
@@ -145,6 +153,11 @@ void FillNamebox(void)
 
 void DrawNamebox(u32 windowId, u32 tileNum, bool32 copyToVram)
 {
+    // PrepareNamebox can return without a window
+    // Reject out-of-range IDs before indexing gWindows
+    if (windowId >= WINDOWS_MAX)
+        return;
+
     // manual instead of using CallWindowFunction for extra tileNum param
     struct WindowTemplate *w = &gWindows[windowId].window;
     u32 size = TILE_OFFSET_4BPP(NAME_BOX_BASE_TILES_TOTAL);
@@ -180,14 +193,23 @@ static void WindowFunc_ClearNamebox(u8 bg, u8 L, u8 T, u8 w, u8 h, u8 p)
     FillBgTilemapBufferRect(bg, 0, L - 1, T, w + 2, h, 0); // palette doesn't matter
 }
 
+// Use gSpeakerNamesTable for built-in IDs and return NULL for IDs outside it
+// Mods can supply names through this provider; setspeaker and the text control code accept IDs through 255
+// This keeps unknown IDs from indexing past the table in the text printer and IsSpeakerBuffered
+ADMG_NATIVE_ENTRY const u8 *ADMG_GetSpeakerName(ADMG_Word id)
+{
+    return id < SP_NAME_COUNT ? gSpeakerNamesTable[id] : NULL;
+}
+ADMG_RETAIN_FUNCTION(ADMG_GetSpeakerName);
+
 void SetSpeaker(struct ScriptContext *ctx)
 {
     u32 arg = ScriptReadWord(ctx);
     const u8 *speaker = NULL;
 
-    if (arg < SP_NAME_COUNT)
-        speaker = gSpeakerNamesTable[arg];
-    else if (arg >= ROM_START && arg < ROM_END)
+    if (arg <= 0xFF)
+        speaker = ADMG_GetSpeakerName(arg);
+    else if ((arg >= ROM_START && arg < ROM_END) || ADMG_IsNativeAddress(arg))
         speaker = (const u8 *)arg;
 
     gSpeakerName = speaker;
@@ -216,10 +238,9 @@ void TrySpawnAndShowNamebox(const u8 *speaker, u32 tileNum)
 bool32 IsSpeakerBuffered(const u8 *str)
 {
     if (str[0] == EXT_CTRL_CODE_BEGIN
-     && str[1] == EXT_CTRL_CODE_SPEAKER
-     && str[2] >= SP_NAME_NONE)
+     && str[1] == EXT_CTRL_CODE_SPEAKER)
     {
-        gSpeakerName = gSpeakerNamesTable[str[2]];
+        gSpeakerName = ADMG_GetSpeakerName(str[2]);
     }
 
     u32 res = FALSE;

@@ -17,14 +17,14 @@ MtMoon_Shop_EventScript_Clerk::
 
 	.align 2
 MtMoon_Shop_Pokemart:
-	.2byte ITEM_MOON_STONE
-	.2byte ITEM_POKE_DOLL
-	.2byte ITEM_FRESH_WATER
-	.2byte ITEM_SODA_POP
-	.2byte ITEM_LEMONADE
-	.2byte ITEM_REPEL
-	.2byte ITEM_STRANGE_SOUVENIR
-	.2byte ITEM_NONE
+	.4byte ITEM_MOON_STONE
+	.4byte ITEM_POKE_DOLL
+	.4byte ITEM_FRESH_WATER
+	.4byte ITEM_SODA_POP
+	.4byte ITEM_LEMONADE
+	.4byte ITEM_REPEL
+	.4byte ITEM_STRANGE_SOUVENIR
+	.4byte ITEM_NONE
 	release
 	end
 

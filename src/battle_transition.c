@@ -1,4 +1,7 @@
 #include "global.h"
+#include "admg_character.h"
+#include "admg_state.h"
+#include "admg_trainer_actor.h"
 #include "battle.h"
 #include "battle_transition.h"
 #include "battle_transition_frontier.h"
@@ -350,6 +353,7 @@ static const TaskFunc sTasks_Main[B_TRANSITION_COUNT] =
     [B_TRANSITION_SHUFFLE] = Task_Shuffle,
     [B_TRANSITION_BIG_POKEBALL] = Task_BigPokeball,
     [B_TRANSITION_POKEBALLS_TRAIL] = Task_PokeballsTrail,
+    [B_TRANSITION_FAST_POKEBALLS_TRAIL] = Task_PokeballsTrail,
     [B_TRANSITION_CLOCKWISE_WIPE] = Task_ClockwiseWipe,
     [B_TRANSITION_RIPPLE] = Task_Ripple,
     [B_TRANSITION_WAVE] = Task_Wave,
@@ -497,6 +501,7 @@ static const TransitionStateFunc sPokeballsTrail_Funcs[] =
 static const s16 sPokeballsTrail_StartXCoords[2] = { -16, DISPLAY_WIDTH + 16 };
 static const s16 sPokeballsTrail_Delays[NUM_POKEBALL_TRAILS] = {0, 32, 64, 18, 48};
 static const s16 sPokeballsTrail_Speeds[2] = {8, -8};
+static const s16 sPokeballsTrail_FastDelays[NUM_POKEBALL_TRAILS] = {0, 6, 10, 3, 8};
 
 static const TransitionStateFunc sClockwiseWipe_Funcs[] =
 {
@@ -1018,6 +1023,11 @@ void BattleTransition_Start(u8 transitionId)
     LaunchBattleTransitionTask(transitionId);
 }
 
+bool32 ADMG_FinishBattleTransition(void)
+{
+    return FindTaskIdByFunc(Task_BattleTransition) == TASK_NONE || IsBattleTransitionDone();
+}
+
 // main task that launches sub-tasks for phase1 and phase2
 #define tTransitionId   data[1]
 #define tTransitionDone data[15]
@@ -1097,6 +1107,11 @@ static bool8 Transition_WaitForMain(struct Task *task)
     return FALSE;
 }
 
+static bool32 IsFastTransition(void)
+{
+    return gTasks[FindTaskIdByFunc(Task_BattleTransition)].tTransitionId == B_TRANSITION_FAST_POKEBALLS_TRAIL;
+}
+
 #undef tTransitionId
 #undef tTransitionDone
 
@@ -1105,7 +1120,10 @@ static void Task_Intro(u8 taskId)
     if (gTasks[taskId].tState == 0)
     {
         gTasks[taskId].tState++;
-        CreateIntroTask(0, 0, 3, 2, 2);
+        if (IsFastTransition())
+            CreateIntroTask(0, 0, 2, 4, 4);
+        else
+            CreateIntroTask(0, 0, 3, 2, 2);
     }
     else if (IsIntroTaskDone())
     {
@@ -1776,7 +1794,7 @@ static bool8 PokeballsTrail_Main(struct Task *task)
     s16 startX[ARRAY_COUNT(sPokeballsTrail_StartXCoords)];
     s16 delays[ARRAY_COUNT(sPokeballsTrail_Delays)];
     memcpy(startX, sPokeballsTrail_StartXCoords, sizeof(sPokeballsTrail_StartXCoords));
-    memcpy(delays, sPokeballsTrail_Delays, sizeof(sPokeballsTrail_Delays));
+    memcpy(delays, IsFastTransition() ? sPokeballsTrail_FastDelays : sPokeballsTrail_Delays, sizeof(sPokeballsTrail_Delays));
 
     // Randomly pick which side the first ball should start on.
     // The side is then flipped for each subsequent ball.
@@ -1817,6 +1835,20 @@ bool8 FldEff_PokeballTrail(void)
     return FALSE;
 }
 
+static void ClearFastTrail(struct Sprite *sprite, s16 posX, s16 posY)
+{
+    u16 *tilemap = (u16 *)(BG_VRAM + (((REG_BG0CNT >> 8) & 0x1F) << 11));
+    s16 start = sprite->sSide ? posX : 0;
+    s16 end = sprite->sSide ? DISPLAY_TILE_WIDTH : posX + 1;
+    s16 x, y;
+
+    for (y = posY - 2; y < posY + 2; y++)
+    {
+        for (x = start; x < end; x++)
+            SET_TILE(tilemap, y, x, 1);
+    }
+}
+
 static void SpriteCB_FldEffPokeballTrail(struct Sprite *sprite)
 {
     s16 speeds[ARRAY_COUNT(sPokeballsTrail_Speeds)];
@@ -1834,8 +1866,10 @@ static void SpriteCB_FldEffPokeballTrail(struct Sprite *sprite)
             s16 posX = sprite->x >> 3;
             s16 posY = sprite->y >> 3;
 
+            if (IsFastTransition()) // it passes several tiles at a time
+                ClearFastTrail(sprite, posX, posY);
             // If Pokéball moved forward clear trail behind it
-            if (posX != sprite->sPrevX)
+            else if (posX != sprite->sPrevX)
             {
                 u32 var;
                 u16 *ptr;
@@ -1850,7 +1884,7 @@ static void SpriteCB_FldEffPokeballTrail(struct Sprite *sprite)
                 SET_TILE(ptr, posY + 1, posX, 1);
             }
         }
-        sprite->x += speeds[sprite->sSide];
+        sprite->x += IsFastTransition() ? speeds[sprite->sSide] * 2 : speeds[sprite->sSide];
         if (sprite->x < -15 || sprite->x > DISPLAY_WIDTH + 15)
             FieldEffectStop(sprite, FLDEFF_POKEBALL_TRAIL);
     }
@@ -2261,7 +2295,7 @@ static bool8 Mugshot_Init(struct Task *task)
 
     InitTransitionData();
     ScanlineEffect_Clear();
-    Mugshots_CreateTrainerPics(task);
+    { u64 mugshots = ADMG_BeginStateAccessCheck(); Mugshots_CreateTrainerPics(task); if (!ADMG_EndStateAccessCheck(mugshots)) return FALSE; }
 
     task->tSinIndex = 0;
     task->tTopBannerX = 1;
@@ -2284,7 +2318,9 @@ static bool8 Mugshot_SetGfx(struct Task *task)
     s16 i, j;
     u16 *tilemap, *tileset;
     const u16 *mugshotsMap = sMugshotsTilemap;
+    u64 generation = ADMG_BeginStateAccessCheck();
     enum MugshotColor mugshotColor = GetTrainerMugshotColorFromId(TRAINER_BATTLE_PARAM.opponentA);
+    if (!ADMG_EndStateAccessCheck(generation)) return FALSE;
 
     GetBg0TilesDst(&tilemap, &tileset);
     CpuSet(sEliteFour_Tileset, tileset, 0xF0);
@@ -2587,10 +2623,30 @@ static void Mugshots_CreateTrainerPics(struct Task *task)
 {
     struct Sprite *opponentSpriteA, *opponentSpriteB=0, *playerSprite, *partnerSprite=0;
 
-    enum TrainerPicID trainerAPicId = GetTrainerPicFromId(TRAINER_BATTLE_PARAM.opponentA);
-    enum TrainerPicID trainerBPicId = GetTrainerPicFromId(TRAINER_BATTLE_PARAM.opponentB);
-    enum TrainerPicID partnerPicId = GetTrainerPicFromId(gPartnerTrainerId);
-    struct Coords16 mugshotCoordsA = GetTrainerFrontPicMugshotCoords(trainerAPicId);
+    enum TrainerPicID trainerAPicId, trainerBPicId = TRAINER_PIC_NONE, partnerPicId = TRAINER_PIC_NONE;
+    struct Coords16 mugshotCoordsA;
+    struct ADMG_TrainerActorRef actor;
+    bool8 second = TRAINER_BATTLE_PARAM.opponentB != TRAINER_NONE && (gBattleTypeFlags & BATTLE_TYPE_TWO_OPPONENTS);
+    bool8 partner = gPartnerTrainerId != TRAINER_PARTNER(PARTNER_NONE) && (gBattleTypeFlags & BATTLE_TYPE_INGAME_PARTNER);
+    u64 generation;
+    if (!ADMG_TryClassifyTrainerActor(TRAINER_BATTLE_PARAM.opponentA, ADMG_ACTOR_CONTENT, ADMG_ACTOR_OPPONENT, &actor)
+        || (second && !ADMG_TryClassifyTrainerActor(TRAINER_BATTLE_PARAM.opponentB, ADMG_ACTOR_CONTENT, ADMG_ACTOR_OPPONENT, &actor))
+        || (partner && !ADMG_TryClassifyTrainerActor(gPartnerTrainerId, ADMG_ACTOR_FACILITY, ADMG_ACTOR_PARTNER, &actor)))
+        return;
+    generation = ADMG_BeginStateAccessCheck();
+    trainerAPicId = GetTrainerPicFromId(TRAINER_BATTLE_PARAM.opponentA);
+    if (!ADMG_EndStateAccessCheck(generation)) return;
+    if (second)
+    {
+        trainerBPicId = GetTrainerPicFromId(TRAINER_BATTLE_PARAM.opponentB);
+        if (!ADMG_EndStateAccessCheck(generation)) return;
+    }
+    if (partner)
+    {
+        partnerPicId = GetTrainerPicFromId(gPartnerTrainerId);
+        if (!ADMG_EndStateAccessCheck(generation)) return;
+    }
+    mugshotCoordsA = GetTrainerFrontPicMugshotCoords(trainerAPicId);
     s16 opponentARotationScales = 0;
     s16 opponentBRotationScales = 0;
 
@@ -2665,6 +2721,7 @@ static void Mugshots_CreateTrainerPics(struct Task *task)
 
     SetOamMatrixRotationScaling(opponentSpriteA->oam.matrixNum, opponentARotationScales, opponentARotationScales, 0);
     SetOamMatrixRotationScaling(playerSprite->oam.matrixNum, -512, 512, 0);
+    ADMG_ShowPlayerOnSprite(task->tPlayerSpriteId, ADMG_AllocHeadPalette());
 }
 
 static void SpriteCB_MugshotTrainerPic(struct Sprite *sprite)

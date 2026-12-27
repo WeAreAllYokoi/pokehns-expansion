@@ -20,6 +20,14 @@
 #include "sprite.h"
 #include "decompress.h"
 #include "pokemon_icon.h"
+#include "pokemon.h"
+#include "admg_native.h"
+#include "admg_region.h"
+#include "admg_registry.h"
+#include "admg_feature_settings.h"
+#include "admg_retention.h"
+#include "config/overworld.h"
+#include "constants/admg_state_ids.h"
 #include "constants/field_specials.h"
 #include "constants/items.h"
 #include "constants/script_menu.h"
@@ -404,6 +412,41 @@ void MultichoiceDynamic_DestroyStack(void)
     TRY_FREE_AND_SET_NULL(sDynamicMultiChoiceStack);
 }
 
+// Number of pending options, or 0 if there's no stack
+ADMG_NATIVE_ENTRY u32 ADMG_DynamicMultichoice_PendingCount(void)
+{
+    return sDynamicMultiChoiceStack == NULL ? 0 : MultichoiceDynamic_StackSize();
+}
+
+// Free the pending options and their labels without showing the menu
+ADMG_NATIVE_ENTRY void ADMG_DynamicMultichoice_Discard(void)
+{
+    u32 i;
+
+    if (sDynamicMultiChoiceStack == NULL)
+        return;
+    for (i = 0; i < MultichoiceDynamic_StackSize(); ++i)
+        Free((void *)sDynamicMultiChoiceStack->elements[i].name);
+    MultichoiceDynamic_DestroyStack();
+}
+
+// Item and Pokémon previews need a valid, nonzero ID that fits selectedItem's u16
+// Pokémon species must also be enabled; other callback sets don't check the ID here
+ADMG_NATIVE_ENTRY bool32 ADMG_DynamicMultichoice_CanPreview(u32 callbackSet, u32 id)
+{
+    if (callbackSet != DYN_MULTICHOICE_CB_SHOW_ITEM && callbackSet != DYN_MULTICHOICE_CB_SHOW_PKMN)
+        return TRUE;
+    if (id > 0xFFFF)
+        return FALSE;
+    if (callbackSet == DYN_MULTICHOICE_CB_SHOW_ITEM)
+        return id != ITEM_NONE && IsItemIdValid(id);
+    return id != SPECIES_NONE && IsSpeciesIdValid(id) && IsSpeciesEnabled(id);
+}
+
+ADMG_RETAIN_FUNCTION(ADMG_DynamicMultichoice_PendingCount);
+ADMG_RETAIN_FUNCTION(ADMG_DynamicMultichoice_Discard);
+ADMG_RETAIN_FUNCTION(ADMG_DynamicMultichoice_CanPreview);
+
 static void MultichoiceDynamic_MoveCursor(s32 itemIndex, bool8 onInit, struct ListMenu *list)
 {
     u8 taskId;
@@ -520,7 +563,21 @@ void DrawMultichoiceMenuInternal(u8 left, u8 top, u8 multichoiceId, bool8 ignore
 
 static void DrawMultichoiceMenu(u8 left, u8 top, u8 multichoiceId, bool8 ignoreBPress, u8 cursorPos)
 {
-    DrawMultichoiceMenuInternal(left, top, multichoiceId, ignoreBPress, cursorPos, sMultichoiceLists[multichoiceId].list, sMultichoiceLists[multichoiceId].count);
+    const struct MenuAction *actions;
+    u32 count;
+
+    if (multichoiceId == MULTI_GAME_CORNER_POKEMON_PRIZES
+     && ADMG_GetKantoVersion() == KANTO_VERSION_LEAFGREEN)
+    {
+        actions = sMultichoiceList_GameCornerPokemonPrizesLeafGreen;
+        count = ARRAY_COUNT(sMultichoiceList_GameCornerPokemonPrizesLeafGreen);
+    }
+    else
+    {
+        actions = sMultichoiceLists[multichoiceId].list;
+        count = sMultichoiceLists[multichoiceId].count;
+    }
+    DrawMultichoiceMenuInternal(left, top, multichoiceId, ignoreBPress, cursorPos, actions, count);
 }
 
 #define tLeft           data[0]
@@ -791,7 +848,7 @@ static void CreatePCMultichoice(void)
         pixelWidth = DisplayTextAndGetWidth(sPCNameStrings[i], pixelWidth);
     }
 
-    if (FlagGet(FLAG_SYS_GAME_CLEAR))
+    if (ADMG_IsFrlgContext() ? FlagGet(ADMG_KANTO_FLAG_SYS_GAME_CLEAR) : FlagGet(FLAG_SYS_GAME_CLEAR))
     {
         pixelWidth = DisplayTextAndGetWidth(gText_HallOfFame, pixelWidth);
     }
@@ -799,7 +856,7 @@ static void CreatePCMultichoice(void)
     width = ConvertPixelWidthToTileWidth(pixelWidth);
 
     // Include Hall of Fame option if player is champion
-    if (FlagGet(FLAG_SYS_GAME_CLEAR))
+    if (ADMG_IsFrlgContext() ? FlagGet(ADMG_KANTO_FLAG_SYS_GAME_CLEAR) : FlagGet(FLAG_SYS_GAME_CLEAR))
     {
         numChoices = 5;
         windowId = CreateWindowFromRect(0, 0, width, 10);
@@ -817,10 +874,10 @@ static void CreatePCMultichoice(void)
         AddTextPrinterParameterized(windowId, FONT_NORMAL, gText_LogOff, x, 49, TEXT_SKIP_DRAW, NULL);
     }
 
-    // Change PC name if player has met Lanette
-    if (FlagGet(FLAG_SYS_PC_LANETTE))
+    // Change PC name if player has met Lanette (Bill in an FRLG context)
+    if (FlagGet(ADMG_IsFrlgContext() ? ADMG_KANTO_FLAG_SYS_PC_LANETTE : FLAG_SYS_PC_LANETTE))
     {
-        if (IS_FRLG || IS_HNS)
+        if (ADMG_IsFrlgContext() || IS_HNS)
             AddTextPrinterParameterized(windowId, FONT_NORMAL, gText_BillsPc, x, 1, TEXT_SKIP_DRAW, NULL);
         else
             AddTextPrinterParameterized(windowId, FONT_NORMAL, gText_LanettesPC, x, 1, TEXT_SKIP_DRAW, NULL);
@@ -1007,7 +1064,7 @@ void GetLilycoveSSTidalSelection(void)
 }
 
 #define tState       data[0]
-#define tMonSpecies  data[1]
+#define tMonSpecies  contentIds[0]
 #define tMonSpriteId data[2]
 #define tWindowX     data[3]
 #define tWindowY     data[4]

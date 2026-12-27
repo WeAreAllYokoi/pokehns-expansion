@@ -1,7 +1,7 @@
 #ifndef GUARD_CONSTANTS_MOVES_H
 #define GUARD_CONSTANTS_MOVES_H
 
-enum __attribute__((packed)) Move
+enum Move
 {
     MOVE_NONE = 0,
     MOVE_POUND = 1,
@@ -1009,10 +1009,14 @@ enum __attribute__((packed)) Move
     LAST_MAX_MOVE = MOVE_G_MAX_RAPID_FLOW,
     MOVES_COUNT_DYNAMAX,
     MOVES_COUNT_ALL = MOVES_COUNT_DYNAMAX,
+    // Keep the enum 32-bit even while the built-in IDs fit in fewer bits
+    MOVE_ID_MAX = 0xFFFFFFFF,
 };
 
 #define MOVE_DEFAULT     0x3FFF // Used when creating a mon to be replaced by a level-up move (needs to be less than that 0x4000 because of VarGet)
 #define MOVE_RANDOM_TEACHABLE      (MOVES_COUNT_ALL + 1)
-#define MOVE_UNAVAILABLE 0xFFFF // Used for checks for moves affected by Disable, Mimic, etc.
+// Marks unavailable moves in checks such as Disable, Mimic and AI move selection
+// Also ends egg-move and teachable learnset lists
+#define MOVE_UNAVAILABLE 0xFFFFFFFF
 
 #endif  // GUARD_CONSTANTS_MOVES_H

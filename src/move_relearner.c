@@ -1,4 +1,8 @@
 #include "global.h"
+#include "admg_retention.h"
+#include "admg_native.h"
+#include "admg_feature_policies.h"
+#include "admg_feature_bindings.h"
 #include "main.h"
 #include "battle.h"
 #include "battle_util.h"
@@ -62,7 +66,7 @@ struct RelearnType
 static EWRAM_DATA struct
 {
     u8 heartSpriteIds[16];
-    u16 movesToLearn[MAX_RELEARNER_MOVES];
+    enum Move movesToLearn[MAX_RELEARNER_MOVES];
     struct ListMenuItem menuItems[MAX_RELEARNER_MOVES + 1];
     u8 mainTask;
     u8 numMenuChoices;
@@ -264,16 +268,16 @@ static bool32 HasRelearnerLevelUpMoves(struct BoxPokemon *boxMon);
 static bool32 HasRelearnerEggMoves(struct BoxPokemon *boxMon);
 static bool32 HasRelearnerTMMoves(struct BoxPokemon *boxMon);
 static bool32 HasRelearnerTutorMoves(struct BoxPokemon *boxMon);
-static u32 GetRelearnerLevelUpMoves(struct BoxPokemon *mon, u16 *moves);
-static u32 GetRelearnerEggMoves(struct BoxPokemon *mon, u16 *moves);
-static u32 GetRelearnerTMMoves(struct BoxPokemon *mon, u16 *moves);
-static u32 GetRelearnerTutorMoves(struct BoxPokemon *mon, u16 *moves);
+static u32 GetRelearnerLevelUpMoves(struct BoxPokemon *mon, enum Move *moves);
+static u32 GetRelearnerEggMoves(struct BoxPokemon *mon, enum Move *moves);
+static u32 GetRelearnerTMMoves(struct BoxPokemon *mon, enum Move *moves);
+static u32 GetRelearnerTutorMoves(struct BoxPokemon *mon, enum Move *moves);
 
 static void Task_MoveRelearner_HandleInput(u8 taskId);
 static void Task_MoveRelearner_LearnMove(u8 taskId);
 static void Task_MoveRelearner_Quit(u8 taskId);
-static void SortMovesAlphabetically(u16 *moves, u32 numMoves);
-static void QuickSortMoves(u16 *moves, s32 left, s32 right);
+static void SortMovesAlphabetically(enum Move *moves, u32 numMoves);
+static void QuickSortMoves(enum Move *moves, s32 left, s32 right);
 
 static const struct RelearnType sRelearnTypes[MOVE_RELEARNER_COUNT] =
 {
@@ -332,7 +336,7 @@ static void Task_WaitForFadeOut(u8 taskId)
 
 #define tState      data[0]
 #define tPartyIndex data[1]
-#define tMove       data[2]
+#define tMove       contentIds[0]
 #define tRecoverPp  data[3]
 #define tCategory   data[4]
 
@@ -406,7 +410,7 @@ void CB2_InitLearnMove(void)
     gTasks[sMoveRelearnerStruct->mainTask].tState = 0;
     gTasks[sMoveRelearnerStruct->mainTask].tPartyIndex = gSpecialVar_0x8004;
     gTasks[sMoveRelearnerStruct->mainTask].tMove = MOVE_NONE;
-    if (!C_HIDE_CONTEST_DATA && gRelearnMode == RELEARN_MODE_PSS_PAGE_CONTEST_MOVES)
+    if (!!ADMG_GetFeaturePolicy(ADMG_POLICY_CONTEST_INFORMATION) && gRelearnMode == RELEARN_MODE_PSS_PAGE_CONTEST_MOVES)
         gTasks[sMoveRelearnerStruct->mainTask].tCategory = CONTEST_INFO;
     else
         gTasks[sMoveRelearnerStruct->mainTask].tCategory = BATTLE_INFO;
@@ -429,7 +433,7 @@ static bool32 GameHasDifferentRelearners(void)
 {
     if (P_ENABLE_MOVE_RELEARNERS || P_TM_MOVES_RELEARNER)
         return TRUE;
-    if (P_FLAG_EGG_MOVES || P_FLAG_TUTOR_MOVES)
+    if (ADMG_GetFeatureBinding(ADMG_BINDING_P_FLAG_EGG_MOVES) || ADMG_GetFeatureBinding(ADMG_BINDING_P_FLAG_TUTOR_MOVES))
         return TRUE;
     return FALSE;
 }
@@ -474,6 +478,9 @@ static bool32 ShouldConsumeTmItem(enum Move move)
         return FALSE;
     return TRUE;
 }
+
+// Retain a named copy of ShouldConsumeTmItem so tests can call it with different I_REUSABLE_TMS settings
+ADMG_RETAIN_FUNCTION(ShouldConsumeTmItem);
 
 static void FreeMoveRelearnerResources(void)
 {
@@ -657,7 +664,7 @@ static void Task_MoveRelearner_HandleInput(u8 taskId)
                 PlaySE(SE_FAILURE);
             }
         }
-        else if (!C_HIDE_CONTEST_DATA)
+        else if (!!ADMG_GetFeaturePolicy(ADMG_POLICY_CONTEST_INFORMATION))
         {
             if (!(JOY_NEW(DPAD_LEFT | DPAD_RIGHT)) && !GetLRKeysPressed())
                 break;
@@ -755,7 +762,7 @@ static void CreateUISprites(void)
 
 static void AddScrollArrows(void)
 {
-    if (!C_HIDE_CONTEST_DATA && sMoveRelearnerStruct->moveDisplayArrowTask == TASK_NONE)
+    if (!!ADMG_GetFeaturePolicy(ADMG_POLICY_CONTEST_INFORMATION) && sMoveRelearnerStruct->moveDisplayArrowTask == TASK_NONE)
         sMoveRelearnerStruct->moveDisplayArrowTask = AddScrollIndicatorArrowPair(&sDisplayModeArrowsTemplate, &sMoveRelearnerStruct->scrollOffset);
 
     if (sMoveRelearnerStruct->moveListScrollArrowTask == TASK_NONE)
@@ -768,7 +775,7 @@ static void AddScrollArrows(void)
 
 static void RemoveScrollArrows(void)
 {
-    if (!C_HIDE_CONTEST_DATA && sMoveRelearnerStruct->moveDisplayArrowTask != TASK_NONE)
+    if (!!ADMG_GetFeaturePolicy(ADMG_POLICY_CONTEST_INFORMATION) && sMoveRelearnerStruct->moveDisplayArrowTask != TASK_NONE)
     {
         RemoveScrollIndicatorArrowPair(sMoveRelearnerStruct->moveDisplayArrowTask);
         sMoveRelearnerStruct->moveDisplayArrowTask = TASK_NONE;
@@ -867,12 +874,12 @@ void MoveRelearnerShowHideCategoryIcon(s32 moveId)
     }
 }
 
-static void QuickSortMoves(u16 *moves, s32 left, s32 right)
+static void QuickSortMoves(enum Move *moves, s32 left, s32 right)
 {
     if (left >= right)
         return;
 
-    u16 pivot = moves[(left + right) / 2];
+    enum Move pivot = moves[(left + right) / 2];
     s32 i = left, j = right;
 
     while (i <= j)
@@ -884,7 +891,7 @@ static void QuickSortMoves(u16 *moves, s32 left, s32 right)
 
         if (i <= j)
         {
-            u16 temp = moves[i];
+            enum Move temp = moves[i];
             moves[i] = moves[j];
             moves[j] = temp;
             i++;
@@ -896,22 +903,32 @@ static void QuickSortMoves(u16 *moves, s32 left, s32 right)
     QuickSortMoves(moves, i, right);
 }
 
-static void SortMovesAlphabetically(u16 *moves, u32 numMoves)
+static void SortMovesAlphabetically(enum Move *moves, u32 numMoves)
 {
     if (numMoves > 1)
         QuickSortMoves(moves, 0, numMoves - 1);
 }
 
-static bool32 IsTmAvailable(enum Item item)
+static bool32 IsTmAvailable(enum Item item, bool32 scriptMode)
 {
     if (P_ENABLE_ALL_TM_MOVES)
         return TRUE;
-    if (gRelearnMode == RELEARN_MODE_SCRIPT)
+    if (scriptMode)
         return TRUE;
     return CheckBagHasItem(item, 1);
 }
 
-static u32 GetRelearnerLevelUpMoves(struct BoxPokemon *mon, u16 *moves)
+// Use the same collectors for the menu, its prompts and ADMG_CollectRelearnerMoves
+// Write at most capacity moves, but keep counting eligible entries after the buffer fills
+// The level-up collector skips moves already written to the buffer
+static void ADMG_AddRelearnerMove(enum Move *moves, u32 capacity, u32 *count, enum Move move)
+{
+    if (*count < capacity)
+        moves[*count] = move;
+    (*count)++;
+}
+
+static u32 CollectRelearnerLevelUpMoves(struct BoxPokemon *mon, enum Move *moves, u32 capacity)
 {
     enum Species species = GetBoxMonData(mon, MON_DATA_SPECIES);
     u32 level = (P_ENABLE_ALL_LEVEL_UP_MOVES ? MAX_LEVEL : GetLevelFromBoxMonExp(mon));
@@ -929,13 +946,13 @@ static u32 GetRelearnerLevelUpMoves(struct BoxPokemon *mon, u16 *moves)
                 continue;
 
             bool32 alreadyInList = FALSE;
-            for (u32 j = 0; j < numMoves; j++)
+            for (u32 j = 0; j < numMoves && j < capacity; j++)
             {
                 if (learnset[i].move == moves[j])
                     alreadyInList = TRUE;
             }
             if (!alreadyInList)
-                moves[numMoves++] = learnset[i].move;
+                ADMG_AddRelearnerMove(moves, capacity, &numMoves, learnset[i].move);
         }
 
         species = (P_PRE_EVO_MOVES ? GetSpeciesPreEvolution(species) : SPECIES_NONE);
@@ -944,14 +961,14 @@ static u32 GetRelearnerLevelUpMoves(struct BoxPokemon *mon, u16 *moves)
     return numMoves;
 }
 
-static u32 GetRelearnerEggMoves(struct BoxPokemon *mon, u16 *moves)
+static u32 CollectRelearnerEggMoves(struct BoxPokemon *mon, enum Move *moves, u32 capacity)
 {
     enum Species species = GetBoxMonData(mon, MON_DATA_SPECIES);
     u32 numMoves = 0;
     while (GetSpeciesPreEvolution(species) != SPECIES_NONE)
         species = GetSpeciesPreEvolution(species);
 
-    const u16 *eggMoves = GetSpeciesEggMoves(species);
+    const enum Move *eggMoves = GetSpeciesEggMoves(species);
 
     if (eggMoves[0] == MOVE_UNAVAILABLE)
         return 0;
@@ -959,13 +976,13 @@ static u32 GetRelearnerEggMoves(struct BoxPokemon *mon, u16 *moves)
     for (u32 i = 0; eggMoves[i] != MOVE_UNAVAILABLE; i++)
     {
         if (!BoxMonKnowsMove(mon, eggMoves[i]))
-            moves[numMoves++] = eggMoves[i];
+            ADMG_AddRelearnerMove(moves, capacity, &numMoves, eggMoves[i]);
     }
 
     return numMoves;
 }
 
-static u32 GetRelearnerTMMoves(struct BoxPokemon *mon, u16 *moves)
+static u32 CollectRelearnerTMMoves(struct BoxPokemon *mon, bool32 scriptMode, enum Move *moves, u32 capacity)
 {
     enum Species species = GetBoxMonData(mon, MON_DATA_SPECIES);
     u32 numMoves = 0;
@@ -978,20 +995,20 @@ static u32 GetRelearnerTMMoves(struct BoxPokemon *mon, u16 *moves)
         if (move == MOVE_NONE)
             continue;
 
-        if (!IsTmAvailable(item))
+        if (!IsTmAvailable(item, scriptMode))
             continue;
 
         if (!CanLearnTeachableMove(species, move))
             continue;
 
         if (!BoxMonKnowsMove(mon, move))
-            moves[numMoves++] = move;
+            ADMG_AddRelearnerMove(moves, capacity, &numMoves, move);
     }
 
     return numMoves;
 }
 
-static u32 GetRelearnerTutorMoves(struct BoxPokemon *mon, u16 *moves)
+static u32 CollectRelearnerTutorMoves(struct BoxPokemon *mon, enum Move *moves, u32 capacity)
 {
     enum Species species = GetBoxMonData(mon, MON_DATA_SPECIES);
     u32 numMoves = 0;
@@ -1004,10 +1021,70 @@ static u32 GetRelearnerTutorMoves(struct BoxPokemon *mon, u16 *moves)
             continue;
 
         if (!BoxMonKnowsMove(mon, move))
-            moves[numMoves++] = move;
+            ADMG_AddRelearnerMove(moves, capacity, &numMoves, move);
     }
 
     return numMoves;
+}
+
+// Collect moves for one MoveRelearnerStates list using the relearner's eligibility rules
+// With scriptMode, TMs and HMs don't need to be in the bag; the other checks still apply
+// Mods can change the selection through this provider
+ADMG_NATIVE_ENTRY ADMG_Word ADMG_CollectRelearnerMoves(struct BoxPokemon *boxMon, ADMG_Word list, ADMG_Word scriptMode, enum Move *moves, ADMG_Word capacity)
+{
+    switch (list)
+    {
+    case MOVE_RELEARNER_LEVEL_UP_MOVES:
+        return CollectRelearnerLevelUpMoves(boxMon, moves, capacity);
+    case MOVE_RELEARNER_EGG_MOVES:
+        return CollectRelearnerEggMoves(boxMon, moves, capacity);
+    case MOVE_RELEARNER_TM_MOVES:
+        return CollectRelearnerTMMoves(boxMon, scriptMode, moves, capacity);
+    case MOVE_RELEARNER_TUTOR_MOVES:
+        return CollectRelearnerTutorMoves(boxMon, moves, capacity);
+    default:
+        return 0;
+    }
+}
+
+// Check whether the selected rules enable this list; return FALSE for an out-of-range list
+ADMG_NATIVE_ENTRY ADMG_Word ADMG_IsRelearnerListActive(ADMG_Word list)
+{
+    return list < MOVE_RELEARNER_COUNT && sRelearnTypes[list].isActive();
+}
+
+// Keep both the written list and the menu's count within MAX_RELEARNER_MOVES
+static u32 GetRelearnerMoves(struct BoxPokemon *mon, enum MoveRelearnerStates list, enum Move *moves)
+{
+    u32 count = ADMG_CollectRelearnerMoves(mon, list, gRelearnMode == RELEARN_MODE_SCRIPT, moves, MAX_RELEARNER_MOVES);
+    return count < MAX_RELEARNER_MOVES ? count : MAX_RELEARNER_MOVES;
+}
+
+static EWRAM_DATA enum Move sADMG_RelearnerScratch[MAX_RELEARNER_MOVES] = {0};
+
+static bool32 HasRelearnerMoves(struct BoxPokemon *mon, enum MoveRelearnerStates list)
+{
+    return ADMG_CollectRelearnerMoves(mon, list, gRelearnMode == RELEARN_MODE_SCRIPT, sADMG_RelearnerScratch, MAX_RELEARNER_MOVES) != 0;
+}
+
+static u32 GetRelearnerLevelUpMoves(struct BoxPokemon *mon, enum Move *moves)
+{
+    return GetRelearnerMoves(mon, MOVE_RELEARNER_LEVEL_UP_MOVES, moves);
+}
+
+static u32 GetRelearnerEggMoves(struct BoxPokemon *mon, enum Move *moves)
+{
+    return GetRelearnerMoves(mon, MOVE_RELEARNER_EGG_MOVES, moves);
+}
+
+static u32 GetRelearnerTMMoves(struct BoxPokemon *mon, enum Move *moves)
+{
+    return GetRelearnerMoves(mon, MOVE_RELEARNER_TM_MOVES, moves);
+}
+
+static u32 GetRelearnerTutorMoves(struct BoxPokemon *mon, enum Move *moves)
+{
+    return GetRelearnerMoves(mon, MOVE_RELEARNER_TUTOR_MOVES, moves);
 }
 
 void Special_HasMoveToRelearn(void)
@@ -1035,89 +1112,22 @@ bool32 HasMoveToRelearn(struct BoxPokemon *boxMon, enum MoveRelearnerStates stat
 
 static bool32 HasRelearnerLevelUpMoves(struct BoxPokemon *boxMon)
 {
-    enum Species species = GetBoxMonData(boxMon, MON_DATA_SPECIES);
-    u32 level = (P_ENABLE_ALL_LEVEL_UP_MOVES == TRUE) ? MAX_LEVEL : GetLevelFromBoxMonExp(boxMon);
-
-    do
-    {
-        const struct LevelUpMove *learnset = GetSpeciesLevelUpLearnset(species);
-
-        for (u32 i = 0; learnset[i].move != LEVEL_UP_MOVE_END; i++)
-        {
-            if (learnset[i].level > level)
-                break;
-
-            if (!BoxMonKnowsMove(boxMon, learnset[i].move))
-                return TRUE;
-        }
-
-        species = (P_PRE_EVO_MOVES ? GetSpeciesPreEvolution(species) : SPECIES_NONE);
-
-    } while (species != SPECIES_NONE);
-
-    return FALSE;
+    return HasRelearnerMoves(boxMon, MOVE_RELEARNER_LEVEL_UP_MOVES);
 }
 
 static bool32 HasRelearnerEggMoves(struct BoxPokemon *boxMon)
 {
-    enum Species species = GetBoxMonData(boxMon, MON_DATA_SPECIES);
-    while (GetSpeciesPreEvolution(species) != SPECIES_NONE)
-        species = GetSpeciesPreEvolution(species);
-
-    const u16 *eggMoves = GetSpeciesEggMoves(species);
-
-    if (eggMoves[0] == MOVE_UNAVAILABLE)
-        return FALSE;
-
-    for (u32 i = 0; eggMoves[i] != MOVE_UNAVAILABLE; i++)
-    {
-        if (!BoxMonKnowsMove(boxMon, eggMoves[i]))
-            return TRUE;
-    }
-
-    return FALSE;
+    return HasRelearnerMoves(boxMon, MOVE_RELEARNER_EGG_MOVES);
 }
 
 static bool32 HasRelearnerTMMoves(struct BoxPokemon *boxMon)
 {
-    enum Species species = GetBoxMonData(boxMon, MON_DATA_SPECIES);
-    for (u32 i = 0; i < NUM_ALL_MACHINES; i++)
-    {
-        enum Item item = GetTMHMItemId(i + 1);
-        enum Move move = GetTMHMMoveId(i + 1);
-
-        if (move == MOVE_NONE)
-            continue;
-
-        bool32 tmAvailable = IsTmAvailable(item);
-        if (!tmAvailable)
-            continue;
-
-        if (!CanLearnTeachableMove(species, move))
-            continue;
-
-        if (!BoxMonKnowsMove(boxMon, move))
-            return TRUE;
-    }
-
-    return FALSE;
+    return HasRelearnerMoves(boxMon, MOVE_RELEARNER_TM_MOVES);
 }
 
 static bool32 HasRelearnerTutorMoves(struct BoxPokemon *boxMon)
 {
-    enum Species species = GetBoxMonData(boxMon, MON_DATA_SPECIES);
-    for (u32 i = 0; gTutorMoves[i] != MOVE_UNAVAILABLE; i++)
-    {
-        enum Move move = gTutorMoves[i];
-
-        if (!CanLearnTeachableMove(species, move))
-            continue;
-
-        if (!BoxMonKnowsMove(boxMon, move))
-            return TRUE;
-    }
-
-    return FALSE;
+    return HasRelearnerMoves(boxMon, MOVE_RELEARNER_TUTOR_MOVES);
 }
 
 static bool32 IsLevelUpMoveRelearnerActive(void)
@@ -1127,7 +1137,7 @@ static bool32 IsLevelUpMoveRelearnerActive(void)
 
 static bool32 IsEggMoveRelearnerActive(void)
 {
-    return (FlagGet(P_FLAG_EGG_MOVES) || P_ENABLE_MOVE_RELEARNERS);
+    return (FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_P_FLAG_EGG_MOVES)) || P_ENABLE_MOVE_RELEARNERS);
 }
 
 static bool32 IsTMMoveRelearnerActive(void)
@@ -1137,5 +1147,5 @@ static bool32 IsTMMoveRelearnerActive(void)
 
 static bool32 IsTutorMoveRelearnerActive(void)
 {
-    return (FlagGet(P_FLAG_TUTOR_MOVES) || P_ENABLE_MOVE_RELEARNERS);
+    return (FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_P_FLAG_TUTOR_MOVES)) || P_ENABLE_MOVE_RELEARNERS);
 }

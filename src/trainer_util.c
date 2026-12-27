@@ -102,8 +102,7 @@ bool32 SetCorrectAbilityNum(struct Pokemon *mon, enum Species species, enum Abil
 void MakeTrainerGenerator(struct TrainerGenerator *trainerGen, const struct Trainer *trainer)
 {
     trainerGen->gender = trainer->gender;
-    if (trainer->aiFlags & AI_FLAG_SMART_TERA)
-        trainerGen->smartTera = TRUE;
+    trainerGen->smartTera = (trainer->aiFlags & AI_FLAG_SMART_TERA) != 0;
     trainerGen->isFrontier = FALSE;
     StringCopyN(trainerGen->name, trainer->trainerName, TRAINER_NAME_LENGTH + 1);
     trainerGen->trainerClass = trainer->trainerClass;
@@ -116,8 +115,7 @@ void MakePartnerGenerator(struct TrainerGenerator *trainerGen, const struct Trai
 {
     u32 otID;
     trainerGen->gender = partner->gender;
-    if (partner->aiFlags & AI_FLAG_SMART_TERA)
-        trainerGen->smartTera = TRUE;
+    trainerGen->smartTera = (partner->aiFlags & AI_FLAG_SMART_TERA) != 0;
     trainerGen->isFrontier = FALSE;
     StringCopyN(trainerGen->name, partner->trainerName, TRAINER_NAME_LENGTH + 1);
     trainerGen->trainerClass = partner->trainerClass;
@@ -183,7 +181,7 @@ void GenerateMonFromTrainerMon(struct Pokemon *mon, const struct TrainerMon *tra
         // this is the default from CreateMon (random non-hidden ability based on personality)
     }
 
-    if (trainerMon->ball < POKEBALL_COUNT)
+    if (IsBallIdValid(trainerMon->ball))
     {
         data = trainerMon->ball;
         SetMonData(mon, MON_DATA_POKEBALL, &data);
@@ -193,7 +191,7 @@ void GenerateMonFromTrainerMon(struct Pokemon *mon, const struct TrainerMon *tra
         data = gTrainerClasses[trainer->trainerClass].ball ?: BALL_POKE;
         SetMonData(mon, MON_DATA_POKEBALL, &data);
     }
-    else if (trainerMon->ball > POKEBALL_COUNT)
+    else if (trainerMon->ball != POKEBALL_COUNT)
     {
         errorf("Invalid ball for %S in %S's party", GetMonData(mon, MON_DATA_NICKNAME), trainer->name);
     }

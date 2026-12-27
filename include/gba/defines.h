@@ -8,6 +8,11 @@
 
 #define IWRAM_DATA __attribute__((section(".bss")))
 #define EWRAM_DATA __attribute__((section(".sbss")))
+// Zero-initialized data in native memory, starting at 0x10000000
+// Use this for enlarged data that won't fit in the GBA's 256 KiB of EWRAM
+#define NATIVE_DATA __attribute__((section(".native_bss")))
+// Constant data in the extended ROM at 0x40000000, which is read-only, for ADMG-101 only (ADMG_ROMX in the Makefile)
+#define EXTENDED_DATA __attribute__((section(".romx")))
 #define IWRAM_INIT __attribute__((section(".iwram")))
 #define EWRAM_INIT __attribute__((section(".ewram")))
 #define COMMON_DATA __attribute__((section("common_data")))
@@ -28,6 +33,15 @@
 #define PACKED __attribute__((packed))
 #define TRANSPARENT __attribute__ ((__transparent_union__))
 #define ALWAYS_INLINE inline __attribute__((always_inline))
+
+// For a function defined in a header. Every file that includes the header calls the same copy, which
+// src/admg_shared_helpers.c compiles, so a mod that hooks it catches every use. With "static inline", each file would
+// have its own copy.
+#ifdef ADMG_COMPILE_SHARED_HELPERS
+#define SHARED_INLINE extern inline
+#else
+#define SHARED_INLINE inline
+#endif
 #define NONNULL __attribute__((__nonnull__))
 
 #define SOUND_INFO_PTR (*(struct SoundInfo **)0x3007FF0)

@@ -1,4 +1,5 @@
 #include "global.h"
+#include "admg_state.h"
 #include "battle_pike.h"
 #include "event_data.h"
 #include "frontier_util.h"
@@ -1026,7 +1027,7 @@ static bool8 TryInflictRandomStatus(void)
         if (rand < 35)
             sStatusFlags = STATUS1_TOXIC_POISON;
         else if (rand < 60)
-            sStatusFlags = B_USE_FROSTBITE ? STATUS1_FROSTBITE : STATUS1_FREEZE;
+            sStatusFlags = GetConfig(B_USE_FROSTBITE) ? STATUS1_FROSTBITE : STATUS1_FREEZE;
         else if (rand < 80)
             sStatusFlags = STATUS1_PARALYSIS;
         else if (rand < 90)
@@ -1579,15 +1580,23 @@ static void ClearPikeTrainerIds(void)
 
 static void BufferTrainerIntro(void)
 {
+    const struct BattleFrontierTrainer *trainer;
+
     if (gSpecialVar_0x8005 == 0)
     {
         if (TRAINER_BATTLE_PARAM.opponentA < FRONTIER_TRAINERS_COUNT)
-            FrontierSpeechToString(gFacilityTrainers[TRAINER_BATTLE_PARAM.opponentA].speechBefore);
+        {
+            if (!ADMG_TryGetActiveFacilityTrainerRow(TRAINER_BATTLE_PARAM.opponentA, &trainer)) return;
+            FrontierSpeechToString(trainer->speechBefore);
+        }
     }
     else if (gSpecialVar_0x8005 == 1)
     {
         if (TRAINER_BATTLE_PARAM.opponentB < FRONTIER_TRAINERS_COUNT)
-            FrontierSpeechToString(gFacilityTrainers[TRAINER_BATTLE_PARAM.opponentB].speechBefore);
+        {
+            if (!ADMG_TryGetActiveFacilityTrainerRow(TRAINER_BATTLE_PARAM.opponentB, &trainer)) return;
+            FrontierSpeechToString(trainer->speechBefore);
+        }
     }
 }
 
@@ -1727,9 +1736,10 @@ static void RestoreMonHeldItems(void)
 
     for (i = 0; i < FRONTIER_PARTY_SIZE; i++)
     {
+        enum Item heldItem = gSaveBlock2Ptr->frontier.pikeHeldItemsBackup[i];
         SetMonData(&gParties[B_TRAINER_PLAYER][gSaveBlock2Ptr->frontier.selectedPartyMons[i] - 1],
                    MON_DATA_HELD_ITEM,
-                   &gSaveBlock2Ptr->frontier.pikeHeldItemsBackup[i]);
+                   &heldItem);
     }
 }
 

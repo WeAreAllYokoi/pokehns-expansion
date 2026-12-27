@@ -1,7 +1,10 @@
 #include "global.h"
+#include "admg_region.h"
+#include "admg_feature_bindings.h"
 #include "debug.h"
 #include "malloc.h"
 #include "battle.h"
+#include "battle_setup.h"
 #include "battle_special.h"
 #include "cable_club.h"
 #include "data.h"
@@ -10,6 +13,7 @@
 #include "diploma.h"
 #include "voltorb_flip.h"
 #include "event_data.h"
+#include "admg_state.h"
 #include "event_object_movement.h"
 #include "fieldmap.h"
 #include "field_camera.h"
@@ -321,7 +325,7 @@ u16 GetRecordedCyclingRoadResults(void)
 
 void UpdateCyclingRoadState(void)
 {
-    if (gLastUsedWarp.mapNum == MAP_NUM(MAP_ROUTE110_SEASIDE_CYCLING_ROAD_NORTH_ENTRANCE) && gLastUsedWarp.mapGroup == MAP_GROUP(MAP_ROUTE110_SEASIDE_CYCLING_ROAD_NORTH_ENTRANCE))
+    if (gLastUsedWarp.mapId == MAP_ROUTE110_SEASIDE_CYCLING_ROAD_NORTH_ENTRANCE)
         return;
 
     if (VarGet(VAR_CYCLING_CHALLENGE_STATE) == 2 || VarGet(VAR_CYCLING_CHALLENGE_STATE) == 3)
@@ -333,8 +337,9 @@ void UpdateCyclingRoadState(void)
 
 void SetSSTidalFlag(void)
 {
+    u32 *steps = ADMG_REQUIRE_VAR_SPAN(VAR_CRUISE_STEP_COUNT, 1);
     FlagSet(FLAG_SYS_CRUISE_MODE);
-    *GetVarPointer(VAR_CRUISE_STEP_COUNT) = 0;
+    *steps = 0;
 }
 
 void ResetSSTidalFlag(void)
@@ -345,17 +350,22 @@ void ResetSSTidalFlag(void)
 // Returns TRUE if the Cruise is over
 bool32 CountSSTidalStep(u16 delta)
 {
-    if (!FlagGet(FLAG_SYS_CRUISE_MODE) || (*GetVarPointer(VAR_CRUISE_STEP_COUNT) += delta) < SS_TIDAL_MAX_STEPS)
+    if (!FlagGet(FLAG_SYS_CRUISE_MODE) || (*ADMG_REQUIRE_VAR_SPAN(VAR_CRUISE_STEP_COUNT, 1, FALSE) += delta) < SS_TIDAL_MAX_STEPS)
         return FALSE;
 
     return TRUE;
 }
 
-enum SSTidalLocation GetSSTidalLocation(s8 *mapGroup, s8 *mapNum, s16 *x, s16 *y)
+enum SSTidalLocation GetSSTidalLocation(MapId *mapId, s16 *x, s16 *y)
 {
-    u16 *varCruiseStepCount = GetVarPointer(VAR_CRUISE_STEP_COUNT);
+    u32 *varCruiseStepCount = ADMG_REQUIRE_VAR_SPAN(VAR_CRUISE_STEP_COUNT, 1, (enum SSTidalLocation)-1);
 
-    switch ((enum SSTidalState)(*GetVarPointer(VAR_SS_TIDAL_STATE)))
+    u32 *cruiseState = ADMG_REQUIRE_VAR_SPAN(VAR_SS_TIDAL_STATE, 1, (enum SSTidalLocation)-1);
+    if (mapId == NULL || x == NULL || y == NULL
+     || *cruiseState < SS_TIDAL_BOARD_SLATEPORT || *cruiseState > SS_TIDAL_EXIT_CURRENTS_LEFT)
+        return (enum SSTidalLocation)-1;
+
+    switch ((enum SSTidalState)*cruiseState)
     {
     case SS_TIDAL_BOARD_SLATEPORT:
     case SS_TIDAL_LAND_SLATEPORT:
@@ -372,41 +382,53 @@ enum SSTidalLocation GetSSTidalLocation(s8 *mapGroup, s8 *mapNum, s16 *x, s16 *y
     case SS_TIDAL_DEPART_SLATEPORT:
         if (*varCruiseStepCount < 60)
         {
-            *mapNum = MAP_NUM(MAP_ROUTE134);
+            *mapId = MAP_ROUTE134;
             *x = *varCruiseStepCount + 19;
         }
         else if (*varCruiseStepCount < 140)
         {
-            *mapNum = MAP_NUM(MAP_ROUTE133);
+            *mapId = MAP_ROUTE133;
             *x = *varCruiseStepCount - 60;
         }
         else
         {
-            *mapNum = MAP_NUM(MAP_ROUTE132);
+            *mapId = MAP_ROUTE132;
             *x = *varCruiseStepCount - 140;
         }
         break;
     case SS_TIDAL_HALFWAY_SLATEPORT:
         if (*varCruiseStepCount < 66)
         {
-            *mapNum = MAP_NUM(MAP_ROUTE132);
+            *mapId = MAP_ROUTE132;
             *x = 65 - *varCruiseStepCount;
         }
         else if (*varCruiseStepCount < 146)
         {
-            *mapNum = MAP_NUM(MAP_ROUTE133);
+            *mapId = MAP_ROUTE133;
             *x = 145 - *varCruiseStepCount;
         }
         else
         {
-            *mapNum = MAP_NUM(MAP_ROUTE134);
+            *mapId = MAP_ROUTE134;
             *x = 224 - *varCruiseStepCount;
         }
         break;
     }
-    *mapGroup = MAP_GROUP(MAP_ROUTE132);
     *y = 20;
     return SS_TIDAL_LOCATION_CURRENTS;
+}
+
+bool8 ADMG_TryGetSSTidalLocation(MapId *mapId, s16 *x, s16 *y, enum SSTidalLocation *location)
+{
+    enum SSTidalLocation result;
+    if (location == NULL || ADMG_GetVarSpan(VAR_CRUISE_STEP_COUNT, 1) == NULL
+     || ADMG_GetVarSpan(VAR_SS_TIDAL_STATE, 1) == NULL)
+        return FALSE;
+    result = GetSSTidalLocation(mapId, x, y);
+    if (result < SS_TIDAL_LOCATION_CURRENTS || result > SS_TIDAL_LOCATION_ROUTE131)
+        return FALSE;
+    *location = result;
+    return TRUE;
 }
 
 bool32 ShouldDoWallyCall(void)
@@ -419,7 +441,7 @@ bool32 ShouldDoWallyCall(void)
         case MAP_TYPE_CITY:
         case MAP_TYPE_ROUTE:
         case MAP_TYPE_OCEAN_ROUTE:
-            if (++(*GetVarPointer(VAR_WALLY_CALL_STEP_COUNTER)) < 250)
+            if (++(*ADMG_REQUIRE_VAR_SPAN(VAR_WALLY_CALL_STEP_COUNTER, 1, FALSE)) < 250)
                 return FALSE;
             break;
         default:
@@ -444,7 +466,7 @@ bool32 ShouldDoScottFortreeCall(void)
         case MAP_TYPE_CITY:
         case MAP_TYPE_ROUTE:
         case MAP_TYPE_OCEAN_ROUTE:
-            if (++(*GetVarPointer(VAR_SCOTT_FORTREE_CALL_STEP_COUNTER)) < 10)
+            if (++(*ADMG_REQUIRE_VAR_SPAN(VAR_SCOTT_FORTREE_CALL_STEP_COUNTER, 1, FALSE)) < 10)
                 return FALSE;
             break;
         default:
@@ -469,7 +491,7 @@ bool32 ShouldDoScottBattleFrontierCall(void)
         case MAP_TYPE_CITY:
         case MAP_TYPE_ROUTE:
         case MAP_TYPE_OCEAN_ROUTE:
-            if (++(*GetVarPointer(VAR_SCOTT_BF_CALL_STEP_COUNTER)) < 10)
+            if (++(*ADMG_REQUIRE_VAR_SPAN(VAR_SCOTT_BF_CALL_STEP_COUNTER, 1, FALSE)) < 10)
                 return FALSE;
             break;
         default:
@@ -494,7 +516,7 @@ bool32 ShouldDoRoxanneCall(void)
         case MAP_TYPE_CITY:
         case MAP_TYPE_ROUTE:
         case MAP_TYPE_OCEAN_ROUTE:
-            if (++(*GetVarPointer(VAR_ROXANNE_CALL_STEP_COUNTER)) < 250)
+            if (++(*ADMG_REQUIRE_VAR_SPAN(VAR_ROXANNE_CALL_STEP_COUNTER, 1, FALSE)) < 250)
                 return FALSE;
             break;
         default:
@@ -519,7 +541,7 @@ bool32 ShouldDoRivalRayquazaCall(void)
         case MAP_TYPE_CITY:
         case MAP_TYPE_ROUTE:
         case MAP_TYPE_OCEAN_ROUTE:
-            if (++(*GetVarPointer(VAR_RIVAL_RAYQUAZA_CALL_STEP_COUNTER)) < 250)
+            if (++(*ADMG_REQUIRE_VAR_SPAN(VAR_RIVAL_RAYQUAZA_CALL_STEP_COUNTER, 1, FALSE)) < 250)
                 return FALSE;
             break;
         default:
@@ -645,7 +667,7 @@ static void LoadLinkPartnerObjectEventSpritePalette(u16 graphicsId, u8 localEven
         graphicsId == OBJ_EVENT_GFX_RIVAL_BRENDAN_NORMAL ||
         graphicsId == OBJ_EVENT_GFX_RIVAL_MAY_NORMAL)
     {
-        u8 obj = GetObjectEventIdByLocalIdAndMap(localEventId, gSaveBlock1Ptr->location.mapNum, gSaveBlock1Ptr->location.mapGroup);
+        u8 obj = GetObjectEventIdByLocalIdAndMap(localEventId, gSaveBlock1Ptr->location.mapId);
         if (obj != OBJECT_EVENTS_COUNT)
         {
             u8 spriteId = gObjectEvents[obj].spriteId;
@@ -990,9 +1012,9 @@ u8 GetBattleOutcome(void)
 void CableCarWarp(void)
 {
     if (gSpecialVar_0x8004 != 0)
-        SetWarpDestination(MAP_GROUP(MAP_ROUTE112_CABLE_CAR_STATION), MAP_NUM(MAP_ROUTE112_CABLE_CAR_STATION), WARP_ID_NONE, 6, 4);
+        SetWarpDestination(MAP_ROUTE112_CABLE_CAR_STATION, WARP_ID_NONE, 6, 4);
     else
-        SetWarpDestination(MAP_GROUP(MAP_MT_CHIMNEY_CABLE_CAR_STATION), MAP_NUM(MAP_MT_CHIMNEY_CABLE_CAR_STATION), WARP_ID_NONE, 6, 4);
+        SetWarpDestination(MAP_MT_CHIMNEY_CABLE_CAR_STATION, WARP_ID_NONE, 6, 4);
 }
 
 void SetHiddenItemFlag(void)
@@ -1026,7 +1048,7 @@ void FieldShowRegionMap(void)
 
 static bool32 IsBuildingPCTile(u32 tileId)
 {
-    if (IS_FRLG)
+    if (ADMG_IsFrlgContext())
         return FALSE;
 
     return (MetatileBehavior_IsPC(GetAttributeByMetatileIdAndMapLayout(tileId, METATILE_ATTRIBUTE_BEHAVIOR, FALSE)));
@@ -1034,7 +1056,7 @@ static bool32 IsBuildingPCTile(u32 tileId)
 
 static bool32 IsBuildingPCTileFrlg(u32 tileId)
 {
-    if (IS_FRLG)
+    if (ADMG_IsFrlgContext())
         return gMapHeader.mapLayout->primaryTileset == &gTileset_BuildingFrlg && (tileId == METATILE_BuildingFrlg_PCOn || tileId == METATILE_BuildingFrlg_PCOff);
 
     return FALSE;
@@ -1042,7 +1064,7 @@ static bool32 IsBuildingPCTileFrlg(u32 tileId)
 
 static bool32 IsPlayerHousePCTile(u32 tileId)
 {
-    if (IS_FRLG || IS_HNS)
+    if (ADMG_IsFrlgContext() || IS_HNS)
         return FALSE;
 
     return gMapHeader.mapLayout->secondaryTileset == &gTileset_BrendansMaysHouse
@@ -1054,7 +1076,7 @@ static bool32 IsPlayerHousePCTile(u32 tileId)
 
 static bool32 IsPlayerHousePCTileFrlg(u32 tileId)
 {
-    if (IS_FRLG)
+    if (ADMG_IsFrlgContext())
         return gMapHeader.mapLayout->secondaryTileset == &gTileset_GenericBuilding1
             && (tileId == METATILE_GenericBuilding1_PlayersPCOn || tileId == METATILE_GenericBuilding1_PlayersPCOff);
 
@@ -1152,7 +1174,7 @@ static void PCTurnOnEffect_SetMetatile(s16 isScreenOn, s8 dx, s8 dy)
     {
         // Screen is on, set it off
         if (gSpecialVar_0x8004 == PC_LOCATION_OTHER)
-            metatileId = IS_FRLG ? METATILE_BuildingFrlg_PCOff : METATILE_Building_PC_Off;
+            metatileId = ADMG_IsFrlgContext() ? METATILE_BuildingFrlg_PCOff : METATILE_Building_PC_Off;
         else if (gSpecialVar_0x8004 == PC_LOCATION_BRENDANS_HOUSE)
             metatileId = METATILE_BrendansMaysHouse_BrendanPC_Off;
         else if (gSpecialVar_0x8004 == PC_LOCATION_MAYS_HOUSE)
@@ -1169,7 +1191,7 @@ static void PCTurnOnEffect_SetMetatile(s16 isScreenOn, s8 dx, s8 dy)
     {
         // Screen is off, set it on
         if (gSpecialVar_0x8004 == PC_LOCATION_OTHER)
-            metatileId = IS_FRLG ? METATILE_BuildingFrlg_PCOn : METATILE_Building_PC_On;
+            metatileId = ADMG_IsFrlgContext() ? METATILE_BuildingFrlg_PCOn : METATILE_Building_PC_On;
         else if (gSpecialVar_0x8004 == PC_LOCATION_BRENDANS_HOUSE)
             metatileId = METATILE_BrendansMaysHouse_BrendanPC_On;
         else if (gSpecialVar_0x8004 == PC_LOCATION_MAYS_HOUSE)
@@ -1221,7 +1243,7 @@ static void PCTurnOffEffect(void)
     }
 
     if (gSpecialVar_0x8004 == PC_LOCATION_OTHER)
-        metatileId = IS_FRLG ? METATILE_BuildingFrlg_PCOff : METATILE_Building_PC_Off;
+        metatileId = ADMG_IsFrlgContext() ? METATILE_BuildingFrlg_PCOff : METATILE_Building_PC_Off;
     else if (gSpecialVar_0x8004 == PC_LOCATION_BRENDANS_HOUSE)
         metatileId = METATILE_BrendansMaysHouse_BrendanPC_Off;
     else if (gSpecialVar_0x8004 == PC_LOCATION_MAYS_HOUSE)
@@ -1301,16 +1323,26 @@ void EndLotteryCornerComputerEffect(void)
 
 void SetTrickHouseNuggetFlag(void)
 {
-    u16 *specVar = &gSpecialVar_0x8004;
+    u32 *specVar = &gSpecialVar_0x8004;
     u16 flag = FLAG_HIDDEN_ITEM_TRICK_HOUSE_NUGGET;
+    if (!ADMG_IsFlagIdValid(flag))
+    {
+        ADMG_StateAccessRejected(flag, __func__);
+        return;
+    }
     *specVar = flag;
     FlagSet(flag);
 }
 
 void ResetTrickHouseNuggetFlag(void)
 {
-    u16 *specVar = &gSpecialVar_0x8004;
+    u32 *specVar = &gSpecialVar_0x8004;
     u16 flag = FLAG_HIDDEN_ITEM_TRICK_HOUSE_NUGGET;
+    if (!ADMG_IsFlagIdValid(flag))
+    {
+        ADMG_StateAccessRejected(flag, __func__);
+        return;
+    }
     *specVar = flag;
     FlagClear(flag);
 }
@@ -1385,13 +1417,14 @@ void SpawnCameraObject(void)
                                                   gSaveBlock1Ptr->pos.y + MAP_OFFSET,
                                                   ELEVATION_DEFAULT);
     gObjectEvents[obj].invisible = TRUE;
+	gObjectEvents[obj].disableFloorGroundEffects = TRUE;
     CameraObjectSetFollowedSpriteId(gObjectEvents[obj].spriteId);
 }
 
 void RemoveCameraObject(void)
 {
     CameraObjectSetFollowedSpriteId(GetPlayerAvatarSpriteId());
-    RemoveObjectEventByLocalIdAndMap(LOCALID_CAMERA, gSaveBlock1Ptr->location.mapNum, gSaveBlock1Ptr->location.mapGroup);
+    RemoveObjectEventByLocalIdAndMap(LOCALID_CAMERA, gSaveBlock1Ptr->location.mapId);
 }
 
 u8 GetPokeblockNameByMonNature(void)
@@ -1455,8 +1488,13 @@ u16 GetSlotMachineId(void)
 
 bool8 FoundAbandonedShipRoom1Key(void)
 {
-    u16 *specVar = &gSpecialVar_0x8004;
+    u32 *specVar = &gSpecialVar_0x8004;
     u16 flag = FLAG_HIDDEN_ITEM_ABANDONED_SHIP_RM_1_KEY;
+    if (!ADMG_IsFlagIdValid(flag))
+    {
+        ADMG_StateAccessRejected(flag, __func__);
+        return FALSE;
+    }
     *specVar = flag;
     if (!FlagGet(flag))
         return FALSE;
@@ -1466,8 +1504,13 @@ bool8 FoundAbandonedShipRoom1Key(void)
 
 bool8 FoundAbandonedShipRoom2Key(void)
 {
-    u16 *specVar = &gSpecialVar_0x8004;
+    u32 *specVar = &gSpecialVar_0x8004;
     u16 flag = FLAG_HIDDEN_ITEM_ABANDONED_SHIP_RM_2_KEY;
+    if (!ADMG_IsFlagIdValid(flag))
+    {
+        ADMG_StateAccessRejected(flag, __func__);
+        return FALSE;
+    }
     *specVar = flag;
     if (!FlagGet(flag))
         return FALSE;
@@ -1477,8 +1520,13 @@ bool8 FoundAbandonedShipRoom2Key(void)
 
 bool8 FoundAbandonedShipRoom4Key(void)
 {
-    u16 *specVar = &gSpecialVar_0x8004;
+    u32 *specVar = &gSpecialVar_0x8004;
     u16 flag = FLAG_HIDDEN_ITEM_ABANDONED_SHIP_RM_4_KEY;
+    if (!ADMG_IsFlagIdValid(flag))
+    {
+        ADMG_StateAccessRejected(flag, __func__);
+        return FALSE;
+    }
     *specVar = flag;
     if (!FlagGet(flag))
         return FALSE;
@@ -1488,8 +1536,13 @@ bool8 FoundAbandonedShipRoom4Key(void)
 
 bool8 FoundAbandonedShipRoom6Key(void)
 {
-    u16 *specVar = &gSpecialVar_0x8004;
+    u32 *specVar = &gSpecialVar_0x8004;
     u16 flag = FLAG_HIDDEN_ITEM_ABANDONED_SHIP_RM_6_KEY;
+    if (!ADMG_IsFlagIdValid(flag))
+    {
+        ADMG_StateAccessRejected(flag, __func__);
+        return FALSE;
+    }
     *specVar = flag;
     if (!FlagGet(flag))
         return FALSE;
@@ -1526,8 +1579,7 @@ bool8 Special_AreLeadMonEVsMaxedOut(void)
 u8 TryUpdateRusturfTunnelState(void)
 {
     if (!FlagGet(FLAG_RUSTURF_TUNNEL_OPENED)
-        && gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_RUSTURF_TUNNEL)
-        && gSaveBlock1Ptr->location.mapNum == MAP_NUM(MAP_RUSTURF_TUNNEL))
+        && gSaveBlock1Ptr->location.mapId == MAP_RUSTURF_TUNNEL)
     {
         if (FlagGet(FLAG_HIDE_RUSTURF_TUNNEL_ROCK_1))
         {
@@ -1550,7 +1602,7 @@ void SetShoalItemFlag(u16 unused)
 
 void LoadWallyZigzagoon(void)
 {
-    u16 monData;
+    u32 monData;
     CreateRandomMon(&gParties[B_TRAINER_PLAYER][0], SPECIES_ZIGZAGOON, 7);
     monData = TRUE;
     SetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_ABILITY_NUM, &monData);
@@ -1670,9 +1722,9 @@ void TryInitBattleTowerAwardManObjectEvent(void)
     //TryInitLocalObjectEvent(6);
 }
 
-u16 GetDaysUntilPacifidlogTMAvailable(void)
+u32 GetDaysUntilPacifidlogTMAvailable(void)
 {
-    u16 tmReceivedDay = VarGet(VAR_PACIFIDLOG_TM_RECEIVED_DAY);
+    s32 tmReceivedDay = VarGet(VAR_PACIFIDLOG_TM_RECEIVED_DAY);
     if (gLocalTime.days - tmReceivedDay >= 7)
         return 0;
     else if (gLocalTime.days < 0)
@@ -1681,7 +1733,7 @@ u16 GetDaysUntilPacifidlogTMAvailable(void)
     return 7 - (gLocalTime.days - tmReceivedDay);
 }
 
-u16 SetPacifidlogTMReceivedDay(void)
+u32 SetPacifidlogTMReceivedDay(void)
 {
     VarSet(VAR_PACIFIDLOG_TM_RECEIVED_DAY, gLocalTime.days);
     return gLocalTime.days;
@@ -1781,10 +1833,8 @@ bool8 IsBadEggInParty(void)
 
 bool8 InMultiPartnerRoom(void)
 {
-    if ((  (gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_BATTLE_FRONTIER_BATTLE_TOWER_MULTI_PARTNER_ROOM)
-            && gSaveBlock1Ptr->location.mapNum == MAP_NUM(MAP_BATTLE_FRONTIER_BATTLE_TOWER_MULTI_PARTNER_ROOM))
-        || (gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_BATTLE_FRONTIER_BATTLE_TOWER_MULTI_PARTNER_ROOM_HNS)
-            && gSaveBlock1Ptr->location.mapNum == MAP_NUM(MAP_BATTLE_FRONTIER_BATTLE_TOWER_MULTI_PARTNER_ROOM_HNS)))
+    if ((  (gSaveBlock1Ptr->location.mapId == MAP_BATTLE_FRONTIER_BATTLE_TOWER_MULTI_PARTNER_ROOM)
+        || (gSaveBlock1Ptr->location.mapId == MAP_BATTLE_FRONTIER_BATTLE_TOWER_MULTI_PARTNER_ROOM_HNS))
         && VarGet(VAR_FRONTIER_BATTLE_MODE) == FRONTIER_MODE_MULTIS)
         return TRUE;
     return FALSE;
@@ -1868,7 +1918,7 @@ static const u16 sElevatorWindowTiles_Descending[ELEVATOR_WINDOW_HEIGHT][ELEVATO
 void SetDeptStoreFloor(void)
 {
     enum DeptStoreFloorNumber deptStoreFloor;
-    switch (gSaveBlock1Ptr->dynamicWarp.mapNum)
+    switch (MAP_NUM(gSaveBlock1Ptr->dynamicWarp.mapId))
     {
     case MAP_NUM(MAP_LILYCOVE_CITY_DEPARTMENT_STORE_1F):
         deptStoreFloor = DEPT_STORE_FLOORNUM_1F;
@@ -1899,9 +1949,9 @@ u16 GetDeptStoreDefaultFloorChoice(void)
 {
     sLilycoveDeptStore_DefaultFloorChoice = 0;
 
-    if (gSaveBlock1Ptr->dynamicWarp.mapGroup == MAP_GROUP(MAP_LILYCOVE_CITY_DEPARTMENT_STORE_1F))
+    if (MAP_GROUP(gSaveBlock1Ptr->dynamicWarp.mapId) == MAP_GROUP(MAP_LILYCOVE_CITY_DEPARTMENT_STORE_1F))
     {
-        switch (gSaveBlock1Ptr->dynamicWarp.mapNum)
+        switch (MAP_NUM(gSaveBlock1Ptr->dynamicWarp.mapId))
         {
         case MAP_NUM(MAP_LILYCOVE_CITY_DEPARTMENT_STORE_5F):
             sLilycoveDeptStore_DefaultFloorChoice = 0;
@@ -2147,7 +2197,7 @@ bool8 UsedPokemonCenterWarp(void)
     };
 
     int i;
-    u16 map = (gLastUsedWarp.mapGroup << 8) + gLastUsedWarp.mapNum;
+    u32 map = (MAP_GROUP(gLastUsedWarp.mapId) << 8) + MAP_NUM(gLastUsedWarp.mapId);
 
     for (i = 0; sPokemonCenters[i] != MAP_UNDEFINED; i++)
     {
@@ -2160,15 +2210,15 @@ bool8 UsedPokemonCenterWarp(void)
 
 bool32 PlayerNotAtTrainerHillEntrance(void)
 {
-    if (gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_TRAINER_HILL_ENTRANCE) && gSaveBlock1Ptr->location.mapNum == MAP_NUM(MAP_TRAINER_HILL_ENTRANCE))
+    if (gSaveBlock1Ptr->location.mapId == MAP_TRAINER_HILL_ENTRANCE)
         return FALSE;
 
     return TRUE;
 }
 
-void UpdateFrontierManiac(u16 daysSince)
+void UpdateFrontierManiac(u32 daysSince)
 {
-    u16 *var = GetVarPointer(VAR_FRONTIER_MANIAC_FACILITY);
+    u32 *var = ADMG_REQUIRE_VAR_SPAN(VAR_FRONTIER_MANIAC_FACILITY, 1);
     *var += daysSince;
     *var %= FRONTIER_MANIAC_FACILITY_COUNT;
 }
@@ -2955,6 +3005,8 @@ void ShowGlassWorkshopMenu(void)
 
 void SetBattleTowerLinkPlayerGfx(void)
 {
+    ADMG_REQUIRE_VAR_SPAN(VAR_OBJ_GFX_ID_F - 1, 2);
+
     u8 i;
     for (i = 0; i < 2; i++)
     {
@@ -2977,9 +3029,9 @@ void ShowNatureGirlMessage(void)
     ShowFieldMessage(gNaturesInfo[nature].natureGirlMessage);
 }
 
-void UpdateFrontierGambler(u16 daysSince)
+void UpdateFrontierGambler(u32 daysSince)
 {
-    u16 *var = GetVarPointer(VAR_FRONTIER_GAMBLER_CHALLENGE);
+    u32 *var = ADMG_REQUIRE_VAR_SPAN(VAR_FRONTIER_GAMBLER_CHALLENGE, 1);
     *var += daysSince;
     *var %= FRONTIER_GAMBLER_CHALLENGE_COUNT;
 }
@@ -3415,11 +3467,32 @@ static const u8 sDeoxysRockCoords[DEOXYS_ROCK_LEVELS][2] = {
     { 15, 10 },
 };
 
+// Kanto's Birth Island keeps its own copy of the Deoxys rock state.
+static bool32 IsAtFrlgBirthIsland(void)
+{
+    return gSaveBlock1Ptr->location.mapId == MAP_BIRTH_ISLAND_EXTERIOR_FRLG;
+}
+
+static u16 GetDeoxysRockCompleteFlag(void)
+{
+    return IsAtFrlgBirthIsland() ? ADMG_KANTO_FLAG_DEOXYS_ROCK_COMPLETE : FLAG_DEOXYS_ROCK_COMPLETE;
+}
+
+static u16 GetDeoxysRockLevelVar(void)
+{
+    return IsAtFrlgBirthIsland() ? ADMG_KANTO_VAR_DEOXYS_INTERACTION_NUM : VAR_DEOXYS_ROCK_LEVEL;
+}
+
+static u16 GetDeoxysRockStepCountVar(void)
+{
+    return IsAtFrlgBirthIsland() ? ADMG_KANTO_VAR_DEOXYS_INTERACTION_STEP_COUNTER : VAR_DEOXYS_ROCK_STEP_COUNT;
+}
+
 static void Task_DeoxysRockInteraction(u8 taskId)
 {
     static const u8 sStoneMaxStepCounts[DEOXYS_ROCK_LEVELS - 1] = { 4, 8, 8, 8, 4, 4, 4, 6, 3, 3 };
 
-    if (FlagGet(FLAG_DEOXYS_ROCK_COMPLETE) == TRUE)
+    if (FlagGet(GetDeoxysRockCompleteFlag()) == TRUE)
     {
         gSpecialVar_Result = DEOXYS_ROCK_COMPLETE;
         ScriptContext_Enable();
@@ -3427,21 +3500,21 @@ static void Task_DeoxysRockInteraction(u8 taskId)
     }
     else
     {
-        u16 rockLevel = VarGet(VAR_DEOXYS_ROCK_LEVEL);
-        u16 stepCount = VarGet(VAR_DEOXYS_ROCK_STEP_COUNT);
+        u16 rockLevel = VarGet(GetDeoxysRockLevelVar());
+        u16 stepCount = VarGet(GetDeoxysRockStepCountVar());
 
-        VarSet(VAR_DEOXYS_ROCK_STEP_COUNT, 0);
+        VarSet(GetDeoxysRockStepCountVar(), 0);
         if (rockLevel != 0 && sStoneMaxStepCounts[rockLevel - 1] < stepCount)
         {
             // Player failed to take the shortest path to the stone, so it resets.
             ChangeDeoxysRockLevel(0);
-            VarSet(VAR_DEOXYS_ROCK_LEVEL, 0);
+            VarSet(GetDeoxysRockLevelVar(), 0);
             gSpecialVar_Result = DEOXYS_ROCK_FAILED;
             DestroyTask(taskId);
         }
         else if (rockLevel == DEOXYS_ROCK_LEVELS - 1)
         {
-            FlagSet(FLAG_DEOXYS_ROCK_COMPLETE);
+            FlagSet(GetDeoxysRockCompleteFlag());
             gSpecialVar_Result = DEOXYS_ROCK_SOLVED;
             ScriptContext_Enable();
             DestroyTask(taskId);
@@ -3450,7 +3523,7 @@ static void Task_DeoxysRockInteraction(u8 taskId)
         {
             rockLevel++;
             ChangeDeoxysRockLevel(rockLevel);
-            VarSet(VAR_DEOXYS_ROCK_LEVEL, rockLevel);
+            VarSet(GetDeoxysRockLevelVar(), rockLevel);
             gSpecialVar_Result = DEOXYS_ROCK_PROGRESSED;
             DestroyTask(taskId);
         }
@@ -3469,23 +3542,21 @@ static void ChangeDeoxysRockLevel(u8 rockLevel)
         PlaySE(SE_RG_DEOXYS_MOVE); // Success sound
 
     CreateTask(WaitForDeoxysRockMovement, 8);
-    if (gSaveBlock1Ptr->location.mapNum == MAP_NUM(MAP_BIRTH_ISLAND_EXTERIOR_HNS) && gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_BIRTH_ISLAND_EXTERIOR_HNS))
+    if (gSaveBlock1Ptr->location.mapId == MAP_BIRTH_ISLAND_EXTERIOR_HNS)
     {
         gFieldEffectArguments[0] = LOCALID_BIRTH_ISLAND_EXTERIOR_HNS_ROCK;
         gFieldEffectArguments[1] = MAP_NUM(MAP_BIRTH_ISLAND_EXTERIOR_HNS);
         gFieldEffectArguments[2] = MAP_GROUP(MAP_BIRTH_ISLAND_EXTERIOR_HNS);
     }
-    else if (gSaveBlock1Ptr->location.mapNum == MAP_NUM(MAP_BIRTH_ISLAND_EXTERIOR_FRLG) && gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_BIRTH_ISLAND_EXTERIOR_FRLG))
+    else if (gSaveBlock1Ptr->location.mapId == MAP_BIRTH_ISLAND_EXTERIOR_FRLG)
     {
         gFieldEffectArguments[0] = LOCALID_BIRTH_ISLAND_EXTERIOR_ROCK;
-        gFieldEffectArguments[1] = MAP_NUM(MAP_BIRTH_ISLAND_EXTERIOR_FRLG);
-        gFieldEffectArguments[2] = MAP_GROUP(MAP_BIRTH_ISLAND_EXTERIOR_FRLG);
+        gFieldEffectArguments[1] = MAP_BIRTH_ISLAND_EXTERIOR_FRLG;
     }
     else
     {
         gFieldEffectArguments[0] = LOCALID_BIRTH_ISLAND_EXTERIOR_ROCK;
-        gFieldEffectArguments[1] = MAP_NUM(MAP_BIRTH_ISLAND_EXTERIOR);
-        gFieldEffectArguments[2] = MAP_GROUP(MAP_BIRTH_ISLAND_EXTERIOR);
+        gFieldEffectArguments[1] = MAP_BIRTH_ISLAND_EXTERIOR;
     }
     gFieldEffectArguments[3] = sDeoxysRockCoords[rockLevel][0];
     gFieldEffectArguments[4] = sDeoxysRockCoords[rockLevel][1];
@@ -3498,7 +3569,7 @@ static void ChangeDeoxysRockLevel(u8 rockLevel)
         gFieldEffectArguments[5] = 5;
 
     FieldEffectStart(FLDEFF_MOVE_DEOXYS_ROCK);
-    if (gSaveBlock1Ptr->location.mapNum == MAP_NUM(MAP_BIRTH_ISLAND_EXTERIOR_HNS) && gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_BIRTH_ISLAND_EXTERIOR_HNS))
+    if (gSaveBlock1Ptr->location.mapId == MAP_BIRTH_ISLAND_EXTERIOR_HNS)
         SetObjEventTemplateCoords(LOCALID_BIRTH_ISLAND_EXTERIOR_HNS_ROCK, sDeoxysRockCoords[rockLevel][0], sDeoxysRockCoords[rockLevel][1]);
     else
         SetObjEventTemplateCoords(LOCALID_BIRTH_ISLAND_EXTERIOR_ROCK, sDeoxysRockCoords[rockLevel][0], sDeoxysRockCoords[rockLevel][1]);
@@ -3515,15 +3586,15 @@ static void WaitForDeoxysRockMovement(u8 taskId)
 
 void IncrementBirthIslandRockStepCount(void)
 {
-    u16 stepCount = VarGet(VAR_DEOXYS_ROCK_STEP_COUNT);
-    if ((gSaveBlock1Ptr->location.mapNum == MAP_NUM(MAP_BIRTH_ISLAND_EXTERIOR) && gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_BIRTH_ISLAND_EXTERIOR))
-     || (gSaveBlock1Ptr->location.mapNum == MAP_NUM(MAP_BIRTH_ISLAND_EXTERIOR_FRLG) && gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_BIRTH_ISLAND_EXTERIOR_FRLG))
-     || (gSaveBlock1Ptr->location.mapNum == MAP_NUM(MAP_BIRTH_ISLAND_EXTERIOR_HNS) && gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_BIRTH_ISLAND_EXTERIOR_HNS)))
+    u16 stepCount = VarGet(GetDeoxysRockStepCountVar());
+    if ((gSaveBlock1Ptr->location.mapId == MAP_BIRTH_ISLAND_EXTERIOR)
+     || (gSaveBlock1Ptr->location.mapId == MAP_BIRTH_ISLAND_EXTERIOR_FRLG)
+     || (gSaveBlock1Ptr->location.mapId == MAP_BIRTH_ISLAND_EXTERIOR_HNS))
     {
         if (++stepCount > 99)
-            VarSet(VAR_DEOXYS_ROCK_STEP_COUNT, 0);
+            VarSet(GetDeoxysRockStepCountVar(), 0);
         else
-            VarSet(VAR_DEOXYS_ROCK_STEP_COUNT, stepCount);
+            VarSet(GetDeoxysRockStepCountVar(), stepCount);
     }
 }
 
@@ -3531,7 +3602,7 @@ void IncrementBirthIslandRockStepCount(void)
 void SetDeoxysRockPalette(void)
 {
     u32 paletteNum = IndexOfSpritePaletteTag(OBJ_EVENT_PAL_TAG_BIRTH_ISLAND_STONE);
-    LoadPalette(&sDeoxysRockPalettes[(u8)VarGet(VAR_DEOXYS_ROCK_LEVEL)], OBJ_PLTT_ID(paletteNum), PLTT_SIZEOF(4));
+    LoadPalette(&sDeoxysRockPalettes[(u8)VarGet(GetDeoxysRockLevelVar())], OBJ_PLTT_ID(paletteNum), PLTT_SIZEOF(4));
     // Set faded to all black, weather blending handled during fade-in
     CpuFill16(RGB_BLACK, &gPlttBufferFaded[OBJ_PLTT_ID(paletteNum)], PLTT_SIZE_4BPP);
 }
@@ -3674,9 +3745,9 @@ bool8 AbnormalWeatherHasExpired(void)
     if (++steps > 999)
     {
         VarSet(VAR_ABNORMAL_WEATHER_STEP_COUNTER, 0);
-        if (gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_UNDERWATER_MARINE_CAVE))
+        if (MAP_GROUP(gSaveBlock1Ptr->location.mapId) == MAP_GROUP(MAP_UNDERWATER_MARINE_CAVE))
         {
-            switch (gSaveBlock1Ptr->location.mapNum)
+            switch (MAP_NUM(gSaveBlock1Ptr->location.mapId))
             {
             case MAP_NUM(MAP_UNDERWATER_MARINE_CAVE):
             case MAP_NUM(MAP_MARINE_CAVE_ENTRANCE):
@@ -3690,9 +3761,9 @@ bool8 AbnormalWeatherHasExpired(void)
             }
         }
 
-        if (gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_UNDERWATER_ROUTE127))
+        if (MAP_GROUP(gSaveBlock1Ptr->location.mapId) == MAP_GROUP(MAP_UNDERWATER_ROUTE127))
         {
-            switch (gSaveBlock1Ptr->location.mapNum)
+            switch (MAP_NUM(gSaveBlock1Ptr->location.mapId))
             {
             case MAP_NUM(MAP_UNDERWATER_ROUTE127):
             case MAP_NUM(MAP_UNDERWATER_ROUTE129):
@@ -3705,8 +3776,8 @@ bool8 AbnormalWeatherHasExpired(void)
             }
         }
 
-        if (gSaveBlock1Ptr->location.mapNum == sAbnormalWeatherMapNumbers[abnormalWeather - 1] &&
-            gSaveBlock1Ptr->location.mapGroup == 0)
+        if (MAP_NUM(gSaveBlock1Ptr->location.mapId) == sAbnormalWeatherMapNumbers[abnormalWeather - 1] &&
+            MAP_GROUP(gSaveBlock1Ptr->location.mapId) == 0)
         {
             return TRUE;
         }
@@ -3731,31 +3802,28 @@ void Unused_SetWeatherSunny(void)
 // All mart employees have a local id of 1, so function always returns 1
 u32 GetMartEmployeeObjectEventId(void)
 {
-    static const u8 sPokeMarts[][3] =
+    static const struct { MapId map; u8 localId; } sPokeMarts[] =
     {
-        { MAP_GROUP(MAP_OLDALE_TOWN_MART),     MAP_NUM(MAP_OLDALE_TOWN_MART),     LOCALID_OLDALE_MART_CLERK },
-        { MAP_GROUP(MAP_LAVARIDGE_TOWN_MART),  MAP_NUM(MAP_LAVARIDGE_TOWN_MART),  LOCALID_LAVARIDGE_MART_CLERK },
-        { MAP_GROUP(MAP_FALLARBOR_TOWN_MART),  MAP_NUM(MAP_FALLARBOR_TOWN_MART),  LOCALID_FALLARBOR_MART_CLERK },
-        { MAP_GROUP(MAP_VERDANTURF_TOWN_MART), MAP_NUM(MAP_VERDANTURF_TOWN_MART), LOCALID_VERDANTURF_MART_CLERK },
-        { MAP_GROUP(MAP_PETALBURG_CITY_MART),  MAP_NUM(MAP_PETALBURG_CITY_MART),  LOCALID_PETALBURG_MART_CLERK },
-        { MAP_GROUP(MAP_SLATEPORT_CITY_MART),  MAP_NUM(MAP_SLATEPORT_CITY_MART),  LOCALID_SLATEPORT_MART_CLERK },
-        { MAP_GROUP(MAP_MAUVILLE_CITY_MART),   MAP_NUM(MAP_MAUVILLE_CITY_MART),   LOCALID_MAUVILLE_MART_CLERK },
-        { MAP_GROUP(MAP_RUSTBORO_CITY_MART),   MAP_NUM(MAP_RUSTBORO_CITY_MART),   LOCALID_RUSTBORO_MART_CLERK },
-        { MAP_GROUP(MAP_FORTREE_CITY_MART),    MAP_NUM(MAP_FORTREE_CITY_MART),    LOCALID_FORTREE_MART_CLERK },
-        { MAP_GROUP(MAP_MOSSDEEP_CITY_MART),   MAP_NUM(MAP_MOSSDEEP_CITY_MART),   LOCALID_MOSSDEEP_MART_CLERK },
-        { MAP_GROUP(MAP_SOOTOPOLIS_CITY_MART), MAP_NUM(MAP_SOOTOPOLIS_CITY_MART), LOCALID_SOOTOPOLIS_MART_CLERK },
-        { MAP_GROUP(MAP_BATTLE_FRONTIER_MART), MAP_NUM(MAP_BATTLE_FRONTIER_MART), LOCALID_FRONTIER_MART_CLERK },
-        { MAP_GROUP(MAP_BATTLE_FRONTIER_MART_HNS), MAP_NUM(MAP_BATTLE_FRONTIER_MART_HNS), LOCALID_FRONTIER_MART_CLERK },
+        { MAP_OLDALE_TOWN_MART,     LOCALID_OLDALE_MART_CLERK },
+        { MAP_LAVARIDGE_TOWN_MART,  LOCALID_LAVARIDGE_MART_CLERK },
+        { MAP_FALLARBOR_TOWN_MART,  LOCALID_FALLARBOR_MART_CLERK },
+        { MAP_VERDANTURF_TOWN_MART, LOCALID_VERDANTURF_MART_CLERK },
+        { MAP_PETALBURG_CITY_MART,  LOCALID_PETALBURG_MART_CLERK },
+        { MAP_SLATEPORT_CITY_MART,  LOCALID_SLATEPORT_MART_CLERK },
+        { MAP_MAUVILLE_CITY_MART,   LOCALID_MAUVILLE_MART_CLERK },
+        { MAP_RUSTBORO_CITY_MART,   LOCALID_RUSTBORO_MART_CLERK },
+        { MAP_FORTREE_CITY_MART,    LOCALID_FORTREE_MART_CLERK },
+        { MAP_MOSSDEEP_CITY_MART,   LOCALID_MOSSDEEP_MART_CLERK },
+        { MAP_SOOTOPOLIS_CITY_MART, LOCALID_SOOTOPOLIS_MART_CLERK },
+        { MAP_BATTLE_FRONTIER_MART, LOCALID_FRONTIER_MART_CLERK },
+        { MAP_BATTLE_FRONTIER_MART_HNS, LOCALID_FRONTIER_MART_CLERK },
     };
 
     u8 i;
     for (i = 0; i < ARRAY_COUNT(sPokeMarts); i++)
     {
-        if (gSaveBlock1Ptr->location.mapGroup == sPokeMarts[i][0])
-        {
-            if (gSaveBlock1Ptr->location.mapNum == sPokeMarts[i][1])
-                return sPokeMarts[i][2];
-        }
+        if (gSaveBlock1Ptr->location.mapId == sPokeMarts[i].map)
+            return sPokeMarts[i].localId;
     }
     return 1;
 }
@@ -3764,10 +3832,7 @@ bool32 IsTrainerRegistered(void)
 {
     int index = GetRematchIdxByTrainerIdx(gSpecialVar_0x8004);
     if (index >= 0)
-    {
-        if (FlagGet(TRAINER_REGISTERED_FLAGS_START + index) == TRUE)
-            return TRUE;
-    }
+        return TrainerIsMatchCallRegistered(index);
     return FALSE;
 }
 
@@ -4025,7 +4090,7 @@ void GetBattlePyramidHint(void)
 // Used to avoid a potential softlock if the player respawns on Dewford with no way off
 void ResetHealLocationFromDewford(void)
 {
-    if (gSaveBlock1Ptr->lastHealLocation.mapGroup == MAP_GROUP(MAP_DEWFORD_TOWN) && gSaveBlock1Ptr->lastHealLocation.mapNum == MAP_NUM(MAP_DEWFORD_TOWN))
+    if (gSaveBlock1Ptr->lastHealLocation.mapId == MAP_DEWFORD_TOWN)
         SetLastHealLocationWarp(HEAL_LOCATION_PETALBURG_CITY);
 }
 
@@ -4059,7 +4124,7 @@ bool8 InPokemonCenter(void)
     };
 
     int i;
-    u16 map = (gSaveBlock1Ptr->location.mapGroup << 8) + gSaveBlock1Ptr->location.mapNum;
+    u32 map = (MAP_GROUP(gSaveBlock1Ptr->location.mapId) << 8) + MAP_NUM(gSaveBlock1Ptr->location.mapId);
 
     for (i = 0; sPokemonCenters[i] != MAP_UNDEFINED; i++)
     {
@@ -4453,7 +4518,7 @@ void TrySkyBattle(void)
 {
     int i;
 
-    if (B_VAR_SKY_BATTLE == 0 || B_FLAG_SKY_BATTLE == 0)
+    if (ADMG_GetFeatureBinding(ADMG_BINDING_B_VAR_SKY_BATTLE) == 0 || ADMG_GetFeatureBinding(ADMG_BINDING_B_FLAG_SKY_BATTLE) == 0)
     {
         LockPlayerFieldControls();
         ScriptContext_SetupScript(Debug_FlagsAndVarNotSetBattleConfigMessage);
@@ -4477,7 +4542,7 @@ void PreparePartyForSkyBattle(void)
     int i, participatingPokemonSlot = 0;
     u8 partyCount = CalculatePlayerPartyCount();
 
-    FlagSet(B_FLAG_SKY_BATTLE);
+    FlagSet(ADMG_GetFeatureBinding(ADMG_BINDING_B_FLAG_SKY_BATTLE));
     SavePlayerParty();
 
     for (i = 0; i < partyCount; i++)
@@ -4489,11 +4554,11 @@ void PreparePartyForSkyBattle(void)
         else
             ZeroMonData(pokemon);
     }
-    VarSet(B_VAR_SKY_BATTLE,participatingPokemonSlot);
+    VarSet(ADMG_GetFeatureBinding(ADMG_BINDING_B_VAR_SKY_BATTLE),participatingPokemonSlot);
     CompactPartySlots();
 }
 
-void GetObjectPosition(u16* xPointer, u16* yPointer, u32 localId, u32 useTemplate)
+void GetObjectPosition(u32 *xPointer, u32 *yPointer, u32 localId, u32 useTemplate)
 {
     u32 objectId;
     struct ObjectEvent* objEvent;
@@ -4578,7 +4643,7 @@ static void UIEndTask(u8 taskId)
 
 #define tState         data[0]
 #define tPartyIndex    data[1]
-#define tMove          data[2]
+#define tMove          contentIds[0]
 #define tRecoverPp     data[3]
 
 static void UIShowMoveList(u8 taskId)
@@ -4726,7 +4791,7 @@ bool8 CapeBrinkGetMoveToTeachLeadPokemon(void)
     //   to specialvar = whether a move can be taught in the first place
     u8 i, leadMonSlot, moveCount = 0;
     enum Move moveId;
-    u16 tutorFlag;
+    u32 tutorFlag;
     struct Pokemon *leadMon;
 
     leadMonSlot = GetLeadMonIndex();
@@ -4751,8 +4816,11 @@ bool8 CapeBrinkGetMoveToTeachLeadPokemon(void)
         return FALSE;
     }
 
+    bool8 taught;
+    if (!ADMG_TryReadFlag(tutorFlag, &taught))
+        return FALSE;
     StringCopy(gStringVar2, gMovesInfo[moveId].name);
-    if (FlagGet(tutorFlag) == TRUE)
+    if (taught == TRUE)
         return FALSE;
 
     for (i = 0; i < MAX_MON_MOVES; i++)
@@ -5151,9 +5219,9 @@ static const u8 sElevatorWindowAnimDuration[] = {
 void GetElevatorFloor(void)
 {
     u16 floor = 4;
-    if (gSaveBlock1Ptr->dynamicWarp.mapGroup == MAP_GROUP(MAP_ROCKET_HIDEOUT_B1F))
+    if (MAP_GROUP(gSaveBlock1Ptr->dynamicWarp.mapId) == MAP_GROUP(MAP_ROCKET_HIDEOUT_B1F))
     {
-        switch (gSaveBlock1Ptr->dynamicWarp.mapNum)
+        switch (MAP_NUM(gSaveBlock1Ptr->dynamicWarp.mapId))
         {
         case MAP_NUM(MAP_SILPH_CO_1F):
             floor = 4;
@@ -5199,9 +5267,9 @@ void GetElevatorFloor(void)
             break;
         }
     }
-    if (gSaveBlock1Ptr->dynamicWarp.mapGroup == MAP_GROUP(MAP_CELADON_CITY_DEPARTMENT_STORE_1F))
+    if (MAP_GROUP(gSaveBlock1Ptr->dynamicWarp.mapId) == MAP_GROUP(MAP_CELADON_CITY_DEPARTMENT_STORE_1F))
     {
-        switch (gSaveBlock1Ptr->dynamicWarp.mapNum)
+        switch (MAP_NUM(gSaveBlock1Ptr->dynamicWarp.mapId))
         {
         case MAP_NUM(MAP_CELADON_CITY_DEPARTMENT_STORE_1F):
             floor = 4;
@@ -5220,9 +5288,9 @@ void GetElevatorFloor(void)
             break;
         }
     }
-    if (gSaveBlock1Ptr->dynamicWarp.mapGroup == MAP_GROUP(MAP_TRAINER_TOWER_1F))
+    if (MAP_GROUP(gSaveBlock1Ptr->dynamicWarp.mapId) == MAP_GROUP(MAP_TRAINER_TOWER_1F))
     {
-        switch (gSaveBlock1Ptr->dynamicWarp.mapNum)
+        switch (MAP_NUM(gSaveBlock1Ptr->dynamicWarp.mapId))
         {
         case MAP_NUM(MAP_TRAINER_TOWER_1F):
         case MAP_NUM(MAP_TRAINER_TOWER_2F):
@@ -5248,9 +5316,9 @@ u16 InitElevatorFloorSelectMenuPos(void)
     sElevatorScroll = 0;
     sElevatorCursorPos = 0;
 
-    if (gSaveBlock1Ptr->dynamicWarp.mapGroup == MAP_GROUP(MAP_ROCKET_HIDEOUT_B1F))
+    if (MAP_GROUP(gSaveBlock1Ptr->dynamicWarp.mapId) == MAP_GROUP(MAP_ROCKET_HIDEOUT_B1F))
     {
-        switch (gSaveBlock1Ptr->dynamicWarp.mapNum)
+        switch (MAP_NUM(gSaveBlock1Ptr->dynamicWarp.mapId))
         {
         case MAP_NUM(MAP_SILPH_CO_11F):
             sElevatorScroll = 0;
@@ -5310,9 +5378,9 @@ u16 InitElevatorFloorSelectMenuPos(void)
             break;
         }
     }
-    if (gSaveBlock1Ptr->dynamicWarp.mapGroup == MAP_GROUP(MAP_CELADON_CITY_DEPARTMENT_STORE_1F))
+    if (MAP_GROUP(gSaveBlock1Ptr->dynamicWarp.mapId) == MAP_GROUP(MAP_CELADON_CITY_DEPARTMENT_STORE_1F))
     {
-        switch (gSaveBlock1Ptr->dynamicWarp.mapNum)
+        switch (MAP_NUM(gSaveBlock1Ptr->dynamicWarp.mapId))
         {
         case MAP_NUM(MAP_CELADON_CITY_DEPARTMENT_STORE_5F):
             sElevatorScroll = 0;
@@ -5336,9 +5404,9 @@ u16 InitElevatorFloorSelectMenuPos(void)
             break;
         }
     }
-    if (gSaveBlock1Ptr->dynamicWarp.mapGroup == MAP_GROUP(MAP_TRAINER_TOWER_1F))
+    if (MAP_GROUP(gSaveBlock1Ptr->dynamicWarp.mapId) == MAP_GROUP(MAP_TRAINER_TOWER_1F))
     {
-        switch (gSaveBlock1Ptr->dynamicWarp.mapNum)
+        switch (MAP_NUM(gSaveBlock1Ptr->dynamicWarp.mapId))
         {
         case MAP_NUM(MAP_TRAINER_TOWER_1F):
         case MAP_NUM(MAP_TRAINER_TOWER_2F):
@@ -5479,13 +5547,13 @@ void ForcePlayerOntoBike(void)
 {
     if (gPlayerAvatar.flags & PLAYER_AVATAR_FLAG_ON_FOOT)
         SetPlayerAvatarTransitionFlags(PLAYER_AVATAR_FLAG_ACRO_BIKE);
-    Overworld_SetSavedMusic(IS_HNS ? MUS_HG_CYCLING : IS_FRLG ? MUS_RG_CYCLING : MUS_CYCLING);
-    Overworld_ChangeMusicTo(IS_HNS ? MUS_HG_CYCLING : IS_FRLG ? MUS_RG_CYCLING : MUS_CYCLING);
+    Overworld_SetSavedMusic(IS_HNS ? MUS_HG_CYCLING : ADMG_IsFrlgContext() ? MUS_RG_CYCLING : MUS_CYCLING);
+    Overworld_ChangeMusicTo(IS_HNS ? MUS_HG_CYCLING : ADMG_IsFrlgContext() ? MUS_RG_CYCLING : MUS_CYCLING);
 }
 
 bool8 IsPlayerNotInTrainerTowerLobby(void)
 {
-    if (gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_TRAINER_TOWER_LOBBY) && gSaveBlock1Ptr->location.mapNum == MAP_NUM(MAP_TRAINER_TOWER_LOBBY))
+    if (gSaveBlock1Ptr->location.mapId == MAP_TRAINER_TOWER_LOBBY)
         return FALSE;
     else
         return TRUE;
@@ -5566,7 +5634,7 @@ void DoPokemonLeagueLightingEffect(void)
     }
     else
     {
-        if (gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_POKEMON_LEAGUE_CHAMPIONS_ROOM) && gSaveBlock1Ptr->location.mapNum == MAP_NUM(MAP_POKEMON_LEAGUE_CHAMPIONS_ROOM))
+        if (gSaveBlock1Ptr->location.mapId == MAP_POKEMON_LEAGUE_CHAMPIONS_ROOM)
         {
             data[0] = sChampionRoomLightingTimers[0];
             data[2] = 8;
@@ -5595,7 +5663,7 @@ static void Task_RunPokemonLeagueLightingEffect(u8 taskId)
         if (++data[1] == data[2])
             data[1] = 0;
 
-        if (gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_POKEMON_LEAGUE_CHAMPIONS_ROOM) && gSaveBlock1Ptr->location.mapNum == MAP_NUM(MAP_POKEMON_LEAGUE_CHAMPIONS_ROOM))
+        if (gSaveBlock1Ptr->location.mapId == MAP_POKEMON_LEAGUE_CHAMPIONS_ROOM)
         {
             data[0] = sChampionRoomLightingTimers[data[1]];
             LoadPalette(sChampionRoomLightingPalettes[data[1]], BG_PLTT_ID(7), PLTT_SIZE_4BPP);
@@ -5613,7 +5681,7 @@ static void Task_CancelPokemonLeagueLightingEffect(u8 taskId)
 {
     if (FlagGet(FLAG_TEMP_4) != FALSE)
     {
-        if (gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_POKEMON_LEAGUE_CHAMPIONS_ROOM) && gSaveBlock1Ptr->location.mapNum == MAP_NUM(MAP_POKEMON_LEAGUE_CHAMPIONS_ROOM))
+        if (gSaveBlock1Ptr->location.mapId == MAP_POKEMON_LEAGUE_CHAMPIONS_ROOM)
             LoadPalette(sChampionRoomLightingPalettes[8], BG_PLTT_ID(7), PLTT_SIZE_4BPP);
         else
             LoadPalette(sEliteFourLightingPalettes[11], BG_PLTT_ID(7), PLTT_SIZE_4BPP);
@@ -5671,7 +5739,7 @@ static enum Species SampleResortGorgeousMon(void)
     enum Species species;
     for (i = 0; i < 100; i++)
     {
-        species = (Random() % (NUM_SPECIES - 1)) + 1;
+        species = ADMG_RandomSpecies(1, NUM_SPECIES);
         if (IsSpeciesEnabled(species) == TRUE && GetSetPokedexFlag(SpeciesToNationalPokedexNum(species), 0) == TRUE)
             return species;
     }
@@ -5774,8 +5842,7 @@ static void Task_EndScreenShake(u8 taskId)
 bool8 CutMoveRuinValleyCheck(void)
 {
     if (FlagGet(FLAG_USED_CUT_ON_RUIN_VALLEY_BRAILLE) != TRUE
-     && gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_SIX_ISLAND_RUIN_VALLEY)
-     && gSaveBlock1Ptr->location.mapNum == MAP_NUM(MAP_SIX_ISLAND_RUIN_VALLEY)
+     && gSaveBlock1Ptr->location.mapId == MAP_SIX_ISLAND_RUIN_VALLEY
      && gSaveBlock1Ptr->pos.x == 24
      && gSaveBlock1Ptr->pos.y == 25
      && GetPlayerFacingDirection() == DIR_NORTH
@@ -5932,8 +5999,8 @@ void GetRegionalFormSpecies(void)
 
 void ConvertToRegionalForm(void)
 {
-    u16 oldSpecies = VarGet(VAR_TEMP_0);
-    u16 newSpecies = VarGet(VAR_TEMP_1);
+    enum Species oldSpecies = VarGet(VAR_TEMP_0);
+    enum Species newSpecies = VarGet(VAR_TEMP_1);
     u8 i;
 
     for (i = 0; i < gPartiesCount[B_TRAINER_PLAYER]; i++)

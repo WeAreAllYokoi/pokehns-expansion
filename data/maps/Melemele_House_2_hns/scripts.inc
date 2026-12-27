@@ -15,12 +15,12 @@ Alola_Pokemart_EventScript_Clerk::
 
 	.align 2
 Alola_Pokemart_Pokemart:
-	.2byte ITEM_BIG_MALASADA
-	.2byte ITEM_FRIEND_BALL
-	.2byte ITEM_NET_BALL
-	.2byte ITEM_WAVE_INCENSE
-	.2byte ITEM_LEMONADE
-	.2byte ITEM_NONE
+	.4byte ITEM_BIG_MALASADA
+	.4byte ITEM_FRIEND_BALL
+	.4byte ITEM_NET_BALL
+	.4byte ITEM_WAVE_INCENSE
+	.4byte ITEM_LEMONADE
+	.4byte ITEM_NONE
 
 Alola_Pokemart_Cook::
 	lock

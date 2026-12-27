@@ -1,8 +1,10 @@
 #include "global.h"
+#include "admg_feature_bindings.h"
 #include "battle_setup.h"
 #include "battle_pike.h"
 #include "battle_pyramid.h"
 #include "event_data.h"
+#include "admg_state.h"
 #include "event_object_movement.h"
 #include "fieldmap.h"
 #include "fishing.h"
@@ -24,6 +26,9 @@
 #include "tv.h"
 #include "wild_encounter.h"
 #include "randomizer.h"
+#include "admg_feature_policies.h"
+#include "admg_feature_settings.h"
+#include "admg_retention.h"
 #include "battle_debug.h"
 #include "battle_pike.h"
 #include "battle_pyramid.h"
@@ -121,8 +126,7 @@ bool8 CheckFeebasAtCoords(s16 x, s16 y)
     u8 route119Section = 0;
     u16 spotId;
 
-    if (gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_ROUTE119)
-     && gSaveBlock1Ptr->location.mapNum == MAP_NUM(MAP_ROUTE119))
+    if (gSaveBlock1Ptr->location.mapId == MAP_ROUTE119)
     {
         x -= MAP_OFFSET;
         y -= MAP_OFFSET;
@@ -183,6 +187,8 @@ static void FeebasSeedRng(u16 seed)
 // NUM_LAND_MONS_ENCOUNTER_SLOTS
 u32 ChooseWildMonIndex_Land(void)
 {
+    ADMG_REQUIRE_VAR_SPAN(VAR_REPEL_STEP_COUNT, 1, 0);
+
     u8 wildMonIndex = 0;
     bool8 swap = FALSE;
     u8 rand = Random() % ENCOUNTER_CHANCE_LAND_MONS_TOTAL;
@@ -256,6 +262,8 @@ u8 GetLandEncounterSlotForMatchCall(void)
 // NUM_WATER_MONS_ENCOUNTER_SLOTS
 u32 ChooseWildMonIndex_Water(void)
 {
+    ADMG_REQUIRE_VAR_SPAN(VAR_REPEL_STEP_COUNT, 1, 0);
+
     u32 wildMonIndex = 0;
     bool8 swap = FALSE;
     u8 rand = Random() % ENCOUNTER_CHANCE_WATER_MONS_TOTAL;
@@ -302,6 +310,8 @@ u8 GetWaterEncounterSlotForMatchCall(void)
 // NUM_ROCK_SMASH_MONS_ENCOUNTER_SLOTS
 u32 ChooseWildMonIndex_Rocks(void)
 {
+    ADMG_REQUIRE_VAR_SPAN(VAR_REPEL_STEP_COUNT, 1, 0);
+
     u32 wildMonIndex = 0;
     bool8 swap = FALSE;
     u8 rand = Random() % ENCOUNTER_CHANCE_ROCK_SMASH_MONS_TOTAL;
@@ -329,6 +339,8 @@ u32 ChooseWildMonIndex_Rocks(void)
 // NUM_FISHING_MONS_ENCOUNTER_SLOTS
 static u32 ChooseWildMonIndex_Fishing(u8 rod)
 {
+    ADMG_REQUIRE_VAR_SPAN(VAR_REPEL_STEP_COUNT, 1, 0);
+
     u8 wildMonIndex = 0;
     bool8 swap = FALSE;
     u8 rand = Random() % max(max(ENCOUNTER_CHANCE_FISHING_MONS_OLD_ROD_TOTAL, ENCOUNTER_CHANCE_FISHING_MONS_GOOD_ROD_TOTAL),
@@ -380,6 +392,8 @@ static u32 ChooseWildMonIndex_Fishing(u8 rod)
 
 u8 ChooseWildMonLevel(const struct WildPokemon *wildPokemon, u8 wildMonIndex, enum WildPokemonArea area)
 {
+    ADMG_REQUIRE_VAR_SPAN(VAR_REPEL_STEP_COUNT, 1, 0);
+
     u8 min;
     u8 max;
     u8 range;
@@ -427,74 +441,113 @@ u8 ChooseWildMonLevel(const struct WildPokemon *wildPokemon, u8 wildMonIndex, en
     }
 }
 
-u16 GetCurrentMapWildMonHeaderId(void)
+ADMG_NATIVE_ENTRY u32 ADMG_GetWildEncounterHeaderCount(void)
 {
-    u16 i;
+    u32 count = 0;
+    while (gWildMonHeaders[count].mapId != MAP_UNDEFINED)
+        count++;
+    return count;
+}
 
-    for (i = 0; ; i++)
+ADMG_NATIVE_ENTRY u32 ADMG_FindWildMonHeaderForMap(u32 mapId)
+{
+    u32 count = ADMG_GetWildEncounterHeaderCount();
+    u32 preferredVersion = ADMG_GetKantoVersion() + 1;
+    u32 fallback = HEADER_NONE;
+
+    for (u32 i = 0; i < count; i++)
     {
-        const struct WildPokemonHeader *wildHeader = &gWildMonHeaders[i];
-        if (wildHeader->mapGroup == MAP_GROUP(MAP_UNDEFINED))
-            break;
-
-        if (gWildMonHeaders[i].mapGroup == gSaveBlock1Ptr->location.mapGroup &&
-            gWildMonHeaders[i].mapNum == gSaveBlock1Ptr->location.mapNum)
-        {
-            if (gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_ALTERING_CAVE) &&
-                gSaveBlock1Ptr->location.mapNum == MAP_NUM(MAP_ALTERING_CAVE))
-            {
-                u16 alteringCaveId = VarGet(VAR_ALTERING_CAVE_WILD_SET);
-                if (alteringCaveId >= NUM_ALTERING_CAVE_TABLES)
-                    alteringCaveId = 0;
-
-                i += alteringCaveId;
-            }
-
+        if (gWildMonHeaders[i].mapId != mapId)
+            continue;
+        if (gWildMonHeaderVersions[i] == 0 || gWildMonHeaderVersions[i] == preferredVersion)
             return i;
-        }
+        if (fallback == HEADER_NONE)
+            fallback = i;
     }
+    return fallback;
+}
 
-    return HEADER_NONE;
+ADMG_NATIVE_ENTRY u32 GetCurrentMapWildMonHeaderId(void)
+{
+    u32 headerId = ADMG_FindWildMonHeaderForMap(gSaveBlock1Ptr->location.mapId);
+
+    if (headerId == HEADER_NONE)
+        return HEADER_NONE;
+    if (gSaveBlock1Ptr->location.mapId == MAP_ALTERING_CAVE)
+    {
+        u32 count = ADMG_GetWildEncounterHeaderCount();
+        u32 variant = VarGet(VAR_ALTERING_CAVE_WILD_SET);
+        if (variant >= NUM_ALTERING_CAVE_TABLES)
+            variant = 0;
+        return headerId + variant < count ? headerId + variant : HEADER_NONE;
+    }
+    return headerId;
+}
+
+ADMG_NATIVE_ENTRY u32 ADMG_GetTimeEncounterFallback(void)
+{
+    u32 selected = ADMG_GetFeatureSetting(ADMG_SETTING_TIME_ENCOUNTER_FALLBACK);
+    return selected < TIMES_OF_DAY_COUNT ? selected : ADMG_GetFeatureSettingDefault(ADMG_SETTING_TIME_ENCOUNTER_FALLBACK);
+}
+
+static const struct WildPokemonInfo *ADMG_EncounterInfoAt(u32 headerId, u32 timeOfDay, u32 area)
+{
+    if (headerId >= ADMG_GetWildEncounterHeaderCount() || timeOfDay >= TIMES_OF_DAY_COUNT)
+        return NULL;
+    const struct WildEncounterTypes *types = &gWildMonHeaders[headerId].encounterTypes[timeOfDay];
+    switch (area)
+    {
+    case WILD_AREA_LAND: return types->landMonsInfo;
+    case WILD_AREA_WATER: return types->waterMonsInfo;
+    case WILD_AREA_ROCKS: return types->rockSmashMonsInfo;
+    case WILD_AREA_FISHING: return types->fishingMonsInfo;
+    case WILD_AREA_HIDDEN: return types->hiddenMonsInfo;
+    default: return NULL;
+    }
 }
 
 enum TimeOfDay GetTimeOfDayForEncounters(u32 headerId, enum WildPokemonArea area)
 {
-    const struct WildPokemonInfo *wildMonInfo;
-    enum TimeOfDay timeOfDay = GetTimeOfDay();
-
-    if (!OW_TIME_OF_DAY_ENCOUNTERS)
+    if (!ADMG_GetFeaturePolicy(ADMG_POLICY_TIME_ENCOUNTERS))
         return TIME_OF_DAY_DEFAULT;
-
+    /* Battle Pike and Battle Pyramid use separate encounter tables and header indices.
+     * Return the configured fallback time before looking up ordinary map encounters. */
     if (InBattlePike() || CurrentBattlePyramidLocation() != PYRAMID_LOCATION_NONE)
-        return OW_TIME_OF_DAY_FALLBACK;
-
-    switch (area)
-    {
-    default:
-    case WILD_AREA_LAND:
-        wildMonInfo = gWildMonHeaders[headerId].encounterTypes[timeOfDay].landMonsInfo;
-        break;
-    case WILD_AREA_WATER:
-        wildMonInfo = gWildMonHeaders[headerId].encounterTypes[timeOfDay].waterMonsInfo;
-        break;
-    case WILD_AREA_ROCKS:
-        wildMonInfo = gWildMonHeaders[headerId].encounterTypes[timeOfDay].rockSmashMonsInfo;
-        break;
-    case WILD_AREA_FISHING:
-        wildMonInfo = gWildMonHeaders[headerId].encounterTypes[timeOfDay].fishingMonsInfo;
-        break;
-    case WILD_AREA_HIDDEN:
-        wildMonInfo = gWildMonHeaders[headerId].encounterTypes[timeOfDay].hiddenMonsInfo;
-        break;
-    }
-
-    if (wildMonInfo == NULL && !OW_TIME_OF_DAY_DISABLE_FALLBACK)
-        return OW_TIME_OF_DAY_FALLBACK;
-    else
-        return GenConfigTimeOfDay(timeOfDay);
+        return ADMG_GetTimeEncounterFallback();
+    enum TimeOfDay time = GenConfigTimeOfDay(GetTimeOfDay());
+    if (ADMG_EncounterInfoAt(headerId, time, area) == NULL
+     && !ADMG_GetFeaturePolicy(ADMG_POLICY_DISABLE_TIME_ENCOUNTER_FALLBACK))
+        return ADMG_GetTimeEncounterFallback();
+    return time;
 }
 
-static u8 PickWildMonNature(enum Species species)
+ADMG_NATIVE_ENTRY u32 ADMG_GetEffectiveEncounterTime(u32 headerId, u32 area)
+{
+    if (headerId >= ADMG_GetWildEncounterHeaderCount() || area > WILD_AREA_HIDDEN)
+        return 0xFFFFFFFF;
+    return GetTimeOfDayForEncounters(headerId, area);
+}
+
+ADMG_NATIVE_ENTRY const struct WildPokemonInfo *ADMG_GetEffectiveEncounterInfo(u32 headerId, u32 area)
+{
+    u32 time = ADMG_GetEffectiveEncounterTime(headerId, area);
+    return time == 0xFFFFFFFF ? NULL : ADMG_EncounterInfoAt(headerId, time, area);
+}
+
+ADMG_NATIVE_ENTRY u32 ADMG_GetWildEncounterSlotCount(u32 area)
+{
+    switch (area)
+    {
+    case WILD_AREA_LAND: return NUM_LAND_MONS_ENCOUNTER_SLOTS;
+    case WILD_AREA_WATER: return NUM_WATER_MONS_ENCOUNTER_SLOTS;
+    case WILD_AREA_ROCKS: return NUM_ROCK_SMASH_MONS_ENCOUNTER_SLOTS;
+    case WILD_AREA_FISHING: return NUM_FISHING_MONS_ENCOUNTER_SLOTS;
+    case WILD_AREA_HIDDEN: return NUM_HIDDEN_MONS_ENCOUNTER_SLOTS;
+    default: return 0;
+    }
+}
+
+static nature_t PickWildMonNature(enum Species species)
 {
     u32 nature = GetPokeblockFeederNature();
     if (nature < NUM_NATURES)
@@ -626,6 +679,8 @@ void CreateWildMon(enum Species species, u8 level)
 
 bool8 TryGenerateWildMon(const struct WildPokemonInfo *wildMonInfo, enum WildPokemonArea area, u8 flags)
 {
+    ADMG_REQUIRE_VAR_SPAN(VAR_REPEL_STEP_COUNT, 1, FALSE);
+
     u8 wildMonIndex = 0;
     u8 level;
 
@@ -689,21 +744,23 @@ bool8 TryGenerateWildMon(const struct WildPokemonInfo *wildMonInfo, enum WildPok
     {
         u16 species = wildMonInfo->wildPokemon[wildMonIndex].species;
         #if RANDOMIZER_AVAILABLE == TRUE
-        species = RandomizeWildEncounter(species, gSaveBlock1Ptr->location.mapNum, gSaveBlock1Ptr->location.mapGroup, area, wildMonIndex);
+        species = RandomizeWildEncounter(species, MAP_NUM(gSaveBlock1Ptr->location.mapId), MAP_GROUP(gSaveBlock1Ptr->location.mapId), area, wildMonIndex);
         #endif
         CreateWildMon(species, level);
     }
     return TRUE;
 }
 
-static u16 GenerateFishingWildMon(const struct WildPokemonInfo *wildMonInfo, u8 rod)
+static enum Species GenerateFishingWildMon(const struct WildPokemonInfo *wildMonInfo, u8 rod)
 {
+    ADMG_REQUIRE_VAR_SPAN(VAR_REPEL_STEP_COUNT, 1, SPECIES_NONE);
+
     u8 wildMonIndex = ChooseWildMonIndex_Fishing(rod);
     enum Species wildMonSpecies = wildMonInfo->wildPokemon[wildMonIndex].species;
     u8 level = ChooseWildMonLevel(wildMonInfo->wildPokemon, wildMonIndex, WILD_AREA_FISHING);
 
     #if RANDOMIZER_AVAILABLE == TRUE
-    wildMonSpecies = RandomizeWildEncounter(wildMonSpecies, gSaveBlock1Ptr->location.mapNum, gSaveBlock1Ptr->location.mapGroup, WILD_AREA_FISHING, wildMonIndex);
+    wildMonSpecies = RandomizeWildEncounter(wildMonSpecies, MAP_NUM(gSaveBlock1Ptr->location.mapId), MAP_GROUP(gSaveBlock1Ptr->location.mapId), WILD_AREA_FISHING, wildMonIndex);
     #endif
 
     UpdateChainFishingStreak();
@@ -722,6 +779,8 @@ static bool8 EncounterOddsCheck(u16 encounterRate)
 // Returns true if it will try to create a wild encounter.
 static u32 WildEncounterOdds(u32 encounterRate, bool8 ignoreAbility)
 {
+    ADMG_REQUIRE_VAR_SPAN(VAR_REPEL_STEP_COUNT, 1, FALSE);
+
     encounterRate *= 16;
     if (TestPlayerAvatarFlags(PLAYER_AVATAR_FLAG_MACH_BIKE | PLAYER_AVATAR_FLAG_ACRO_BIKE))
         encounterRate = encounterRate * 80 / 100;
@@ -776,8 +835,7 @@ static bool8 AllowWildCheckOnNewMetatile(void)
 
 bool8 AreLegendariesInSootopolisPreventingEncounters(void)
 {
-    if (gSaveBlock1Ptr->location.mapGroup != MAP_GROUP(MAP_SOOTOPOLIS_CITY)
-     || gSaveBlock1Ptr->location.mapNum != MAP_NUM(MAP_SOOTOPOLIS_CITY))
+    if (gSaveBlock1Ptr->location.mapId != MAP_SOOTOPOLIS_CITY)
     {
         return FALSE;
     }
@@ -846,7 +904,7 @@ bool8 StandardWildEncounter(u16 curMetatileBehavior, u16 prevMetatileBehavior)
 
             if (TryStartRoamerEncounter())
             {
-                roamer = &gSaveBlock1Ptr->roamer[gEncounteredRoamerIndex];
+                roamer = GetRoamer(gEncounteredRoamerIndex);
                 if (!IsWildLevelAllowedByRepel(roamer->level))
                     return FALSE;
 
@@ -897,7 +955,7 @@ bool8 StandardWildEncounter(u16 curMetatileBehavior, u16 prevMetatileBehavior)
 
             if (TryStartRoamerEncounter())
             {
-                roamer = &gSaveBlock1Ptr->roamer[gEncounteredRoamerIndex];
+                roamer = GetRoamer(gEncounteredRoamerIndex);
                 if (!IsWildLevelAllowedByRepel(roamer->level))
                     return FALSE;
 
@@ -1120,6 +1178,8 @@ bool8 DoesCurrentMapHaveFishingMons(void)
 
 void FishingWildEncounter(u8 rod)
 {
+    ADMG_REQUIRE_VAR_SPAN(VAR_REPEL_STEP_COUNT, 1);
+
     enum Species species;
     u32 headerId;
     s16 x, y;
@@ -1146,8 +1206,10 @@ void FishingWildEncounter(u8 rod)
     BattleSetup_StartWildBattle();
 }
 
-u16 GetLocalWildMon(bool8 *isWaterMon)
+u32 GetLocalWildMon(bool8 *isWaterMon)
 {
+    ADMG_REQUIRE_VAR_SPAN(VAR_REPEL_STEP_COUNT, 1, SPECIES_NONE);
+
     u32 headerId;
     enum TimeOfDay timeOfDay;
     const struct WildPokemonInfo *landMonsInfo;
@@ -1188,8 +1250,10 @@ u16 GetLocalWildMon(bool8 *isWaterMon)
     }
 }
 
-u16 GetLocalWaterMon(void)
+u32 GetLocalWaterMon(void)
 {
+    ADMG_REQUIRE_VAR_SPAN(VAR_REPEL_STEP_COUNT, 1, SPECIES_NONE);
+
     u32 headerId = GetCurrentMapWildMonHeaderId();
     enum TimeOfDay timeOfDay;
 
@@ -1244,6 +1308,8 @@ bool8 UpdateRepelCounter(void)
 
 bool8 IsWildLevelAllowedByRepel(u8 wildLevel)
 {
+    ADMG_REQUIRE_VAR_SPAN(VAR_REPEL_STEP_COUNT, 1, FALSE);
+
     u8 i;
 
     if (!REPEL_STEP_COUNT)
@@ -1401,10 +1467,10 @@ bool8 TryDoDoubleWildBattle(void)
     if (GetSafariZoneFlag()
       || (WE_DOUBLE_WILD_REQUIRE_2_MONS && GetMonsStateToDoubles() != PLAYER_HAS_TWO_USABLE_MONS))
         return FALSE;
-    if (FollowerNPCIsBattlePartner() && FNPC_FLAG_PARTNER_WILD_BATTLES != 0
-     && (FNPC_FLAG_PARTNER_WILD_BATTLES == FNPC_ALWAYS || FlagGet(FNPC_FLAG_PARTNER_WILD_BATTLES)) && FNPC_NPC_FOLLOWER_WILD_BATTLE_VS_2 == TRUE)
+    if (FollowerNPCIsBattlePartner() && ADMG_GetFeatureBinding(ADMG_BINDING_FNPC_FLAG_PARTNER_WILD_BATTLES) != 0
+     && (ADMG_GetFeatureBinding(ADMG_BINDING_FNPC_FLAG_PARTNER_WILD_BATTLES) == FNPC_ALWAYS || FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_FNPC_FLAG_PARTNER_WILD_BATTLES))) && FNPC_NPC_FOLLOWER_WILD_BATTLE_VS_2 == TRUE)
         return TRUE;
-    else if (FlagGet(WE_FLAG_FORCE_DOUBLE_WILD))
+    else if (FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_WE_FLAG_FORCE_DOUBLE_WILD)))
         return TRUE;
     else if (RandomPercentage(RNG_NONE, WE_DOUBLE_WILD_CHANCE))
         return TRUE;
@@ -1431,3 +1497,39 @@ bool32 MapHasNoEncounterData(void)
 {
     return (GetCurrentMapWildMonHeaderId() == HEADER_NONE);
 }
+
+ADMG_RETAIN_FUNCTION(ADMG_GetWildEncounterHeaderCount);
+ADMG_RETAIN_FUNCTION(ADMG_FindWildMonHeaderForMap);
+ADMG_RETAIN_FUNCTION(GetCurrentMapWildMonHeaderId);
+ADMG_RETAIN_FUNCTION(ADMG_GetEffectiveEncounterTime);
+ADMG_RETAIN_FUNCTION(ADMG_GetEffectiveEncounterInfo);
+ADMG_RETAIN_FUNCTION(ADMG_GetWildEncounterSlotCount);
+ADMG_RETAIN_FUNCTION(ADMG_GetTimeEncounterFallback);
+
+ADMG_NATIVE_ENTRY u32 ADMG_FindWildEncounterHeader(u32 mapId)
+{
+    return ADMG_FindWildMonHeaderForMap(mapId);
+}
+ADMG_RETAIN_FUNCTION(ADMG_FindWildEncounterHeader);
+
+/* Generate an enemy Pokémon using the current map, encounter area and effective time,
+ * without scheduling a battle. The creation path clears both opponent parties
+ * before writing opponent A's first slot.
+ * Fishing reuses the static generator's slot and level selection and chain-fishing updates. */
+ADMG_NATIVE_ENTRY u32 ADMG_GenerateEffectiveEncounter(u32 area, u32 rod)
+{
+    if (area > WILD_AREA_FISHING || (area == WILD_AREA_FISHING && rod > SUPER_ROD))
+        return SPECIES_NONE;
+    const struct WildPokemonInfo *info = ADMG_GetEffectiveEncounterInfo(GetCurrentMapWildMonHeaderId(), area);
+    if (info == NULL || info->wildPokemon == NULL)
+        return SPECIES_NONE;
+    if (area == WILD_AREA_FISHING)
+        return GenerateFishingWildMon(info, rod);
+    if (!TryGenerateWildMon(info, area, 0))
+        return SPECIES_NONE;
+    return GetMonData(&gParties[B_TRAINER_OPPONENT_A][0], MON_DATA_SPECIES);
+}
+ADMG_RETAIN_FUNCTION(ADMG_GenerateEffectiveEncounter);
+
+ADMG_RETAIN_FUNCTION(GetLocalWildMon);
+ADMG_RETAIN_FUNCTION(GetLocalWaterMon);

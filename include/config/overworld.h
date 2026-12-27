@@ -2,20 +2,71 @@
 #define GUARD_CONFIG_OVERWORLD_H
 
 // Movement config
-#define OW_RUNNING_INDOORS          GEN_LATEST  // In Gen4+, players are allowed to run indoors.
-#define SLOW_MOVEMENT_ON_STAIRS     TRUE       // If enabled, the player will move slower up/down stairs like in FR
+#define ADMG_DEFAULT_OW_RUNNING_INDOORS          GEN_LATEST  // In Gen4+, players are allowed to run indoors.
+#define OW_RUNNING_INDOORS ADMG_CONFIG_EXTRA(OW_RUNNING_INDOORS)
+#define ADMG_DEFAULT_SLOW_MOVEMENT_ON_STAIRS     TRUE       // If enabled, the player will move slower up/down stairs like in FR
+#define SLOW_MOVEMENT_ON_STAIRS ADMG_CONFIG_EXTRA(SLOW_MOVEMENT_ON_STAIRS)
 
 // Other settings
-#define OW_POISON_DAMAGE                GEN_3      // In Gen4, Pokémon no longer faint from Poison in the overworld. In Gen5+, they no longer take damage at all.
-#define OW_DOUBLE_APPROACH_WITH_ONE_MON FALSE      // If enabled, you can be spotted by two trainers at the same time even if you only have one eligible Pokémon in your party.
-#define OW_HIDE_REPEAT_MAP_POPUP        TRUE       // If enabled, map popups will not appear if entering a map with the same Map Section Id as the last.
-#define OW_WHITEOUT_CUTSCENE            GEN_LATEST // In Gen4+, whiting out shows an additional message and post whiteout event script cutscene with a healing NPC. (While this change was also in FRLG, for the sake of simplicity, setting this to GEN_3 will result in RSE behavior.)
-#define OW_DEFOG_FIELD_MOVE             FALSE      // If enabled, Defog can be used as a Field Move as seen in DPPt.
-#define OW_ROCK_CLIMB_FIELD_MOVE        FALSE      // If enabled, Rock Climb can be used as a Field Move as seen in DPPt.
-#define OW_CHOOSE_FROM_PC_AND_PARTY     TRUE       // If enabled, NPCs like move tutors or trainers asking for trade will let you pick a Pokémon from your PC or party instead of just your party
-#define OW_ROCK_SMASH_ITEMS             GEN_3      // From Gen4, using Rock Smash on rocks can yield items. From Gen6, using Rock Smash on rocks yields items with updated mechanics. Configure loot tables in src/data/rock_smash_items.h
-#define OW_ROCK_SMASH_ITEMS_USE_DEFAULT_CHANCE    10   // Only used when OW_ROCK_SMASH_ITEMS is set to GEN_4, assume the default value for rock smash item chance (0) means this number instead. Setting this config to 0 means no rock will give items unless given an explicit item chance
+#define ADMG_DEFAULT_OW_POISON_DAMAGE                GEN_3      // In Gen4, Pokémon no longer faint from Poison in the overworld. In Gen5+, they no longer take damage at all.
+#define OW_POISON_DAMAGE ADMG_CONFIG_EXTRA(OW_POISON_DAMAGE)
+#define ADMG_DEFAULT_OW_DOUBLE_APPROACH_WITH_ONE_MON FALSE      // If enabled, you can be spotted by two trainers at the same time even if you only have one eligible Pokémon in your party.
+#define OW_DOUBLE_APPROACH_WITH_ONE_MON ADMG_CONFIG_EXTRA(OW_DOUBLE_APPROACH_WITH_ONE_MON)
+#define ADMG_DEFAULT_OW_HIDE_REPEAT_MAP_POPUP        TRUE       // If enabled, map popups will not appear if entering a map with the same Map Section Id as the last.
+#define OW_HIDE_REPEAT_MAP_POPUP ADMG_CONFIG_EXTRA(OW_HIDE_REPEAT_MAP_POPUP)
+#define ADMG_DEFAULT_OW_WHITEOUT_CUTSCENE            GEN_LATEST // In Gen4+, whiting out shows an additional message and post whiteout event script cutscene with a healing NPC. (While this change was also in FRLG, for the sake of simplicity, setting this to GEN_3 will result in RSE behavior.)
+#define OW_WHITEOUT_CUTSCENE ADMG_CONFIG_EXTRA(OW_WHITEOUT_CUTSCENE)
+#define ADMG_DEFAULT_OW_DEFOG_FIELD_MOVE             FALSE      // If enabled, Defog can be used as a Field Move as seen in DPPt.
+#define OW_DEFOG_FIELD_MOVE ADMG_CONFIG_EXTRA(OW_DEFOG_FIELD_MOVE)
+#define ADMG_DEFAULT_OW_ROCK_CLIMB_FIELD_MOVE        FALSE      // If enabled, Rock Climb can be used as a Field Move as seen in DPPt.
+#define OW_ROCK_CLIMB_FIELD_MOVE ADMG_CONFIG_EXTRA(OW_ROCK_CLIMB_FIELD_MOVE)
+#define ADMG_DEFAULT_OW_CHOOSE_FROM_PC_AND_PARTY     TRUE       // If enabled, NPCs like move tutors or trainers asking for trade will let you pick a Pokémon from your PC or party instead of just your party
+#define OW_CHOOSE_FROM_PC_AND_PARTY ADMG_CONFIG_EXTRA(OW_CHOOSE_FROM_PC_AND_PARTY)
+#define ADMG_DEFAULT_OW_ROCK_SMASH_ITEMS             GEN_3      // From Gen4, using Rock Smash on rocks can yield items. From Gen6, using Rock Smash on rocks yields items with updated mechanics. Configure loot tables in src/data/rock_smash_items.h
+#define OW_ROCK_SMASH_ITEMS ADMG_CONFIG_EXTRA(OW_ROCK_SMASH_ITEMS)
+#define ADMG_DEFAULT_OW_ROCK_SMASH_ITEMS_USE_DEFAULT_CHANCE    10   // Only used when OW_ROCK_SMASH_ITEMS is set to GEN_4, assume the default value for rock smash item chance (0) means this number instead. Setting this config to 0 means no rock will give items unless given an explicit item chance
+#define OW_ROCK_SMASH_ITEMS_USE_DEFAULT_CHANCE ADMG_CONFIG_EXTRA(OW_ROCK_SMASH_ITEMS_USE_DEFAULT_CHANCE)
 
+// Kanto version whose data is used where FireRed and LeafGreen share a map; a mod sets it at run time.
+#define KANTO_VERSION_FIRERED  0
+#define KANTO_VERSION_LEAFGREEN 1
+#ifdef LEAFGREEN
+#define OW_KANTO_VERSION KANTO_VERSION_LEAFGREEN
+#else
+#define OW_KANTO_VERSION KANTO_VERSION_FIRERED
+#endif
+
+// Which badge set unlocks HMs in an FRLG context.
+#define KANTO_HM_BADGES_KANTO  0   // Use Kanto's badge order.
+#define KANTO_HM_BADGES_EITHER 1   // A move unlocks with the Kanto badge or the Hoenn badge.
+#define KANTO_HM_BADGES_HOENN  2   // Use Hoenn's badge order.
+#define OW_KANTO_HM_BADGES KANTO_HM_BADGES_KANTO
+
+// Whether Saffron's fan club keeps its own fan state or shares Lilycove's.
+#define KANTO_FAN_CLUB_SEPARATE 0   // Saffron tracks its fans in Kanto's own variables.
+#define KANTO_FAN_CLUB_SHARED   1   // Saffron and Lilycove share one fan counter.
+#define OW_KANTO_FAN_CLUB KANTO_FAN_CLUB_SEPARATE
+
+// Whether map previews show in a Kanto context independently of the map previews policy.
+#define KANTO_MAP_PREVIEWS_FOLLOW_POLICY 0   // Use the map previews policy.
+#define KANTO_MAP_PREVIEWS_ON            1   // Show map previews in Kanto.
+#define OW_KANTO_MAP_PREVIEWS KANTO_MAP_PREVIEWS_ON
+
+// Which credits roll after Kanto's Hall of Fame.
+#define KANTO_CREDITS_KANTO   0   // FireRed's own credits.
+#define KANTO_CREDITS_EMERALD 1   // Emerald's credits.
+#define OW_KANTO_CREDITS KANTO_CREDITS_KANTO
+
+// Which roamer Celio's Network Machine event starts in a Kanto context.
+#define KANTO_ROAMER_KANTO   0   // FireRed's beast roams Kanto.
+#define KANTO_ROAMER_EMERALD 1   // Latias or Latios roams Hoenn.
+#define OW_KANTO_ROAMER KANTO_ROAMER_KANTO
+
+// Whose Pokédex and badges the START menu, the save window, the title menu and the Trainer Card's POKéDEX line go by, and
+// whether the Pokédex lists Kanto's Pokémon before the National Pokédex.
+#define MENU_REGIONS_BOTH  0   // Hoenn's and Kanto's.
+#define MENU_REGIONS_HOENN 1   // Hoenn's only.
+#define OW_MENU_REGIONS MENU_REGIONS_BOTH
 
 // Item Obtain Description Box
 #define OW_ITEM_DESCRIPTIONS_OFF        0   // never show descriptions
@@ -28,11 +79,16 @@
 #define GEN_6_ORAS GEN_COUNT + 1
 
 // PC settings
-#define OW_PC_PRESS_B               GEN_LATEST // In Gen4, pressing B when holding a Pokémon is equivalent to placing it. In Gen3, it gives the "You're holding a Pokémon!" error.
-#define OW_PC_JAPAN_WALDA_ICONS     TRUE       // In the US release of Emerald, the Cross, Bolt, and Plusle icons for Walda's wallpapers were left blank from the Japan release. Setting this to TRUE will restore them.
-#define OW_PC_HEAL                  GEN_LATEST // In Gen8+, Pokémon are not healed when deposited in the PC.
-#define OW_PC_MOVE_ORDER            GEN_LATEST // Starting in Gen4, the order of options in the PC menu change.
-#define OW_PC_RELEASE_ITEM          GEN_LATEST // In Gen8+, Pokémon that get released with a held item return it to the bag.
+#define ADMG_DEFAULT_OW_PC_PRESS_B               GEN_LATEST // In Gen4, pressing B when holding a Pokémon is equivalent to placing it. In Gen3, it gives the "You're holding a Pokémon!" error.
+#define OW_PC_PRESS_B ADMG_CONFIG_EXTRA(OW_PC_PRESS_B)
+#define ADMG_DEFAULT_OW_PC_JAPAN_WALDA_ICONS     TRUE       // In the US release of Emerald, the Cross, Bolt, and Plusle icons for Walda's wallpapers were left blank from the Japan release. Setting this to TRUE will restore them.
+#define OW_PC_JAPAN_WALDA_ICONS ADMG_CONFIG_EXTRA(OW_PC_JAPAN_WALDA_ICONS)
+#define ADMG_DEFAULT_OW_PC_HEAL                  GEN_LATEST // In Gen8+, Pokémon are not healed when deposited in the PC.
+#define OW_PC_HEAL ADMG_CONFIG_EXTRA(OW_PC_HEAL)
+#define ADMG_DEFAULT_OW_PC_MOVE_ORDER            GEN_LATEST // Starting in Gen4, the order of options in the PC menu change.
+#define OW_PC_MOVE_ORDER ADMG_CONFIG_EXTRA(OW_PC_MOVE_ORDER)
+#define ADMG_DEFAULT_OW_PC_RELEASE_ITEM          GEN_LATEST // In Gen8+, Pokémon that get released with a held item return it to the bag.
+#define OW_PC_RELEASE_ITEM ADMG_CONFIG_EXTRA(OW_PC_RELEASE_ITEM)
 #define OW_PC_RELEASE_EGGS          TRUE       // If TRUE, Eggs can be released from the PC just like Pokémon.
 
 #define OW_BERRY_MUTATIONS             FALSE      // If enabled, Berry plants can mutate based on berries planted next to them.
@@ -55,26 +111,39 @@
 #define OGC_FAST  1
 #define OGC_SMALL 2
 
-#define OW_POKEMON_OBJECT_EVENTS       TRUE       // Adds Object Event fields for every species. Can be used for NPCs using the OBJ_EVENT_GFX_SPECIES macro (eg. OBJ_EVENT_GFX_SPECIES(BULBASAUR))
-#define OW_SUBSTITUTE_PLACEHOLDER      TRUE       // Use a substitute OW for Pokémon that are missing overworld sprites
-#define OW_LARGE_OW_SUPPORT            TRUE       // If TRUE, adds a small amount of overhead to OW code so that large (48x48, 64x64) OWs will display correctly under bridges, etc.
-#define OW_PKMN_OBJECTS_SHARE_PALETTES FALSE      // [WIP!! NOT ALL PALETTES HAVE BEEN ADJUSTED FOR THIS!!] If TRUE, follower palettes are taken from battle sprites.
-#define OW_GFX_COMPRESS                OGC_SMALL  // Adds support for compressed OW graphics, (Also compresses Pokémon follower graphics).
+#define ADMG_DEFAULT_OW_POKEMON_OBJECT_EVENTS       TRUE       // Adds Object Event fields for every species. Can be used for NPCs using the OBJ_EVENT_GFX_SPECIES macro (eg. OBJ_EVENT_GFX_SPECIES(BULBASAUR))
+#define OW_POKEMON_OBJECT_EVENTS ADMG_CONFIG_EXTRA(OW_POKEMON_OBJECT_EVENTS)
+#define ADMG_DEFAULT_OW_SUBSTITUTE_PLACEHOLDER      TRUE       // Use a substitute OW for Pokémon that are missing overworld sprites
+#define OW_SUBSTITUTE_PLACEHOLDER ADMG_CONFIG_EXTRA(OW_SUBSTITUTE_PLACEHOLDER)
+#define ADMG_DEFAULT_OW_LARGE_OW_SUPPORT            TRUE       // If TRUE, adds a small amount of overhead to OW code so that large (48x48, 64x64) OWs will display correctly under bridges, etc.
+#define OW_LARGE_OW_SUPPORT ADMG_CONFIG_EXTRA(OW_LARGE_OW_SUPPORT)
+#define ADMG_DEFAULT_OW_PKMN_OBJECTS_SHARE_PALETTES FALSE      // [WIP!! NOT ALL PALETTES HAVE BEEN ADJUSTED FOR THIS!!] If TRUE, follower palettes are taken from battle sprites.
+#define OW_PKMN_OBJECTS_SHARE_PALETTES ADMG_CONFIG_EXTRA(OW_PKMN_OBJECTS_SHARE_PALETTES)
+#define OW_GFX_COMPRESS                OGC_NONE   // Adds support for compressed OW graphics, (Also compresses Pokémon follower graphics).
                                                   // IMPORTANT: Gfx compressed with  OGC_SMALL are loaded into VRAM to avoid continous decompression.
                                                   // If you require more VRAM or want to use a lot of overworld Pokémon at once, you should set this config to OGC_NONE or OGC_FAST.
                                                   // Compressed gfx are incompatible with non-power-of-two sprite sizes:
                                                   // (You should not use 48x48 sprites/tables for compressed gfx)
                                                   // 16x32, 32x32, 64x64 etc are fine
-#define OW_MON_WANDER_WALK             TRUE       // If true, OW Pokémon with MOVEMENT_TYPE_WANDER will walk-in-place in between steps.
+                                                  // Run "make clean" after changing it: the build's tools read it too.
+                                                  // A .gba needs OGC_SMALL to fit in 32 MiB (tools/admg101/BUILDING.md).
+#define ADMG_DEFAULT_OW_MON_WANDER_WALK             TRUE       // If true, OW Pokémon with MOVEMENT_TYPE_WANDER will walk-in-place in between steps.
+#define OW_MON_WANDER_WALK ADMG_CONFIG_EXTRA(OW_MON_WANDER_WALK)
 // Follower Pokémon
-#define OW_FOLLOWERS_ENABLED           TRUE      // Enables follower Pokémon, HGSS style. Requires OW_POKEMON_OBJECT_EVENTS. Note that additional scripting may be required for them to be fully supported!
-#define OW_FOLLOWERS_BOBBING           TRUE       // If TRUE, follower Pokémon will bob up and down during their idle & walking animations
-#define OW_FOLLOWERS_POKEBALLS         TRUE       // If TRUE, follower Pokémon will emerge from the Poké Ball they are stored in, instead of a normal Poké Ball
+#define ADMG_DEFAULT_OW_FOLLOWERS_ENABLED           TRUE      // Enables follower Pokémon, HGSS style. Requires OW_POKEMON_OBJECT_EVENTS. Note that additional scripting may be required for them to be fully supported!
+#define OW_FOLLOWERS_ENABLED ADMG_CONFIG_EXTRA(OW_FOLLOWERS_ENABLED)
+#define ADMG_DEFAULT_OW_FOLLOWERS_BOBBING           TRUE       // If TRUE, follower Pokémon will bob up and down during their idle & walking animations
+#define OW_FOLLOWERS_BOBBING ADMG_CONFIG_EXTRA(OW_FOLLOWERS_BOBBING)
+#define ADMG_DEFAULT_OW_FOLLOWERS_POKEBALLS         TRUE       // If TRUE, follower Pokémon will emerge from the Poké Ball they are stored in, instead of a normal Poké Ball
+#define OW_FOLLOWERS_POKEBALLS ADMG_CONFIG_EXTRA(OW_FOLLOWERS_POKEBALLS)
 #define OW_FOLLOWERS_WEATHER_FORMS     FALSE      // If TRUE, Castform and Cherrim gain FORM_CHANGE_OVERWORLD_WEATHER, which will make them transform in the overworld based on the weather.
-#define OW_FOLLOWERS_COPY_WILD_PKMN    FALSE      // If TRUE, follower Pokémon that know Transform or have Illusion/Imposter will copy wild Pokémon at random.
-#define OW_BATTLE_ONLY_FORMS           TRUE       // If TRUE, loads overworld sprites for battle-only forms like Mega Evos. Requires OW_POKEMON_OBJECT_EVENTS.
+#define ADMG_DEFAULT_OW_FOLLOWERS_COPY_WILD_PKMN    FALSE      // If TRUE, follower Pokémon that know Transform or have Illusion/Imposter will copy wild Pokémon at random.
+#define OW_FOLLOWERS_COPY_WILD_PKMN ADMG_CONFIG_EXTRA(OW_FOLLOWERS_COPY_WILD_PKMN)
+#define ADMG_DEFAULT_OW_BATTLE_ONLY_FORMS           TRUE       // If TRUE, loads overworld sprites for battle-only forms like Mega Evos. Requires OW_POKEMON_OBJECT_EVENTS.
+#define OW_BATTLE_ONLY_FORMS ADMG_CONFIG_EXTRA(OW_BATTLE_ONLY_FORMS)
 #define B_FLAG_FOLLOWERS_DISABLED      14         // Enables / Disables followers by using a flag. Helpful to disable followers for a period of time.
-#define OW_FOLLOWERS_SCRIPT_MOVEMENT   FALSE      // If TRUE, follower Pokémon only go back to their Poké Ball if a non-player collides with them by setting the FLAG_SAFE_FOLLOWER_MOVEMENT flag by default.
+#define ADMG_DEFAULT_OW_FOLLOWERS_SCRIPT_MOVEMENT   FALSE      // If TRUE, follower Pokémon only go back to their Poké Ball if a non-player collides with them by setting the FLAG_SAFE_FOLLOWER_MOVEMENT flag by default.
+#define OW_FOLLOWERS_SCRIPT_MOVEMENT ADMG_CONFIG_EXTRA(OW_FOLLOWERS_SCRIPT_MOVEMENT)
 // Follower Pokémon Restrictions
 // If set, the only Pokémon allowed to follow you will be those matching species, met location, and/or met level; These accept vars, too: VAR_TEMP_1, etc
 // For examples, see "docs/tutorials/how_to_new_pokemon.md"
@@ -83,35 +152,54 @@
 #define OW_FOLLOWERS_ALLOWED_MET_LOC (0)
 
 // Out-of-battle Ability effects
-#define OW_SYNCHRONIZE_NATURE       GEN_LATEST // In Gen8+, if a Pokémon with Synchronize leads the party, wild Pokémon will always have their same Nature as opposed to the 50% chance in previous games. Gift Pokémon excluded.
+#define ADMG_DEFAULT_OW_SYNCHRONIZE_NATURE       GEN_LATEST // With a Synchronize lead, GEN_8 always matches wild and roaming Pokémon's natures
+// Earlier settings give wild Pokémon a 50% chance; other encounter types follow sSynchronizeModes
+// Settings above GEN_8 don't apply Synchronize
+#define OW_SYNCHRONIZE_NATURE ADMG_CONFIG_EXTRA(OW_SYNCHRONIZE_NATURE)
                                                // In USUM (here GEN_7), if a Pokémon with Synchronize leads the party, gift Pokémon will always have their same Nature regardless of their Egg Group.
                                                // In ORAS (here GEN_6), if a Pokémon with Synchronize leads the party, gift Pokémon from the No Eggs Discovered Egg Group will always have their same Nature.
-#define OW_SUPER_LUCK               GEN_LATEST // In Gen8+, if a Pokémon with Super Luck is leading the party, the wild held item rate is increased to 60%/20%.
-#define OW_INFILTRATOR              GEN_LATEST // In Gen8+, if a Pokémon with Infiltrator is leading the party, the wild encounter rate is halved.
-#define OW_HARVEST                  GEN_LATEST // In Gen8+, if a Pokémon with Harvest is leading the party, there is a 50% chance to encounter a Grass-type Pokémon.
-#define OW_LIGHTNING_ROD            GEN_LATEST // In Gen8+, if a Pokémon with Lightning Rod is leading the party, there is a 50% chance to encounter an Electric-type Pokémon.
-#define OW_STORM_DRAIN              GEN_LATEST // In Gen8+, if a Pokémon with Storm Drain is leading the party, there is a 50% chance to encounter a Water-type Pokémon.
-#define OW_FLASH_FIRE               GEN_LATEST // In Gen8+, if a Pokémon with Flash Fire is leading the party, there is a 50% chance to encounter a Fire-type Pokémon.
+#define ADMG_DEFAULT_OW_SUPER_LUCK               GEN_LATEST // In Gen8+, if a Pokémon with Super Luck is leading the party, the wild held item rate is increased to 60%/20%.
+#define OW_SUPER_LUCK ADMG_CONFIG_EXTRA(OW_SUPER_LUCK)
+#define ADMG_DEFAULT_OW_INFILTRATOR              GEN_LATEST // In Gen8+, if a Pokémon with Infiltrator is leading the party, the wild encounter rate is halved.
+#define OW_INFILTRATOR ADMG_CONFIG_EXTRA(OW_INFILTRATOR)
+#define ADMG_DEFAULT_OW_HARVEST                  GEN_LATEST // In Gen8+, if a Pokémon with Harvest is leading the party, there is a 50% chance to encounter a Grass-type Pokémon.
+#define OW_HARVEST ADMG_CONFIG_EXTRA(OW_HARVEST)
+#define ADMG_DEFAULT_OW_LIGHTNING_ROD            GEN_LATEST // In Gen8+, if a Pokémon with Lightning Rod is leading the party, there is a 50% chance to encounter an Electric-type Pokémon.
+#define OW_LIGHTNING_ROD ADMG_CONFIG_EXTRA(OW_LIGHTNING_ROD)
+#define ADMG_DEFAULT_OW_STORM_DRAIN              GEN_LATEST // In Gen8+, if a Pokémon with Storm Drain is leading the party, there is a 50% chance to encounter a Water-type Pokémon.
+#define OW_STORM_DRAIN ADMG_CONFIG_EXTRA(OW_STORM_DRAIN)
+#define ADMG_DEFAULT_OW_FLASH_FIRE               GEN_LATEST // In Gen8+, if a Pokémon with Flash Fire is leading the party, there is a 50% chance to encounter a Fire-type Pokémon.
+#define OW_FLASH_FIRE ADMG_CONFIG_EXTRA(OW_FLASH_FIRE)
 
 // These defines only make a distinction for OW_ALTERED_TIME_RATIO
 #define GEN_8_PLA                       GEN_COUNT + 2
 #define TIME_DEBUG                      GEN_COUNT + 3
 
 // Time
-#define OW_TIMES_OF_DAY                 GEN_LATEST   // Different generations have the times of day change at different times.
+#define ADMG_DEFAULT_OW_TIMES_OF_DAY                 GEN_LATEST   // Different generations have the times of day change at different times.
+#define OW_TIMES_OF_DAY ADMG_CONFIG_EXTRA(OW_TIMES_OF_DAY)
 #define OW_USE_FAKE_RTC                 FALSE        // When TRUE, seconds on the in-game clock will only advance once every 60 playTimeVBlanks (every 60 frames).
-#define OW_ALTERED_TIME_RATIO           GEN_LATEST   // In GEN_8_PLA, the time in game moves forward 60 seconds for every second in the RTC. In GEN_9, it is 20 seconds. TIME_DEBUG is 1:1, and meant for debugging purposes. This has no effect if OW_USE_FAKE_RTC is FALSE.
+#define ADMG_DEFAULT_OW_ALTERED_TIME_RATIO           GEN_LATEST   // In GEN_8_PLA, the time in game moves forward 60 seconds for every second in the RTC. In GEN_9, it is 20 seconds. TIME_DEBUG is 1:1, and meant for debugging purposes. This has no effect if OW_USE_FAKE_RTC is FALSE.
+#define OW_ALTERED_TIME_RATIO ADMG_CONFIG_EXTRA(OW_ALTERED_TIME_RATIO)
 #define OW_TIME_OF_DAY_ENCOUNTERS       TRUE         // If TRUE, will allow the user to define and use different encounter tables based on the time of day.
 #define OW_TIME_OF_DAY_DISABLE_FALLBACK FALSE        // If TRUE, if the encounter table for a specific map and time is empty, the area will have no encounters instead of falling back to the vanilla map and time.
 #define OW_TIME_OF_DAY_FALLBACK         TIME_DAY     // The time of day that encounter tables fall back to. If you set OW_TIMES_OF_DAY to GEN_3, change this to TIME_DAY or you won't have any encounters!
 
 // Lighting
-#define OW_SHADOW_INTENSITY             4       // Ranges from 0 to 16, where 0 is fully transparent and 16 is black.
-#define OW_OBJECT_SUBPRIORITY           148     // The higher the value, the farther back compared to other sprites. Shadows should be behind object events.
-#define OW_ENABLE_DNS                   TRUE    // If set to TRUE, the overworld will be tinted depending on time of day.
+#define ADMG_DEFAULT_OW_SHADOW_INTENSITY             4       // Ranges from 0 to 16, where 0 is fully transparent and 16 is black.
+#define OW_SHADOW_INTENSITY ADMG_CONFIG_EXTRA(OW_SHADOW_INTENSITY)
+#define ADMG_DEFAULT_OW_OBJECT_SUBPRIORITY           148     // The higher the value, the farther back compared to other sprites. Shadows should be behind object events.
+#define OW_OBJECT_SUBPRIORITY ADMG_CONFIG_EXTRA(OW_OBJECT_SUBPRIORITY)
+#define ADMG_DEFAULT_OW_ENABLE_DNS                   TRUE    // If set to TRUE, the overworld will be tinted depending on time of day.
+#define OW_ENABLE_DNS ADMG_CONFIG_EXTRA(OW_ENABLE_DNS)
+#define ADMG_DEFAULT_OW_DROUGHT_DARK_AT_NIGHT        TRUE    // If TRUE, drought keeps the tint of the time of day. If FALSE, a map with drought looks like day at any hour.
+#define OW_DROUGHT_DARK_AT_NIGHT ADMG_CONFIG_EXTRA(OW_DROUGHT_DARK_AT_NIGHT)
+#define ADMG_DEFAULT_OW_LIGHTNING_SOFT               TRUE    // If TRUE, lightning lightens the map and keeps its colors. If FALSE, it flashes in the original game's strong contrast.
+#define OW_LIGHTNING_SOFT ADMG_CONFIG_EXTRA(OW_LIGHTNING_SOFT)
 
 // Object Event Shadows
-#define OW_OBJECT_VANILLA_SHADOWS      FALSE    // When FALSE, every object in the overworld has a shadow. WARNING: This means every object will take up two sprites instead of one. When TRUE, an object's shadow is only shown when jumping.
+#define ADMG_DEFAULT_OW_OBJECT_VANILLA_SHADOWS      FALSE    // When FALSE, every object in the overworld has a shadow. WARNING: This means every object will take up two sprites instead of one. When TRUE, an object's shadow is only shown when jumping.
+#define OW_OBJECT_VANILLA_SHADOWS ADMG_CONFIG_EXTRA(OW_OBJECT_VANILLA_SHADOWS)
 
 // Overworld flags
 // To use the following features in scripting, replace the 0s with the flag ID you're assigning it to.
@@ -121,10 +209,12 @@
 #define OW_FLAG_NO_COLLISION        FLAG_COLLISION  // If this flag is set, the player will be able to walk over tiles with collision. Mainly intended for debugging purposes.
 #define OW_FLAG_POKE_RIDER          0  // If this flag is set, the player will be able to use fly from the Pokenav Region Map and the Town Map key item by pressing 'R' on a city/location they are able to fly to.
 
-#define BATTLE_PYRAMID_RANDOM_ENCOUNTERS    FALSE    // If set to TRUE, battle pyramid Pokemon will be generated randomly based on the round's challenge instead of hardcoded in src/data/battle_frontier/battle_pyramid_level_50_wild_mons.h (or open_level_wild_mons.h)
+#define ADMG_DEFAULT_BATTLE_PYRAMID_RANDOM_ENCOUNTERS    FALSE    // If set to TRUE, battle pyramid Pokémon will be generated randomly based on the round's challenge instead of hardcoded in src/data/battle_frontier/battle_pyramid_level_50_wild_mons.h (or open_level_wild_mons.h)
+#define BATTLE_PYRAMID_RANDOM_ENCOUNTERS ADMG_CONFIG_EXTRA(BATTLE_PYRAMID_RANDOM_ENCOUNTERS)
 
 // Map pop-up config
-#define OW_POPUP_GENERATION        GEN_3    // Different generations display location names in overworld pop-ups differently.
+#define ADMG_DEFAULT_OW_POPUP_GENERATION        GEN_3    // Different generations display location names in overworld pop-ups differently.
+#define OW_POPUP_GENERATION ADMG_CONFIG_EXTRA(OW_POPUP_GENERATION)
                                             // Only choices are GEN_3 and GEN_5, all others will default to Gen3 pop-ups.
                                             // Due to changes in project scope, as detailed in docs/team_procedures/scope.md,
                                             // no other overworld popups will be implemented in expansion.
@@ -139,28 +229,35 @@
 #define OW_POPUP_BW_COLOR_WHITE    1   // White pop-up from W2
 
 // Configuration
-#define OW_POPUP_BW_COLOR          OW_POPUP_BW_COLOR_BLACK  // B2W2 use different colors for their map pop-ups.
-#define OW_POPUP_BW_TIME_MODE      OW_POPUP_BW_TIME_NONE    // Determines what type of time is shown.
-#define OW_POPUP_BW_ALPHA_BLEND    FALSE                    // Enables alpha blending/transparency for the pop-ups. Mainly intended to be used with the black color option.
+#define ADMG_DEFAULT_OW_POPUP_BW_COLOR          OW_POPUP_BW_COLOR_BLACK  // B2W2 use different colors for their map pop-ups.
+#define OW_POPUP_BW_COLOR ADMG_CONFIG_EXTRA(OW_POPUP_BW_COLOR)
+#define ADMG_DEFAULT_OW_POPUP_BW_TIME_MODE      OW_POPUP_BW_TIME_NONE    // Determines what type of time is shown.
+#define OW_POPUP_BW_TIME_MODE ADMG_CONFIG_EXTRA(OW_POPUP_BW_TIME_MODE)
+#define ADMG_DEFAULT_OW_POPUP_BW_ALPHA_BLEND    FALSE                    // Enables alpha blending/transparency for the pop-ups. Mainly intended to be used with the black color option.
+#define OW_POPUP_BW_ALPHA_BLEND ADMG_CONFIG_EXTRA(OW_POPUP_BW_ALPHA_BLEND)
                                                             // Setting this to TRUE will cause graphical errors with the Day Night System enabled.
                                                             // It will also cause minor visual glitches of shadow and reflection sprites adjusting their transparency when the pop-up disappear
 
 // Pokémon Center
-#define OW_IGNORE_EGGS_ON_HEAL           GEN_LATEST         // In Gen 4+, the nurse in the Pokémon Center does not heal Eggs on healing machine.
-#define OW_UNION_DISABLE_CHECK           FALSE              // When TRUE, the nurse does not inform the player if there is a trainer waiting in the Union Room. This speeds up the loading of the Pokémon Center.
+#define ADMG_DEFAULT_OW_IGNORE_EGGS_ON_HEAL           GEN_LATEST         // In Gen 4+, the nurse in the Pokémon Center does not heal Eggs on healing machine.
+#define OW_IGNORE_EGGS_ON_HEAL ADMG_CONFIG_EXTRA(OW_IGNORE_EGGS_ON_HEAL)
+#define ADMG_DEFAULT_OW_UNION_DISABLE_CHECK           FALSE              // When TRUE, the nurse does not inform the player if there is a trainer waiting in the Union Room. This speeds up the loading of the Pokémon Center.
+#define OW_UNION_DISABLE_CHECK ADMG_CONFIG_EXTRA(OW_UNION_DISABLE_CHECK)
 #define OW_FLAG_MOVE_UNION_ROOM_CHECK    0                  // If this flag is set, the game will only check if players are in the Union Room while healing Pokémon, and not when players enter the Pokémon Center. This speeds up the loading of the Pokémon Center. This is ignored if OW_UNION_DISABLE_CHECK is TRUE.
 
 // Berry Blender
-#define BERRY_BLENDER_THROW_ALL_BERRIES_AT_ONCE TRUE        // This is a small little addition, that basically speeds up the animation where all players' berries are thrown into the blender. Self-explanatory I hope!
+#define ADMG_DEFAULT_BERRY_BLENDER_THROW_ALL_BERRIES_AT_ONCE TRUE        // Throw all players' berries into the blender together to shorten the animation
+#define BERRY_BLENDER_THROW_ALL_BERRIES_AT_ONCE ADMG_CONFIG_EXTRA(BERRY_BLENDER_THROW_ALL_BERRIES_AT_ONCE)
 
 // Trainer Rematches
 // NOTE: this header is included from constants/global.h *before* IS_HNS is
 // defined, so test the raw build define here instead.
 #ifdef POKEMON_HNS
-#define OW_REMATCH_BADGE_COUNT      3 // After Whitney
+#define ADMG_DEFAULT_OW_REMATCH_BADGE_COUNT      3 // After Whitney
 #else
-#define OW_REMATCH_BADGE_COUNT      5 // Number of badges necessary before the match call or vs seeker features allow rematches
+#define ADMG_DEFAULT_OW_REMATCH_BADGE_COUNT      5 // Number of badges necessary before the match call or vs seeker features allow rematches
 #endif
+#define OW_REMATCH_BADGE_COUNT ADMG_CONFIG_EXTRA(OW_REMATCH_BADGE_COUNT)
 
 // Ambient Cries
 // Constants
@@ -171,20 +268,34 @@
                                             // Overworld Wild Encounters will play ambient cries based on their location relative to the player.
 
 // Configuration
-#define OW_AMBIENT_CRIES                OW_AMBIENT_CRIES_VANILLA // Selects how ambient cries are played, if at all. As in vanilla, no matter what is chosen, cries will not play if the player is not on a map with Land or Water encounter tables.
+#define ADMG_DEFAULT_OW_AMBIENT_CRIES                OW_AMBIENT_CRIES_VANILLA // Selects how ambient cries are played, if at all. As in vanilla, no matter what is chosen, cries will not play if the player is not on a map with Land or Water encounter tables.
+#define OW_AMBIENT_CRIES ADMG_CONFIG_EXTRA(OW_AMBIENT_CRIES)
 
 
 // Daily Seed
-#define OW_USE_DAILY_SEED_FOR_VANILLA_VARIABLES     FALSE // If TRUE, use daily seed to compute mirage island chance and lottery corner tickets.
+#define ADMG_DEFAULT_OW_USE_DAILY_SEED_FOR_VANILLA_VARIABLES     FALSE // If TRUE, use daily seed to compute mirage island chance and lottery corner tickets.
+#define OW_USE_DAILY_SEED_FOR_VANILLA_VARIABLES ADMG_CONFIG_EXTRA(OW_USE_DAILY_SEED_FOR_VANILLA_VARIABLES)
                                                           // This has a side effect of removing the deterministic/anti save scumming aspect of the mirage island randomisation
 
 // Script Config
-#define OW_CHECK_FOR_TOTAL_EVS TRUE        // If FALSE, givemon and createmon will not check for total EVs when generating a new Pokemon
+#define ADMG_DEFAULT_OW_CHECK_FOR_TOTAL_EVS TRUE        // If FALSE, givemon and createmon will not check for total EVs when generating a new Pokemon
+#define OW_CHECK_FOR_TOTAL_EVS ADMG_CONFIG_EXTRA(OW_CHECK_FOR_TOTAL_EVS)
 
 // Safari Config
-#define OW_ALLOW_SAFARI_SAVING FALSE    // If TRUE, Safari data will be added to the savefile and you will be allowed to save during safaris
-#define OW_DISABLE_POKEFEEDERS IS_FRLG  // Make pokefeeders unusable but free 160 bytes of EWRAM (or save data if OW_ALLOW_SAFARI_SAVING if TRUE), TRUE by default for FRLG because there is no pokefeeders in that game
-#define OW_ALLOW_CRITICAL_CAPTURE_SAFARI TRUE // If TRUE, critical capture can occur during safaris (you still need the general critical capture config B_CRITICAL_CAPTURE to be enabled)
-#define OW_POKEFEEDER_FORCE_NATURE_CHANCE 80 // Percentage chance for an active pokefeeder in range to affect the nature of the encountered Pokemon
+#define ADMG_DEFAULT_OW_ALLOW_SAFARI_SAVING FALSE    // If TRUE, you can save during safaris, and the save keeps your steps, balls and feeders
+#define OW_ALLOW_SAFARI_SAVING ADMG_CONFIG_EXTRA(OW_ALLOW_SAFARI_SAVING)
+#define ADMG_DEFAULT_OW_DISABLE_POKEFEEDERS IS_FRLG  // Make pokefeeders unusable, TRUE by default for FRLG because there is no pokefeeders in that game
+#define OW_DISABLE_POKEFEEDERS ADMG_CONFIG_EXTRA(OW_DISABLE_POKEFEEDERS)
+#define ADMG_DEFAULT_OW_ALLOW_CRITICAL_CAPTURE_SAFARI TRUE // If TRUE, critical capture can occur during safaris (you still need the general critical capture config B_CRITICAL_CAPTURE to be enabled)
+#define OW_ALLOW_CRITICAL_CAPTURE_SAFARI ADMG_CONFIG_EXTRA(OW_ALLOW_CRITICAL_CAPTURE_SAFARI)
+#define ADMG_DEFAULT_OW_POKEFEEDER_FORCE_NATURE_CHANCE 80 // Percentage chance for an active pokefeeder in range to affect the nature of the encountered Pokemon
+#define OW_POKEFEEDER_FORCE_NATURE_CHANCE ADMG_CONFIG_EXTRA(OW_POKEFEEDER_FORCE_NATURE_CHANCE)
+
+// Character creation
+#define ADMG_DEFAULT_OW_CHARACTER_CREATION FALSE // If TRUE, players can put together their own character instead of playing as Brendan or May.
+#define OW_CHARACTER_CREATION ADMG_CONFIG_EXTRA(OW_CHARACTER_CREATION)
+
+// Cluster Trainer Card
+#define OW_FLAG_CLUSTER_TRAINER_CARD 0 // If bound to a set flag, the player's Emerald Trainer Card shows Hoenn's badges, Kanto's or both, and takes looks from mods. Link cards don't change.
 
 #endif // GUARD_CONFIG_OVERWORLD_H

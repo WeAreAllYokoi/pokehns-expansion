@@ -1,4 +1,5 @@
 #include "global.h"
+#include "admg_feature_bindings.h"
 #include "battle.h"
 #include "battle_anim.h"
 #include "battle_controllers.h"
@@ -28,7 +29,7 @@ void ActivateTera(enum BattlerId battler)
         && IsOnPlayerSide(battler)
         && !(IsDoubleBattle() && !IsPartnerMonFromSameTrainer(battler)))
     {
-        FlagClear(B_FLAG_TERA_ORB_CHARGED);
+        FlagClear(ADMG_GetFeatureBinding(ADMG_BINDING_B_FLAG_TERA_ORB_CHARGED));
     }
 
     // Execute battle script.
@@ -60,9 +61,9 @@ void ApplyBattlerVisualsForTeraAnim(enum BattlerId battler)
 // Returns whether the Tera Orb is charged.
 bool32 IsTeraOrbCharged(void)
 {
-    if (FlagGet(B_FLAG_TERA_ORB_NO_COST) || B_TERA_ORB_ALWAYS_CHARGED)
+    if (FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_B_FLAG_TERA_ORB_NO_COST)) || B_TERA_ORB_ALWAYS_CHARGED)
         return TRUE;
-    return FlagGet(B_FLAG_TERA_ORB_CHARGED);
+    return FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_B_FLAG_TERA_ORB_CHARGED));
 }
 
 // Returns whether a battler can Terastallize.
@@ -118,15 +119,15 @@ enum Type GetBattlerTeraType(enum BattlerId battler)
 // Uses up a type's Stellar boost.
 void ExpendTypeStellarBoost(enum BattlerId battler, enum Type type)
 {
-    if (type < 32 && gBattleMons[battler].species != SPECIES_TERAPAGOS_STELLAR) // avoid OOB access
-        gBattleStruct->stellarBoostFlags[GetBattlerTrainer(battler)] |= 1u << type;
+    if (type <= LAST_ADDED_TYPE && gBattleMons[battler].species != SPECIES_TERAPAGOS_STELLAR) // avoid OOB access
+        gBattleStruct->stellarBoostFlags[GetBattlerTrainer(battler)] |= 1ull << type;
 }
 
 // Checks whether a type's Stellar boost has been expended.
 bool32 IsTypeStellarBoosted(enum BattlerId battler, enum Type type)
 {
-    if (type < 32) // avoid OOB access
-        return !(gBattleStruct->stellarBoostFlags[GetBattlerTrainer(battler)] & (1u << type));
+    if (type <= LAST_ADDED_TYPE) // avoid OOB access
+        return !(gBattleStruct->stellarBoostFlags[GetBattlerTrainer(battler)] & (1ull << type));
     else
         return FALSE;
 }

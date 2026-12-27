@@ -4,8 +4,10 @@
 #include "difficulty.h"
 #include "constants/battle_partner.h"
 
-void FillPartnerParty(u16 trainerId);
-enum TrainerClassID GetPartnerClass(u16 trainerId);
-void GetInGamePartnerName(u8 *dst, u16 trainerId);
+/* Internal admission only; no team-policy calls, party writes or saved state. */
+bool8 ADMG_TryAdmitPartnerParty(u32 trainerId);
+void FillPartnerParty(enum TrainerId trainerId);
+enum TrainerClassID GetPartnerClass(enum TrainerId trainerId);
+void GetInGamePartnerName(u8 *dst, enum TrainerId trainerId);
 
 #endif // BATTLE_PARTNER_H

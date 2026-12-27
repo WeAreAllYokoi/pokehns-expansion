@@ -1,10 +1,19 @@
 #include "global.h"
+#include "admg_feature_bindings.h"
+#include "admg_feature_policies.h"
+#include "admg_region_menus.h"
+#include "admg_trainer_actor.h"
+#include "admg_state.h"
+#include "admg_native.h"
+#include "script.h"
+#include "admg_trainer.h"
 #include "malloc.h"
 #include "apprentice.h"
 #include "battle.h"
 #include "battle_ai_util.h"
 #include "battle_anim.h"
 #include "battle_controllers.h"
+#include "config/pokedex_plus_hgss.h"
 #include "battle_message.h"
 #include "battle_partner.h"
 #include "battle_pike.h"
@@ -17,6 +26,7 @@
 #include "daycare.h"
 #include "dexnav.h"
 #include "event_data.h"
+#include "admg_state.h"
 #include "event_object_movement.h"
 #include "evolution_scene.h"
 #include "field_player_avatar.h"
@@ -84,7 +94,9 @@
 
 extern enum Item gSpecialVar_ItemId;
 
-#define FRIENDSHIP_EVO_THRESHOLD ((P_FRIENDSHIP_EVO_THRESHOLD >= GEN_8) ? 160 : 220)
+// Store a marker in species data so ADMG_GetFriendshipEvoThreshold can read the setting at runtime
+// The configured threshold is 160 from Gen 8 onward and 220 before that; explicit thresholds stay unchanged
+#define FRIENDSHIP_EVO_THRESHOLD ADMG_FRIENDSHIP_EVO_THRESHOLD_CONFIGURED
 
 static const u32 sShinyOddsTable[] = { 8, 16, 32, 64, 128 };
 
@@ -106,17 +118,12 @@ struct SpeciesItem
 };
 
 static u16 CalculateBoxMonChecksum(struct BoxPokemon *boxMon);
-static u16 CalculateBoxMonChecksumDecrypt(struct BoxPokemon *boxMon);
-static u16 CalculateBoxMonChecksumReencrypt(struct BoxPokemon *boxMon);
-static union PokemonSubstruct *GetSubstruct(struct BoxPokemon *boxMon, u32 personality, enum SubstructType substructType);
-static void EncryptBoxMon(struct BoxPokemon *boxMon);
-static void DecryptBoxMon(struct BoxPokemon *boxMon);
 static void Task_PlayMapChosenOrBattleBGM(u8 taskId);
 void TrySpecialOverworldEvo();
 
 EWRAM_DATA static u8 sLearningMoveTableID = 0;
 EWRAM_DATA u8 gPartiesCount[MAX_BATTLE_TRAINERS] = {0};
-EWRAM_DATA struct Pokemon gParties[MAX_BATTLE_TRAINERS][PARTY_SIZE] = {0};
+NATIVE_DATA struct Pokemon gParties[MAX_BATTLE_TRAINERS][PARTY_SIZE] = {0};
 EWRAM_DATA struct Pokemon gPlayerPartyBackup[PARTY_SIZE] = {0};
 EWRAM_DATA struct SpriteTemplate gMultiuseSpriteTemplate = {0};
 EWRAM_DATA static struct MonSpritesGfxManager *sMonSpritesGfxManagers[MON_SPR_GFX_MANAGERS_COUNT] = {NULL};
@@ -2368,25 +2375,7 @@ const struct NatureInfo gNaturesInfo[NUM_NATURES] =
 #include "data/pokemon/trainer_class_lookups.h"
 #include "data/pokemon/experience_tables.h"
 
-#if P_LVL_UP_LEARNSETS >= GEN_9
-#include "data/pokemon/level_up_learnsets/gen_9.h" // Scarlet/Violet
-#elif P_LVL_UP_LEARNSETS >= GEN_8
-#include "data/pokemon/level_up_learnsets/gen_8.h" // Sword/Shield
-#elif P_LVL_UP_LEARNSETS >= GEN_7
-#include "data/pokemon/level_up_learnsets/gen_7.h" // Ultra Sun/Ultra Moon
-#elif P_LVL_UP_LEARNSETS >= GEN_6
-#include "data/pokemon/level_up_learnsets/gen_6.h" // Omega Ruby/Alpha Sapphire
-#elif P_LVL_UP_LEARNSETS >= GEN_5
-#include "data/pokemon/level_up_learnsets/gen_5.h" // Black 2/White 2
-#elif P_LVL_UP_LEARNSETS >= GEN_4
-#include "data/pokemon/level_up_learnsets/gen_4.h" // HeartGold/SoulSilver
-#elif P_LVL_UP_LEARNSETS >= GEN_3
-#include "data/pokemon/level_up_learnsets/gen_3.h" // Ruby/Sapphire/Emerald
-#elif P_LVL_UP_LEARNSETS >= GEN_2
-#include "data/pokemon/level_up_learnsets/gen_2.h" // Crystal
-#elif P_LVL_UP_LEARNSETS >= GEN_1
-#include "data/pokemon/level_up_learnsets/gen_1.h" // Yellow
-#endif
+// Level-up learnsets are included with the species tables in data/pokemon/species_info.h
 
 #include "data/pokemon/teachable_learnsets.h"
 #include "data/pokemon/egg_moves.h"
@@ -2640,27 +2629,27 @@ UNUSED static const struct BoxPokemon sBoxPokemonConstantsFit =
     .language = NUM_LANGUAGES - 1,
     .hiddenNatureModifier = NUM_NATURES - 1,
     .compressedStatus = ARRAY_COUNT(sCompressedStatuses) - 1,
-    .secure.substructs[0].type0 = {
+    .secure.type0 = {
         .species = NUM_SPECIES - 1,
         .teraType = NUMBER_OF_MON_TYPES - 1,
         .heldItem = ITEMS_COUNT - 1,
         .pokeball = POKEBALL_COUNT - 1,
     },
-    .secure.substructs[1].type1 = {
+    .secure.type1 = {
         .move1 = MOVES_COUNT_ALL - 1,
         .move2 = MOVES_COUNT_ALL - 1,
         .move3 = MOVES_COUNT_ALL - 1,
         .move4 = MOVES_COUNT_ALL - 1,
     },
-    .secure.substructs[2].type2 = {
-        .hpEV = MAX_PER_STAT_EVS,
-        .attackEV = MAX_PER_STAT_EVS,
-        .defenseEV = MAX_PER_STAT_EVS,
-        .speedEV = MAX_PER_STAT_EVS,
-        .spAttackEV = MAX_PER_STAT_EVS,
-        .spDefenseEV = MAX_PER_STAT_EVS,
+    .secure.type2 = {
+        .hpEV = MAX_PER_STAT_EVS_ANY_CAP,
+        .attackEV = MAX_PER_STAT_EVS_ANY_CAP,
+        .defenseEV = MAX_PER_STAT_EVS_ANY_CAP,
+        .speedEV = MAX_PER_STAT_EVS_ANY_CAP,
+        .spAttackEV = MAX_PER_STAT_EVS_ANY_CAP,
+        .spDefenseEV = MAX_PER_STAT_EVS_ANY_CAP,
     },
-    .secure.substructs[3].type3 = {
+    .secure.type3 = {
         .metLocation = min(MAPSEC_COUNT, min(METLOC_SPECIAL_EGG, min(METLOC_IN_GAME_TRADE, METLOC_FATEFUL_ENCOUNTER))),
         .metLevel = MAX_LEVEL,
         .metGame = NUM_VERSIONS, // NOTE: NUM_VERSIONS is inclusive!
@@ -2777,13 +2766,15 @@ void CreateMonWithIVs(struct Pokemon *mon, enum Species species, u8 level, u32 p
 
 bool32 ComputePlayerShinyOdds(u32 personality, u32 value)
 {
-    if (FlagGet(P_FLAG_FORCE_NO_SHINY))
+    ADMG_REQUIRE_VAR_SPAN(VAR_REPEL_STEP_COUNT, 1, FALSE);
+
+    if (FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_P_FLAG_FORCE_NO_SHINY)))
         return FALSE;
 
-    if (FlagGet(P_FLAG_FORCE_SHINY))
+    if (FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_P_FLAG_FORCE_SHINY)))
         return TRUE;
 
-    if (P_ONLY_OBTAINABLE_SHINIES && (CurrentBattlePyramidLocation() != PYRAMID_LOCATION_NONE || (FlagGet(WE_FLAG_NO_CATCHING))))
+    if (P_ONLY_OBTAINABLE_SHINIES && (CurrentBattlePyramidLocation() != PYRAMID_LOCATION_NONE || (FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_WE_FLAG_NO_CATCHING)))))
         return FALSE;
 
     if (P_NO_SHINIES_WITHOUT_POKEBALLS && !HasAtLeastOnePokeBall() && FlagGet(FLAG_SYS_POKEDEX_GET))
@@ -2925,7 +2916,6 @@ void CreateBoxMon(struct BoxPokemon *boxMon, enum Species species, u8 level, u32
 
     checksum = CalculateBoxMonChecksum(boxMon);
     SetBoxMonData(boxMon, MON_DATA_CHECKSUM, &checksum);
-    EncryptBoxMon(boxMon);
     SetBoxMonData(boxMon, MON_DATA_IS_SHINY, &isShiny);
     StringCopy(speciesName, GetSpeciesName(species));
     SetBoxMonData(boxMon, MON_DATA_NICKNAME, speciesName);
@@ -2978,7 +2968,7 @@ static void CleanIncompatibleGenderSpecies(enum Species species, u8 *gender)
         *gender = MON_GENDER_RANDOM;
 }
 
-u32 GetMonPersonality(enum Species species, u8 gender, u8 nature, u8 unownLetter)
+u32 GetMonPersonality(enum Species species, u8 gender, nature_t nature, u8 unownLetter)
 {
     u32 personality, actualLetter;
 
@@ -3023,6 +3013,16 @@ void CreateMonWithIVsPersonality(struct Pokemon *mon, enum Species species, u8 l
     SetMonData(mon, MON_DATA_IVS, &ivs);
     CalculateMonStats(mon);
     GiveMonInitialMoveset(mon);
+}
+
+// An opponent may Dynamax or Terastallize unless its data says not to, and these records don't hold a choice
+static void BlockAiDynamaxAndTera(struct Pokemon *mon)
+{
+    u32 dynamaxLevel = BLOCK_AI_DYNAMAX;
+    enum Type teraType = TYPE_MYSTERY;
+
+    SetMonData(mon, MON_DATA_DYNAMAX_LEVEL, &dynamaxLevel);
+    SetMonData(mon, MON_DATA_TERA_TYPE, &teraType);
 }
 
 void CreateBattleTowerMon(struct Pokemon *mon, struct BattleTowerPokemon *src)
@@ -3075,6 +3075,7 @@ void CreateBattleTowerMon(struct Pokemon *mon, struct BattleTowerPokemon *src)
     SetMonData(mon, MON_DATA_SPATK_IV, &value);
     value = src->spDefenseIV;
     SetMonData(mon, MON_DATA_SPDEF_IV, &value);
+    BlockAiDynamaxAndTera(mon);
     MonRestorePP(mon);
     CalculateMonStats(mon);
 }
@@ -3137,11 +3138,12 @@ void CreateBattleTowerMon_HandleLevel(struct Pokemon *mon, struct BattleTowerPok
     SetMonData(mon, MON_DATA_SPATK_IV, &value);
     value = src->spDefenseIV;
     SetMonData(mon, MON_DATA_SPDEF_IV, &value);
+    BlockAiDynamaxAndTera(mon);
     MonRestorePP(mon);
     CalculateMonStats(mon);
 }
 
-void CreateApprenticeMon(struct Pokemon *mon, const struct Apprentice *src, u8 monId)
+void CreateApprenticeMon(struct Pokemon *mon, const struct Apprentice *src, enum TrainerId monId)
 {
     s32 i;
     u16 evAmount;
@@ -3167,6 +3169,7 @@ void CreateApprenticeMon(struct Pokemon *mon, const struct Apprentice *src, u8 m
     language = src->language;
     SetMonData(mon, MON_DATA_LANGUAGE, &language);
     SetMonData(mon, MON_DATA_OT_NAME, GetApprenticeNameInLanguage(src->id, language));
+    BlockAiDynamaxAndTera(mon);
     CalculateMonStats(mon);
 }
 
@@ -3268,46 +3271,21 @@ void CreateEnemyEventMon(void)
     CreateEventMon(&gParties[B_TRAINER_OPPONENT_A][0], species, level, personality, OTID_STRUCT_PLAYER_ID);
     if (itemId)
     {
-        u8 heldItem[2];
-        heldItem[0] = itemId;
-        heldItem[1] = itemId >> 8;
-        SetMonData(&gParties[B_TRAINER_OPPONENT_A][0], MON_DATA_HELD_ITEM, heldItem);
+        u32 heldItem;
+        heldItem = itemId;
+        SetMonData(&gParties[B_TRAINER_OPPONENT_A][0], MON_DATA_HELD_ITEM, &heldItem);
     }
     SetNuzlockeChecks();
 }
 
 static u16 CalculateBoxMonChecksum(struct BoxPokemon *boxMon)
 {
+    const u16 *halfwords = (const u16 *)&boxMon->secure;
     u32 checksum = 0;
 
-    for (u32 i = 0; i < ARRAY_COUNT(boxMon->secure.raw); i++)
-        checksum += boxMon->secure.raw[i] + (boxMon->secure.raw[i] >> 16);
-
-    return checksum;
-}
-
-static u16 CalculateBoxMonChecksumDecrypt(struct BoxPokemon *boxMon)
-{
-    u32 checksum = 0;
-
-    for (u32 i = 0; i < ARRAY_COUNT(boxMon->secure.raw); i++)
-    {
-        boxMon->secure.raw[i] ^= (boxMon->otId ^ boxMon->personality);
-        checksum += boxMon->secure.raw[i] + (boxMon->secure.raw[i] >> 16);
-    }
-
-    return checksum;
-}
-
-static u16 CalculateBoxMonChecksumReencrypt(struct BoxPokemon *boxMon)
-{
-    u32 checksum = 0;
-
-    for (u32 i = 0; i < ARRAY_COUNT(boxMon->secure.raw); i++)
-    {
-        checksum += boxMon->secure.raw[i] + (boxMon->secure.raw[i] >> 16);
-        boxMon->secure.raw[i] ^= (boxMon->otId ^ boxMon->personality);
-    }
+    STATIC_ASSERT(sizeof(boxMon->secure) % 2 == 0, boxMonSubstructsAreHalfwords);
+    for (u32 i = 0; i < sizeof(boxMon->secure) / 2; i++)
+        checksum += halfwords[i];
 
     return checksum;
 }
@@ -3326,7 +3304,7 @@ void CalculateMonStatsCont(struct Pokemon *mon, bool32 updateSpeedStat)
     s32 level = GetLevelFromMonExp(mon);
     s32 newMaxHP;
 
-    u8 nature = GetMonData(mon, MON_DATA_HIDDEN_NATURE);
+    nature_t nature = GetMonData(mon, MON_DATA_HIDDEN_NATURE);
 
     if (FlagGet(FLAG_LIMIT_TO_50) == TRUE && level != 50)
         level = 50;
@@ -3358,7 +3336,7 @@ void CalculateMonStatsCont(struct Pokemon *mon, bool32 updateSpeedStat)
         u32 baseStat = equalizedBst ? equalizedBst : GetSpeciesBaseStat(species, i);
         s32 n = (((2 * baseStat + iv[i] + ev[i] / 4) * level) / 100) + 5;
         n = ModifyStatByNature(nature, n, i);
-        if (B_FRIENDSHIP_BOOST == TRUE)
+        if (GetConfig(B_FRIENDSHIP_BOOST) == TRUE)
             n = n + ((n * 10 * friendship) / (MAX_FRIENDSHIP * 100));
         SetMonData(mon, MON_DATA_MAX_HP + i, &n);
     }
@@ -3439,12 +3417,25 @@ u8 GetLevelFromBoxMonExp(struct BoxPokemon *boxMon)
     return level - 1;
 }
 
-u16 GiveMoveToMon(struct Pokemon *mon, enum Move move)
+enum Move GiveMoveToMon(struct Pokemon *mon, enum Move move)
 {
     return GiveMoveToBoxMon(&mon->box, move);
 }
 
-u16 GiveMoveToBoxMon(struct BoxPokemon *boxMon, enum Move move)
+ADMG_NATIVE_ENTRY const struct Fusion *ADMG_GetFusionTable(u32 species)
+{
+    return species < NUM_SPECIES ? gFusionTablePointers[species] : NULL;
+}
+
+// Recheck move-based forms after move edits outside battle
+// TryRevertPartyMonFormChange handles the battle-end check
+void ADMG_UpdateMoveForm(struct BoxPokemon *boxMon)
+{
+    if (!gMain.inBattle)
+        TryBoxMonFormChange(boxMon, FORM_CHANGE_MOVE);
+}
+
+enum Move GiveMoveToBoxMon(struct BoxPokemon *boxMon, enum Move move)
 {
     s32 i;
     for (i = 0; i < MAX_MON_MOVES; i++)
@@ -3455,6 +3446,7 @@ u16 GiveMoveToBoxMon(struct BoxPokemon *boxMon, enum Move move)
             u32 pp = GetMovePP(move);
             SetBoxMonData(boxMon, MON_DATA_MOVE1 + i, &move);
             SetBoxMonData(boxMon, MON_DATA_PP1 + i, &pp);
+            ADMG_UpdateMoveForm(boxMon);
             return move;
         }
         if (existingMove == move)
@@ -3463,7 +3455,7 @@ u16 GiveMoveToBoxMon(struct BoxPokemon *boxMon, enum Move move)
     return MON_HAS_MAX_MOVES;
 }
 
-u16 GiveMoveToBattleMon(struct BattlePokemon *mon, enum Move move)
+enum Move GiveMoveToBattleMon(struct BattlePokemon *mon, enum Move move)
 {
     s32 i;
 
@@ -3490,6 +3482,7 @@ void SetBoxMonMoveSlot(struct BoxPokemon *mon, enum Move move, enum MoveSlot slo
     SetBoxMonData(mon, MON_DATA_MOVE1 + slot, &move);
     u32 pp = GetMovePP(move);
     SetBoxMonData(mon, MON_DATA_PP1 + slot, &pp);
+    ADMG_UpdateMoveForm(mon);
 }
 
 static void SetMonMoveSlot_KeepPP(struct Pokemon *mon, enum Move move, enum MoveSlot slot)
@@ -3711,6 +3704,7 @@ void DeleteFirstMoveAndGiveMoveToMon(struct Pokemon *mon, enum Move move)
         SetMonData(mon, MON_DATA_MOVE1 + i, &moves[i]);
         SetMonData(mon, MON_DATA_PP1 + i, &pp[i]);
     }
+    ADMG_UpdateMoveForm(&mon->box);
 
     SetMonData(mon, MON_DATA_PP_BONUSES, &ppBonuses);
 }
@@ -3802,7 +3796,7 @@ enum Species GetUnownSpeciesId(u32 personality)
     return unownLetter + SPECIES_UNOWN_B - 1;
 }
 
-void SetMultiuseSpriteTemplateToPokemon(enum Species speciesTag, enum BattlerPosition battlerPosition)
+void SetMultiuseSpriteTemplateToPokemon(enum Species species, enum BattlerPosition battlerPosition)
 {
     if (gMonSpritesGfxPtr != NULL)
         gMultiuseSpriteTemplate = gMonSpritesGfxPtr->templates[battlerPosition];
@@ -3813,17 +3807,14 @@ void SetMultiuseSpriteTemplateToPokemon(enum Species speciesTag, enum BattlerPos
     else
         gMultiuseSpriteTemplate = gBattlerSpriteTemplates[battlerPosition];
 
-    gMultiuseSpriteTemplate.paletteTag = speciesTag;
+    gMultiuseSpriteTemplate.paletteTag = SpeciesSpriteTag(species);
     if (battlerPosition == B_POSITION_PLAYER_LEFT || battlerPosition == B_POSITION_PLAYER_RIGHT)
         gMultiuseSpriteTemplate.anims = gAnims_MonPic;
     else
     {
-        if (speciesTag > SPECIES_SHINY_TAG)
-            speciesTag = speciesTag - SPECIES_SHINY_TAG;
-
-        speciesTag = SanitizeSpeciesId(speciesTag);
-        if (gSpeciesInfo[speciesTag].frontAnimFrames != NULL)
-            gMultiuseSpriteTemplate.anims = gSpeciesInfo[speciesTag].frontAnimFrames;
+        species = SanitizeSpeciesId(species);
+        if (gSpeciesInfo[species].frontAnimFrames != NULL)
+            gMultiuseSpriteTemplate.anims = gSpeciesInfo[species].frontAnimFrames;
         else
             gMultiuseSpriteTemplate.anims = gSpeciesInfo[SPECIES_NONE].frontAnimFrames;
     }
@@ -3859,38 +3850,6 @@ void SetMultiuseSpriteTemplateToTrainerFront(enum TrainerPicID trainerPicId, enu
     gMultiuseSpriteTemplate.anims = gAnims_Trainer;
 }
 
-static void EncryptBoxMon(struct BoxPokemon *boxMon)
-{
-    for (u32 i = 0; i < ARRAY_COUNT(boxMon->secure.raw); i++)
-    {
-        boxMon->secure.raw[i] ^= boxMon->personality;
-        boxMon->secure.raw[i] ^= boxMon->otId;
-    }
-}
-
-static void DecryptBoxMon(struct BoxPokemon *boxMon)
-{
-    for (u32 i = 0; i < ARRAY_COUNT(boxMon->secure.raw); i++)
-    {
-        boxMon->secure.raw[i] ^= boxMon->otId;
-        boxMon->secure.raw[i] ^= boxMon->personality;
-    }
-}
-
-static const u8 sSubstructOffsets[4][24] =
-{
-    [SUBSTRUCT_TYPE_0] = {0, 0, 0, 0, 0, 0, 1, 1, 2, 3, 2, 3, 1, 1, 2, 3, 2, 3, 1, 1, 2, 3, 2, 3},
-    [SUBSTRUCT_TYPE_1] = {1, 1, 2, 3, 2, 3, 0, 0, 0, 0, 0, 0, 2, 3, 1, 1, 3, 2, 2, 3, 1, 1, 3, 2},
-    [SUBSTRUCT_TYPE_2] = {2, 3, 1, 1, 3, 2, 2, 3, 1, 1, 3, 2, 0, 0, 0, 0, 0, 0, 3, 2, 3, 2, 1, 1},
-    [SUBSTRUCT_TYPE_3] = {3, 2, 3, 2, 1, 1, 3, 2, 3, 2, 1, 1, 3, 2, 3, 2, 1, 1, 0, 0, 0, 0, 0, 0},
-};
-
-ARM_FUNC NOINLINE static u32 ConstantMod24(u32 a) { return a % 24; }
-
-static union PokemonSubstruct *GetSubstruct(struct BoxPokemon *boxMon, u32 personality, enum SubstructType substructType)
-{
-    return &boxMon->secure.substructs[sSubstructOffsets[substructType][ConstantMod24(personality)]];
-}
 
 /* GameFreak called GetMonData with either 2 or 3 arguments, for type
  * safety we have a GetMonData macro (in include/pokemon.h) which
@@ -3955,22 +3914,22 @@ union EvolutionTracker
 
 static ALWAYS_INLINE struct PokemonSubstruct0 *GetSubstruct0(struct BoxPokemon *boxMon)
 {
-    return &(GetSubstruct(boxMon, boxMon->personality, SUBSTRUCT_TYPE_0)->type0);
+    return &boxMon->secure.type0;
 }
 
 static ALWAYS_INLINE struct PokemonSubstruct1 *GetSubstruct1(struct BoxPokemon *boxMon)
 {
-    return &(GetSubstruct(boxMon, boxMon->personality, SUBSTRUCT_TYPE_1)->type1);
+    return &boxMon->secure.type1;
 }
 
 static ALWAYS_INLINE struct PokemonSubstruct2 *GetSubstruct2(struct BoxPokemon *boxMon)
 {
-    return &(GetSubstruct(boxMon, boxMon->personality, SUBSTRUCT_TYPE_2)->type2);
+    return &boxMon->secure.type2;
 }
 
 static ALWAYS_INLINE struct PokemonSubstruct3 *GetSubstruct3(struct BoxPokemon *boxMon)
 {
-    return &(GetSubstruct(boxMon, boxMon->personality, SUBSTRUCT_TYPE_3)->type3);
+    return &boxMon->secure.type3;
 }
 
 static bool32 IsBadEgg(struct BoxPokemon *boxMon)
@@ -3990,7 +3949,7 @@ static bool32 IsBadEgg(struct BoxPokemon *boxMon)
     return FALSE;
 }
 
-static ALWAYS_INLINE bool32 IsEggOrBadEgg(struct BoxPokemon *boxMon)
+static bool32 IsEggOrBadEgg(struct BoxPokemon *boxMon)
 {
     return GetSubstruct3(boxMon)->isEgg || IsBadEgg(boxMon);
 }
@@ -4007,8 +3966,6 @@ u32 GetBoxMonData3(struct BoxPokemon *boxMon, s32 field, u8 *data)
     // Any field greater than MON_DATA_ENCRYPT_SEPARATOR is encrypted and must be treated as such
     if (field > MON_DATA_ENCRYPT_SEPARATOR)
     {
-        DecryptBoxMon(boxMon);
-
         switch (field)
         {
         case MON_DATA_NICKNAME:
@@ -4280,7 +4237,7 @@ u32 GetBoxMonData3(struct BoxPokemon *boxMon, s32 field, u8 *data)
             if (GetSubstruct0(boxMon)->species && !IsEggOrBadEgg(boxMon))
             {
                 struct PokemonSubstruct1 *substruct1 = GetSubstruct1(boxMon);
-                u16 *moves = (u16 *)data;
+                const enum Move *moves = (const enum Move *)data; // a MOVES_COUNT-terminated list of 32-bit move IDs
                 s32 i = 0;
 
                 while (moves[i] != MOVES_COUNT)
@@ -4467,9 +4424,6 @@ u32 GetBoxMonData3(struct BoxPokemon *boxMon, s32 field, u8 *data)
         }
     }
 
-    if (field > MON_DATA_ENCRYPT_SEPARATOR)
-        EncryptBoxMon(boxMon);
-
     return retVal;
 }
 
@@ -4495,7 +4449,7 @@ u32 GetBoxMonData2(struct BoxPokemon *boxMon, s32 field)
           SET32(lhs); \
    } while (0)
 
-void SetMonData(struct Pokemon *mon, s32 field, const void *dataArg)
+void (SetMonData)(struct Pokemon *mon, s32 field, const void *dataArg)
 {
     const u8 *data = dataArg;
 
@@ -4548,23 +4502,22 @@ void SetMonData(struct Pokemon *mon, s32 field, const void *dataArg)
     case MON_DATA_SPECIES_OR_EGG:
         break;
     default:
-        SetBoxMonData(&mon->box, field, data);
+        (SetBoxMonData)(&mon->box, field, data);
         break;
     }
 }
 
-void SetBoxMonData(struct BoxPokemon *boxMon, s32 field, const void *dataArg)
+void (SetBoxMonData)(struct BoxPokemon *boxMon, s32 field, const void *dataArg)
 {
     const u8 *data = dataArg;
 
     if (field > MON_DATA_ENCRYPT_SEPARATOR)
     {
-        if (CalculateBoxMonChecksumDecrypt(boxMon) != boxMon->checksum)
+        if (CalculateBoxMonChecksum(boxMon) != boxMon->checksum)
         {
             boxMon->isBadEgg = TRUE;
             boxMon->isEgg = TRUE;
             GetSubstruct3(boxMon)->isEgg = TRUE;
-            EncryptBoxMon(boxMon);
             return;
         }
 
@@ -4594,7 +4547,7 @@ void SetBoxMonData(struct BoxPokemon *boxMon, s32 field, const void *dataArg)
         case MON_DATA_SPECIES:
         {
             struct PokemonSubstruct0 *substruct0 = GetSubstruct0(boxMon);
-            SET16(substruct0->species);
+            SET32(substruct0->species);
             if (substruct0->species)
                 boxMon->hasSpecies = TRUE;
             else
@@ -4602,7 +4555,7 @@ void SetBoxMonData(struct BoxPokemon *boxMon, s32 field, const void *dataArg)
             break;
         }
         case MON_DATA_HELD_ITEM:
-            SET16(GetSubstruct0(boxMon)->heldItem);
+            SET32(GetSubstruct0(boxMon)->heldItem);
             break;
         case MON_DATA_EXP:
             SET32(GetSubstruct0(boxMon)->experience);
@@ -4614,16 +4567,16 @@ void SetBoxMonData(struct BoxPokemon *boxMon, s32 field, const void *dataArg)
             SET8(GetSubstruct0(boxMon)->friendship);
             break;
         case MON_DATA_MOVE1:
-            SET16(GetSubstruct1(boxMon)->move1);
+            SET32(GetSubstruct1(boxMon)->move1);
             break;
         case MON_DATA_MOVE2:
-            SET16(GetSubstruct1(boxMon)->move2);
+            SET32(GetSubstruct1(boxMon)->move2);
             break;
         case MON_DATA_MOVE3:
-            SET16(GetSubstruct1(boxMon)->move3);
+            SET32(GetSubstruct1(boxMon)->move3);
             break;
         case MON_DATA_MOVE4:
-            SET16(GetSubstruct1(boxMon)->move4);
+            SET32(GetSubstruct1(boxMon)->move4);
             break;
         case MON_DATA_PP1:
             SET8(GetSubstruct1(boxMon)->pp1);
@@ -4683,7 +4636,7 @@ void SetBoxMonData(struct BoxPokemon *boxMon, s32 field, const void *dataArg)
             GetSubstruct3(boxMon)->pokerus = (GetSubstruct3(boxMon)->pokerus & 0xF0) | *data;
             break;
         case MON_DATA_MET_LOCATION:
-            SET8(GetSubstruct3(boxMon)->metLocation);
+            SET32(GetSubstruct3(boxMon)->metLocation);
             break;
         case MON_DATA_MET_LEVEL:
             SET8(GetSubstruct3(boxMon)->metLevel);
@@ -4692,7 +4645,7 @@ void SetBoxMonData(struct BoxPokemon *boxMon, s32 field, const void *dataArg)
             SET8(GetSubstruct3(boxMon)->metGame);
             break;
         case MON_DATA_POKEBALL:
-            SET8(GetSubstruct0(boxMon)->pokeball);
+            SET32(GetSubstruct0(boxMon)->pokeball);
             break;
         case MON_DATA_OT_GENDER:
             SET8(GetSubstruct3(boxMon)->otGender);
@@ -4817,7 +4770,7 @@ void SetBoxMonData(struct BoxPokemon *boxMon, s32 field, const void *dataArg)
             SET8(GetSubstruct3(boxMon)->gigantamaxFactor);
             break;
         case MON_DATA_TERA_TYPE:
-            SET8(GetSubstruct0(boxMon)->teraType);
+            SET32(GetSubstruct0(boxMon)->teraType);
             break;
         case MON_DATA_EVOLUTION_TRACKER:
         {
@@ -4889,7 +4842,7 @@ void SetBoxMonData(struct BoxPokemon *boxMon, s32 field, const void *dataArg)
         {
             u32 nature = GetNatureFromPersonality(boxMon->personality);
             u32 hiddenNature;
-            SET8(hiddenNature);
+            SET32(hiddenNature);
             boxMon->hiddenNatureModifier = nature ^ hiddenNature;
             break;
         }
@@ -4900,7 +4853,7 @@ void SetBoxMonData(struct BoxPokemon *boxMon, s32 field, const void *dataArg)
     }
 
     if (field > MON_DATA_ENCRYPT_SEPARATOR)
-        boxMon->checksum = CalculateBoxMonChecksumReencrypt(boxMon);
+        boxMon->checksum = CalculateBoxMonChecksum(boxMon);
 }
 
 void CopyMon(void *dest, void *src, size_t size)
@@ -4950,6 +4903,8 @@ u8 CopyMonToPC(struct Pokemon *mon)
             {
                 MonRestorePP(mon);
                 CopyMon(checkingMon, &mon->box, sizeof(mon->box));
+                // Apply the deposit form when sending a Pokémon to the PC, as the storage screen does
+                TryBoxMonFormChange(checkingMon, FORM_CHANGE_DEPOSIT);
                 gSpecialVar_MonBoxId = boxNo;
                 gSpecialVar_MonBoxPos = boxPos;
                 if (GetPCBoxToSendMon() != boxNo)
@@ -5134,6 +5089,7 @@ void CreateSecretBaseEnemyParty(struct SecretBase *secretBaseRecord)
                 OTID_STRUCT_RANDOM_NO_SHINY,
                 15);
             SetMonData(&gParties[B_TRAINER_OPPONENT_A][i], MON_DATA_HELD_ITEM, &gBattleResources->secretBase->party.heldItems[i]);
+            BlockAiDynamaxAndTera(&gParties[B_TRAINER_OPPONENT_A][i]);
 
             for (j = 0; j < NUM_STATS; j++)
                 SetMonData(&gParties[B_TRAINER_OPPONENT_A][i], MON_DATA_HP_EV + j, &gBattleResources->secretBase->party.EVs[i]);
@@ -5399,17 +5355,36 @@ const struct LevelUpMove *GetSpeciesLevelUpLearnset(enum Species species)
     return learnset;
 }
 
-const u16 *GetSpeciesTeachableLearnset(enum Species species)
+// make_teachables.py builds the variants in sTeachableLearnsetVariants
+// Pick one for HGSS_SORT_TMS_BY_NUM and P_TM_LITERACY, keeping the supplied learnset
+// if the settings match the defaults or there's no matching table entry
+static const enum Move *SelectTeachableLearnsetVariant(const enum Move *learnset)
 {
-    const u16 *learnset = gSpeciesInfo[SanitizeSpeciesId(species)].teachableLearnset;
-    if (learnset == NULL)
-        return gSpeciesInfo[SPECIES_NONE].teachableLearnset;
+#ifdef ADMG_TEACHABLE_LEARNSET_VARIANTS
+    u32 sortByNum = HGSS_SORT_TMS_BY_NUM != FALSE;
+    u32 literate = P_TM_LITERACY > GEN_6;
+    if (sortByNum == (ADMG_DEFAULT_HGSS_SORT_TMS_BY_NUM != FALSE) && literate == (ADMG_DEFAULT_P_TM_LITERACY > GEN_6))
+        return learnset;
+    for (u32 i = 0; i < ARRAY_COUNT(sTeachableLearnsetVariants); i++)
+    {
+        if (sTeachableLearnsetVariants[i].source == learnset)
+            return sTeachableLearnsetVariants[i].variants[sortByNum][literate];
+    }
+#endif
     return learnset;
 }
 
-const u16 *GetSpeciesEggMoves(enum Species species)
+const enum Move *GetSpeciesTeachableLearnset(enum Species species)
 {
-    const u16 *learnset;
+    const enum Move *learnset = gSpeciesInfo[SanitizeSpeciesId(species)].teachableLearnset;
+    if (learnset == NULL)
+        return gSpeciesInfo[SPECIES_NONE].teachableLearnset;
+    return SelectTeachableLearnsetVariant(learnset);
+}
+
+const enum Move *GetSpeciesEggMoves(enum Species species)
+{
+    const enum Move *learnset;
     u16 sanitized = SanitizeSpeciesId(species);
 
     if (gSaveBlock3Ptr->challengeSettings.tx_Mode_Modern_Moves == 0)
@@ -5428,7 +5403,7 @@ const u16 *GetSpeciesEggMoves(enum Species species)
 //only used in test assumptions at the moment
 bool32 SpeciesHasEggMove(enum Species species, enum Move move)
 {
-    const u16 *learnset = GetSpeciesEggMoves(species);
+    const enum Move *learnset = GetSpeciesEggMoves(species);
     for (u32 i = 0; learnset[i] != MOVE_UNAVAILABLE; i++)
     {
         if (learnset[i] == move)
@@ -5445,9 +5420,9 @@ const struct Evolution *GetSpeciesEvolutions(enum Species species)
     return evolutions;
 }
 
-const u16 *GetSpeciesFormTable(enum Species species)
+const enum Species *GetSpeciesFormTable(enum Species species)
 {
-    const u16 *formTable = gSpeciesInfo[SanitizeSpeciesId(species)].formSpeciesIdTable;
+    const enum Species *formTable = gSpeciesInfo[SanitizeSpeciesId(species)].formSpeciesIdTable;
     if (formTable == NULL)
         return gSpeciesInfo[SPECIES_NONE].formSpeciesIdTable;
     return formTable;
@@ -6185,12 +6160,12 @@ u8 GetItemEffectParamOffset(enum BattlerId battler, enum Item itemId, u8 effectB
     return offset;
 }
 
-u8 GetNature(struct Pokemon *mon)
+nature_t GetNature(struct Pokemon *mon)
 {
     return GetMonData(mon, MON_DATA_PERSONALITY, 0) % NUM_NATURES;
 }
 
-u8 GetNatureFromPersonality(u32 personality)
+nature_t GetNatureFromPersonality(u32 personality)
 {
     return personality % NUM_NATURES;
 }
@@ -6205,6 +6180,13 @@ enum Species GetGMaxTargetSpecies(enum Species species)
             return formChanges[i].targetSpecies;
     }
     return species;
+}
+
+u32 ADMG_GetFriendshipEvoThreshold(u32 arg1)
+{
+    if (arg1 == ADMG_FRIENDSHIP_EVO_THRESHOLD_CONFIGURED)
+        return (P_FRIENDSHIP_EVO_THRESHOLD >= GEN_8) ? 160 : 220;
+    return arg1;
 }
 
 bool32 DoesMonMeetAdditionalConditions(struct Pokemon *mon, const struct EvolutionParam *params, struct Pokemon *tradePartner, enum PartySlot partyId, bool32 *canStopEvo, enum EvoState evoState)
@@ -6254,7 +6236,7 @@ bool32 DoesMonMeetAdditionalConditions(struct Pokemon *mon, const struct Evoluti
                 currentCondition = TRUE;
             break;
         case IF_MIN_FRIENDSHIP:
-            if (friendship >= params[i].arg1)
+            if (friendship >= ADMG_GetFriendshipEvoThreshold(params[i].arg1))
                 currentCondition = TRUE;
             break;
         case IF_ATK_GT_DEF:
@@ -6347,7 +6329,7 @@ bool32 DoesMonMeetAdditionalConditions(struct Pokemon *mon, const struct Evoluti
             }
             break;
         case IF_IN_MAP:
-            if (params[i].arg1 == ((gSaveBlock1Ptr->location.mapGroup) << 8 | gSaveBlock1Ptr->location.mapNum))
+            if (params[i].arg1 == ((MAP_GROUP(gSaveBlock1Ptr->location.mapId)) << 8 | MAP_NUM(gSaveBlock1Ptr->location.mapId)))
                 currentCondition = TRUE;
             break;
         case IF_IN_MAPSEC:
@@ -6508,21 +6490,22 @@ bool32 DoesMonMeetAdditionalConditions(struct Pokemon *mon, const struct Evoluti
             break;
         }
 
-        // check if an evolution is about to happen and items should be removed
-        if (evoState == DO_EVO)
-        {
-            if (removeHoldItem)
-            {
-                enum Item heldItem = ITEM_NONE;
-                SetMonData(mon, MON_DATA_HELD_ITEM, &heldItem);
-            }
-
-            if (removeBagItem != ITEM_NONE)
-                RemoveBagItem(removeBagItem, removeBagItemCount);
-        }
-
         if (currentCondition == FALSE)
             return FALSE;
+    }
+
+    // Once all additional conditions pass, consume the required items if evoState is DO_EVO
+    // Keep this outside the loop so later conditions can't consume the bag items again
+    if (evoState == DO_EVO)
+    {
+        if (removeHoldItem)
+        {
+            enum Item heldItem = ITEM_NONE;
+            SetMonData(mon, MON_DATA_HELD_ITEM, &heldItem);
+        }
+
+        if (removeBagItem != ITEM_NONE)
+            RemoveBagItem(removeBagItem, removeBagItemCount);
     }
 
     return TRUE;
@@ -6808,14 +6791,25 @@ enum Species NationalPokedexNumToSpecies(enum NationalDexOrder nationalNum)
     if (!nationalNum || nationalNum > NATIONAL_DEX_COUNT)
         return SPECIES_NONE;
 
-    return sNationalToSpeciesOrder[nationalNum - 1];
+    if (nationalNum <= NATIONAL_DEX_COUNT)
+        return sNationalToSpeciesOrder[nationalNum - 1];
+
+    enum Species species = 1;
+
+    while (species < RUNTIME_SPECIES_COUNT && gSpeciesInfo[species].natDexNum != nationalNum)
+        species = NEXT_SPECIES_ID(species);
+
+    if (species >= RUNTIME_SPECIES_COUNT)
+        return SPECIES_NONE;
+
+    return GetBaseSpecies(species);
 }
 
 u32 NationalToRegionalOrder(enum NationalDexOrder nationalNum)
 {
     if (IS_HNS)
         return NationalToJohtoOrder(nationalNum);
-    if (IS_FRLG)
+    if (ADMG_ShowsKantoPokedex())
         return NationalToKantoOrder(nationalNum);
     return NationalToHoennOrder(nationalNum);
 }
@@ -6869,7 +6863,7 @@ u32 SpeciesToRegionalPokedexNum(enum Species species)
 {
     if (IS_HNS)
         return SpeciesToJohtoPokedexNum(species);
-    if (IS_FRLG)
+    if (ADMG_ShowsKantoPokedex())
         return SpeciesToKantoPokedexNum(species);
     return SpeciesToHoennPokedexNum(species);
 }
@@ -6892,7 +6886,7 @@ enum NationalDexOrder RegionalToNationalOrder(u32 regionalNum)
 {
     if (IS_HNS)
         return JohtoToNationalOrder(regionalNum);
-    if (IS_FRLG)
+    if (ADMG_ShowsKantoPokedex())
         return KantoToNationalOrder(regionalNum);
     return HoennToNationalOrder(regionalNum);
 }
@@ -7041,20 +7035,27 @@ s32 GetBattlerMultiplayerId(u16 id)
     return multiplayerId;
 }
 
-u8 GetTrainerEncounterMusicId(u16 trainerOpponentId)
+u8 GetTrainerEncounterMusicId(enum TrainerId trainerOpponentId)
 {
-    u32 sanitizedTrainerId = SanitizeTrainerId(trainerOpponentId);
-    enum DifficultyLevel difficulty = GetTrainerDifficultyLevel(sanitizedTrainerId);
-
+    const struct Trainer *trainer;
+    u64 generation;
+    enum TrainerId sanitizedTrainerId;
+    enum DifficultyLevel difficulty;
     if (CurrentBattlePyramidLocation() != PYRAMID_LOCATION_NONE)
         return GetTrainerEncounterMusicIdInBattlePyramid(trainerOpponentId);
-    else if (InTrainerHillChallenge())
+    if (InTrainerHillChallenge())
         return GetTrainerEncounterMusicIdInTrainerHill(trainerOpponentId);
-    else
-        return gTrainers[difficulty][sanitizedTrainerId].encounterMusic;
+    if (!ADMG_TryValidateOrdinaryTrainerOperands(trainerOpponentId, TRAINER_NONE)) return 0;
+    generation = ADMG_BeginStateAccessCheck();
+    sanitizedTrainerId = SanitizeTrainerId(trainerOpponentId);
+    difficulty = GetTrainerDifficultyLevel(sanitizedTrainerId);
+    if (!ADMG_EndStateAccessCheck(generation)
+     || !ADMG_TryGetTrainerRow(sanitizedTrainerId, difficulty, &trainer))
+        return 0;
+    return trainer->encounterMusic;
 }
 
-u16 ModifyStatByNature(u8 nature, u16 stat, enum Stat statIndex)
+u16 ModifyStatByNature(nature_t nature, u16 stat, enum Stat statIndex)
 {
     // Don't modify HP, Accuracy, or Evasion by nature
     if (statIndex <= STAT_HP || statIndex > NUM_NATURE_STATS || gNaturesInfo[nature].statUp == gNaturesInfo[nature].statDown)
@@ -7175,6 +7176,12 @@ void MonGainEVs(struct Pokemon *mon, enum Species defeatedSpecies)
         totalEVs += evs[i];
     }
 
+    const struct SpeciesInfo *info = &gSpeciesInfo[defeatedSpecies];
+    const u8 yields[NUM_STATS] = {
+        [STAT_HP] = info->evYield_HP, [STAT_ATK] = info->evYield_Attack, [STAT_DEF] = info->evYield_Defense,
+        [STAT_SPEED] = info->evYield_Speed, [STAT_SPATK] = info->evYield_SpAttack, [STAT_SPDEF] = info->evYield_SpDefense,
+    };
+
     for (i = 0; i < NUM_STATS; i++)
     {
         if (totalEVs >= currentEVCap)
@@ -7185,47 +7192,11 @@ void MonGainEVs(struct Pokemon *mon, enum Species defeatedSpecies)
         else
             multiplier = 1;
 
-        switch (i)
-        {
-        case STAT_HP:
-            if (holdEffect == HOLD_EFFECT_POWER_ITEM && stat == STAT_HP)
-                evIncrease = (gSpeciesInfo[defeatedSpecies].evYield_HP + bonus) * multiplier;
-            else
-                evIncrease = gSpeciesInfo[defeatedSpecies].evYield_HP * multiplier;
-            break;
-        case STAT_ATK:
-            if (holdEffect == HOLD_EFFECT_POWER_ITEM && stat == STAT_ATK)
-                evIncrease = (gSpeciesInfo[defeatedSpecies].evYield_Attack + bonus) * multiplier;
-            else
-                evIncrease = gSpeciesInfo[defeatedSpecies].evYield_Attack * multiplier;
-            break;
-        case STAT_DEF:
-            if (holdEffect == HOLD_EFFECT_POWER_ITEM && stat == STAT_DEF)
-                evIncrease = (gSpeciesInfo[defeatedSpecies].evYield_Defense + bonus) * multiplier;
-            else
-                evIncrease = gSpeciesInfo[defeatedSpecies].evYield_Defense * multiplier;
-            break;
-        case STAT_SPEED:
-            if (holdEffect == HOLD_EFFECT_POWER_ITEM && stat == STAT_SPEED)
-                evIncrease = (gSpeciesInfo[defeatedSpecies].evYield_Speed + bonus) * multiplier;
-            else
-                evIncrease = gSpeciesInfo[defeatedSpecies].evYield_Speed * multiplier;
-            break;
-        case STAT_SPATK:
-            if (holdEffect == HOLD_EFFECT_POWER_ITEM && stat == STAT_SPATK)
-                evIncrease = (gSpeciesInfo[defeatedSpecies].evYield_SpAttack + bonus) * multiplier;
-            else
-                evIncrease = gSpeciesInfo[defeatedSpecies].evYield_SpAttack * multiplier;
-            break;
-        case STAT_SPDEF:
-            if (holdEffect == HOLD_EFFECT_POWER_ITEM && stat == STAT_SPDEF)
-                evIncrease = (gSpeciesInfo[defeatedSpecies].evYield_SpDefense + bonus) * multiplier;
-            else
-                evIncrease = gSpeciesInfo[defeatedSpecies].evYield_SpDefense * multiplier;
-            break;
-        default:
-            break;
-        }
+        // Read yields by stat index to avoid a switch jump table
+        // GCC spilled that table's address to the stack when the EV limit became a runtime read,
+        // leaving a dispatch the recompiler couldn't resolve
+        // Keep the same yield and matching Power-item bonus, then apply the multiplier
+        evIncrease = (yields[i] + ((holdEffect == HOLD_EFFECT_POWER_ITEM && stat == i) ? bonus : 0)) * multiplier;
 
         if (holdEffect == HOLD_EFFECT_MACHO_BRACE)
             evIncrease *= 2;
@@ -7280,7 +7251,7 @@ bool8 TryIncrementMonLevel(struct Pokemon *mon)
 
 bool32 CanLearnTeachableMove(enum Species species, enum Move move)
 {
-    const u16 *teachableLearnset;
+    const enum Move *teachableLearnset;
 #if RANDOMIZER_AVAILABLE
     if (RandomizerFeatureEnabled(RANDOMIZE_LEARNSET))
         species = RandomizeMonBaseForm(RANDOMIZER_REASON_LEARNSET, GetRandomizerOption(RANDOMIZER_OPTION_SPECIES_MODE), species, species);
@@ -7296,7 +7267,7 @@ bool32 CanLearnTeachableMove(enum Species species, enum Move move)
     return FALSE;
 }
 
-u16 SpeciesToPokedexNum(enum Species species)
+u32 SpeciesToPokedexNum(enum Species species)
 {
     if (IsNationalPokedexEnabled())
     {
@@ -7368,8 +7339,23 @@ u16 GetBattleBGM(void)
             trainerClass = GetFrontierOpponentClass(TRAINER_BATTLE_PARAM.opponentA);
         else if (HasAnyBattleFlags(BATTLE_TYPE_TRAINER_HILL))
             trainerClass = TRAINER_CLASS_EXPERT;
+        else if (gBattleTypeFlags & BATTLE_TYPE_SECRET_BASE)
+        {
+            if (gBattleResources == NULL || gBattleResources->secretBase == NULL)
+            { ADMG_StateAccessRejected(TRAINER_BATTLE_PARAM.opponentA, __func__); return 0; }
+            trainerClass = GetSecretBaseTrainerClass();
+        }
         else
+        {
+            struct ADMG_TrainerActorRef actor;
+            /* The e-Reader special battle keeps the original class query. */
+            if (!((gBattleTypeFlags & BATTLE_TYPE_EREADER_TRAINER)
+                  && ADMG_IsBattleFacilityActor(gBattleTypeFlags, ADMG_ACTOR_OPPONENT,
+                      TRAINER_BATTLE_PARAM.opponentA, ADMG_ACTOR_EREADER))
+             && !ADMG_TryClassifyTrainerActor(TRAINER_BATTLE_PARAM.opponentA,
+                ADMG_ACTOR_CONTENT, ADMG_ACTOR_OPPONENT, &actor)) return 0;
             trainerClass = GetTrainerClassFromId(TRAINER_BATTLE_PARAM.opponentA);
+        }
 
         switch (trainerClass)
         {
@@ -7489,19 +7475,22 @@ u16 GetBattleBGM(void)
 
 void PlayBattleBGM(void)
 {
+    u64 generation = ADMG_BeginStateAccessCheck();
+    u16 song = GetBattleBGM();
+    if (!ADMG_EndStateAccessCheck(generation)) return;
     ResetMapMusic();
     m4aMPlayAllStop();
-    PlayBGM(GetBattleBGM());
+    PlayBGM(song);
 }
 
 void PlayMapChosenOrBattleBGM(u16 songId)
 {
+    u64 generation = ADMG_BeginStateAccessCheck();
+    u16 song = songId ? songId : GetBattleBGM();
+    if (!ADMG_EndStateAccessCheck(generation)) return;
     ResetMapMusic();
     m4aMPlayAllStop();
-    if (songId)
-        PlayNewMapMusic(songId);
-    else
-        PlayNewMapMusic(GetBattleBGM());
+    PlayNewMapMusic(song);
 }
 
 // Identical to PlayMapChosenOrBattleBGM, but uses a task instead
@@ -7520,10 +7509,10 @@ void CreateTask_PlayMapChosenOrBattleBGM(u16 songId)
 
 static void Task_PlayMapChosenOrBattleBGM(u8 taskId)
 {
-    if (gTasks[taskId].tSongId)
-        PlayNewMapMusic(gTasks[taskId].tSongId);
-    else
-        PlayNewMapMusic(GetBattleBGM());
+    u64 generation = ADMG_BeginStateAccessCheck();
+    u16 song = gTasks[taskId].tSongId ? gTasks[taskId].tSongId : GetBattleBGM();
+    if (!ADMG_EndStateAccessCheck(generation)) return;
+    PlayNewMapMusic(song);
     DestroyTask(taskId);
 }
 
@@ -7570,11 +7559,9 @@ const u16 *GetMonSpritePalFromSpeciesIsEgg(enum Species species, bool32 isShiny,
             && gSaveBlock3Ptr->challengeSettings.tx_Features_ShinyColors
             && gSpeciesInfo[species].shinyPaletteModern != NULL)
             return gSpeciesInfo[species].shinyPaletteModern;
-    #if P_GENDER_DIFFERENCES && !P_GBA_STYLE_SPECIES_GFX
-        if (gSpeciesInfo[species].shinyPaletteFemale != NULL && isFemale)
+        if (P_GENDER_DIFFERENCES && !P_GBA_STYLE_SPECIES_GFX && gSpeciesInfo[species].shinyPaletteFemale != NULL && isFemale)
             return gSpeciesInfo[species].shinyPaletteFemale;
         else
-    #endif
         if (gSpeciesInfo[species].shinyPalette != NULL)
             return gSpeciesInfo[species].shinyPalette;
         else
@@ -7582,11 +7569,9 @@ const u16 *GetMonSpritePalFromSpeciesIsEgg(enum Species species, bool32 isShiny,
     }
     else
     {
-    #if P_GENDER_DIFFERENCES && !P_GBA_STYLE_SPECIES_GFX
-        if (gSpeciesInfo[species].paletteFemale != NULL && isFemale)
+        if (P_GENDER_DIFFERENCES && !P_GBA_STYLE_SPECIES_GFX && gSpeciesInfo[species].paletteFemale != NULL && isFemale)
             return gSpeciesInfo[species].paletteFemale;
         else
-    #endif
         if (gSpeciesInfo[species].palette != NULL)
             return gSpeciesInfo[species].palette;
         else
@@ -7605,7 +7590,7 @@ bool32 IsMoveHM(enum Move move)
 
 bool32 CannotForgetMove(enum Move move)
 {
-    if (P_CAN_FORGET_HIDDEN_MOVE)
+    if (ADMG_GetFeaturePolicy(ADMG_POLICY_FORGET_HIDDEN_MOVES))
         return FALSE;
 
     return IsMoveHM(move);
@@ -7618,13 +7603,13 @@ bool8 IsMonSpriteNotFlipped(enum Species species)
 
 s8 GetMonFlavorRelation(struct Pokemon *mon, enum Flavor flavor)
 {
-    u8 nature = GetNature(mon);
+    nature_t nature = GetNature(mon);
     return gPokeblockFlavorCompatibilityTable[nature * FLAVOR_COUNT + flavor];
 }
 
 s8 GetFlavorRelationByPersonality(u32 personality, enum Flavor flavor)
 {
-    u8 nature = GetNatureFromPersonality(personality);
+    nature_t nature = GetNatureFromPersonality(personality);
     return gPokeblockFlavorCompatibilityTable[nature * FLAVOR_COUNT + flavor];
 }
 
@@ -7781,13 +7766,20 @@ const u8 *GetTrainerPartnerName(void)
 {
     if (HasAnyBattleFlags(BATTLE_TYPE_INGAME_PARTNER))
     {
+        u64 generation = ADMG_BeginStateAccessCheck();
         GetInGamePartnerName(gStringVar1, gPartnerTrainerId);
+        if (!ADMG_EndStateAccessCheck(generation)) return gText_EmptyString2;
         return gStringVar1;
     }
     else
     {
         u8 id = GetMultiplayerId();
-        return gLinkPlayers[GetBattlerMultiplayerId(gLinkPlayers[id].id ^ 2)].name;
+        if (id >= MAX_LINK_PLAYERS || gLinkPlayers[id].id >= MAX_BATTLERS_COUNT)
+        { ADMG_StateAccessRejected(id, __func__); return gText_EmptyString2; }
+        s32 partner = GetBattlerMultiplayerId(gLinkPlayers[id].id ^ 2);
+        if ((u32)partner >= MAX_LINK_PLAYERS)
+        { ADMG_StateAccessRejected(partner, __func__); return gText_EmptyString2; }
+        return gLinkPlayers[partner].name;
     }
 }
 
@@ -8244,6 +8236,8 @@ enum Species GetFormChangeTargetSpeciesBoxMon(struct BoxPokemon *boxMon, enum Fo
         .multichoiceSelection = gSpecialVar_Result,
         .status = GetBoxMonData(boxMon, MON_DATA_STATUS),
     };
+    for (u32 i = 0; i < MAX_MON_MOVES; i++)
+        ctx.moves[i] = GetBoxMonData(boxMon, MON_DATA_MOVE1 + i);
 
     return GetFormChangeTargetSpecies_Internal(ctx);
 }
@@ -8322,9 +8316,17 @@ enum Species GetFormChangeTargetSpecies_Internal(struct FormChangeContext ctx)
             }
             break;
         case FORM_CHANGE_MOVE:
-            if (ctx.learnedMove != formChanges[i].param2)
+        {
+            // Match the Pokémon's current moves: WHEN_LEARNED requires param1,
+            // while WHEN_FORGOTTEN requires it to be absent
+            // This lets Keldeo's form follow whether it knows Secret Sword
+            bool32 knows = FALSE;
+            for (u32 j = 0; j < MAX_MON_MOVES; j++)
+                knows |= ctx.moves[j] == formChanges[i].param1;
+            if (knows == (formChanges[i].param2 == WHEN_LEARNED))
                 targetSpecies = formChanges[i].targetSpecies;
             break;
+        }
         case FORM_CHANGE_BEGIN_BATTLE:
         case FORM_CHANGE_END_BATTLE:
             if (ctx.heldItem == formChanges[i].param1 || formChanges[i].param1 == ITEM_NONE)
@@ -8341,15 +8343,10 @@ enum Species GetFormChangeTargetSpecies_Internal(struct FormChangeContext ctx)
             targetSpecies = formChanges[i].targetSpecies;
             break;
         case FORM_CHANGE_FAINT:
-        #if TESTING
+            // Every row is built with its Champions marker; the option decides at run time whether it keeps the form
             if (GetConfig(B_FAINTING_KEEPS_FORM) < GEN_CHAMPIONS || formChanges[i].param1 != DONT_REVERT_FORM_AFTER_FAINTING_IN_BATTLE)
                 targetSpecies = formChanges[i].targetSpecies;
             break;
-        #else
-            if (formChanges[i].param1 != DONT_REVERT_FORM_AFTER_FAINTING_IN_BATTLE)
-                targetSpecies = formChanges[i].targetSpecies;
-            break;
-        #endif
         case FORM_CHANGE_STATUS:
             if (ctx.status & formChanges[i].param1)
                 targetSpecies = formChanges[i].targetSpecies;
@@ -8516,7 +8513,7 @@ bool32 DoesSpeciesHaveFormChangeMethod(enum Species species, enum FormChanges me
     return FALSE;
 }
 
-u16 MonTryLearningNewMoveEvolution(struct Pokemon *mon, bool8 firstMove)
+enum Move MonTryLearningNewMoveEvolution(struct Pokemon *mon, bool8 firstMove)
 {
     enum Species species = GetMonData(mon, MON_DATA_SPECIES);
     u8 level = GetMonData(mon, MON_DATA_LEVEL);
@@ -8563,6 +8560,51 @@ void RemoveIVIndexFromList(u8 *ivs, u8 selectedIv)
         if (temp[i] != 0xFF)
             ivs[j++] = temp[i];
     }
+}
+
+// Find an evolution target for this Pokémon, EvolutionMode and item using CHECK_EVO
+// This checks the conditions without consuming their items
+// Return the target species, or SPECIES_NONE if no evolution matches
+ADMG_NATIVE_ENTRY ADMG_Word ADMG_GetEvolutionTarget(struct Pokemon *mon, ADMG_Word mode, ADMG_Word item, ADMG_Word *canStop)
+{
+    bool32 stop = TRUE;
+    enum Species target;
+
+    if (GetMonData(mon, MON_DATA_SPECIES_OR_EGG) == SPECIES_NONE || GetMonData(mon, MON_DATA_IS_EGG))
+        return SPECIES_NONE;
+    target = GetEvolutionTargetSpecies(mon, mode, item, NULL, &stop, CHECK_EVO);
+    if (canStop != NULL)
+        *canStop = stop;
+    return target;
+}
+
+// Start a party Pokémon's evolution outside battle; set gCB2_AfterEvolution first
+// Run DO_EVO to consume any items required by the conditions, then open the evolution scene
+// EVO_MODE_ITEM_USE also needs the evolution item in the bag and consumes it unless it is a key item
+// Return the selected target, or SPECIES_NONE if the request cannot start
+ADMG_NATIVE_ENTRY ADMG_Word ADMG_StartEvolution(ADMG_Word slot, ADMG_Word mode, ADMG_Word item, ADMG_Word allowCancel)
+{
+    struct Pokemon *mon;
+    ADMG_Word canStop = TRUE;
+    bool32 stop;
+    enum Species target;
+
+    if (slot >= CalculatePlayerPartyCount() || gMain.inBattle || gCB2_AfterEvolution == NULL)
+        return SPECIES_NONE;
+    if (mode == EVO_MODE_ITEM_USE && !CheckBagHasItem(item, 1))
+        return SPECIES_NONE;
+    mon = &gParties[B_TRAINER_PLAYER][slot];
+    target = ADMG_GetEvolutionTarget(mon, mode, item, &canStop);
+    if (target == SPECIES_NONE)
+        return SPECIES_NONE;
+    stop = canStop;
+    GetEvolutionTargetSpecies(mon, mode, item, NULL, &stop, DO_EVO);
+    if (mode == EVO_MODE_ITEM_USE && GetItemPocket(item) != POCKET_KEY_ITEMS)
+        RemoveBagItem(item, 1);
+    LockPlayerFieldControls();
+    // Allow cancellation only if the caller and both evolution checks allow it
+    BeginEvolutionScene(mon, target, allowCancel && canStop && stop, slot);
+    return target;
 }
 
 bool32 CheckSpecialOverworldEvo(void)// unused
@@ -8618,16 +8660,24 @@ void TrySpecialOverworldEvo(void)
 
 bool32 SpeciesHasGenderDifferences(enum Species species)
 {
-#if P_GENDER_DIFFERENCES
-    if (gSpeciesInfo[species].frontPicFemale != NULL
-     || gSpeciesInfo[species].backPicFemale != NULL
-     || gSpeciesInfo[species].paletteFemale != NULL
-     || gSpeciesInfo[species].shinyPaletteFemale != NULL
-     || gSpeciesInfo[species].iconSpriteFemale != NULL)
+    if (P_GENDER_DIFFERENCES
+     && (gSpeciesInfo[species].frontPicFemale != NULL
+      || gSpeciesInfo[species].backPicFemale != NULL
+      || gSpeciesInfo[species].paletteFemale != NULL
+      || gSpeciesInfo[species].shinyPaletteFemale != NULL
+      || ADMG_GetFemaleIconSprite(species) != NULL))
         return TRUE;
-#endif
 
     return FALSE;
+}
+
+// Get the species' female icon, or NULL if it has none or P_GENDER_DIFFERENCES is off
+// Icons marked iconFemaleCustom also require P_CUSTOM_GENDER_DIFF_ICONS
+const u8 *ADMG_GetFemaleIconSprite(enum Species species)
+{
+    if (!P_GENDER_DIFFERENCES || (gSpeciesInfo[species].iconFemaleCustom && !P_CUSTOM_GENDER_DIFF_ICONS))
+        return NULL;
+    return gSpeciesInfo[species].iconSpriteFemale;
 }
 
 static struct PartyState *GetBattlerPartyStateByPokemon(struct Pokemon *partyMon, enum BattleTrainer trainer)
@@ -8704,7 +8754,7 @@ bool32 TryBoxMonFormChange(struct BoxPokemon *boxMon, enum FormChanges method)
 
 enum Species SanitizeSpeciesId(enum Species species)
 {
-    assertf(species <= NUM_SPECIES, "invalid species: %d", species)
+    assertf(IsSpeciesIdValid(species), "invalid species: %d", species)
     {
         return SPECIES_NONE;
     }
@@ -8740,12 +8790,12 @@ void TryToSetBattleFormChangeMoves(struct Pokemon *mon, enum FormChanges method)
             && formChanges[i].param3
             && formChanges[i].targetSpecies != species)
         {
-            u16 originalMove = formChanges[i].param2;
-            u16 newMove = formChanges[i].param3;
+            enum Move originalMove = formChanges[i].param2;
+            enum Move newMove = formChanges[i].param3;
 
             for (j = 0; j < MAX_MON_MOVES; j++)
             {
-                u16 currMove = GetMonData(mon, MON_DATA_MOVE1 + j);
+                enum Move currMove = GetMonData(mon, MON_DATA_MOVE1 + j);
                 if (currMove == originalMove)
                     SetMonMoveSlot_KeepPP(mon, newMove, j);
             }
@@ -8794,34 +8844,13 @@ u32 GetMonAffectionHearts(struct Pokemon *pokemon)
 
 void UpdateMonPersonality(struct BoxPokemon *boxMon, u32 personality)
 {
-    struct PokemonSubstruct0 *old0, *new0;
-    struct PokemonSubstruct1 *old1, *new1;
-    struct PokemonSubstruct2 *old2, *new2;
-    struct PokemonSubstruct3 *old3, *new3;
-    struct BoxPokemon old;
-
     bool32 isShiny = GetBoxMonData(boxMon, MON_DATA_IS_SHINY);
     u32 hiddenNature = GetBoxMonData(boxMon, MON_DATA_HIDDEN_NATURE);
     enum Type teraType = GetBoxMonData(boxMon, MON_DATA_TERA_TYPE);
 
-    old = *boxMon;
-    old0 = &(GetSubstruct(&old, old.personality, SUBSTRUCT_TYPE_0)->type0);
-    old1 = &(GetSubstruct(&old, old.personality, SUBSTRUCT_TYPE_1)->type1);
-    old2 = &(GetSubstruct(&old, old.personality, SUBSTRUCT_TYPE_2)->type2);
-    old3 = &(GetSubstruct(&old, old.personality, SUBSTRUCT_TYPE_3)->type3);
-
-    new0 = &(GetSubstruct(boxMon, personality, SUBSTRUCT_TYPE_0)->type0);
-    new1 = &(GetSubstruct(boxMon, personality, SUBSTRUCT_TYPE_1)->type1);
-    new2 = &(GetSubstruct(boxMon, personality, SUBSTRUCT_TYPE_2)->type2);
-    new3 = &(GetSubstruct(boxMon, personality, SUBSTRUCT_TYPE_3)->type3);
-
-    DecryptBoxMon(&old);
+    // Changing the personality no longer rearranges the substructs
     boxMon->personality = personality;
-    *new0 = *old0;
-    *new1 = *old1;
-    *new2 = *old2;
-    *new3 = *old3;
-    boxMon->checksum = CalculateBoxMonChecksumReencrypt(boxMon);
+    boxMon->checksum = CalculateBoxMonChecksum(boxMon);
 
     SetBoxMonData(boxMon, MON_DATA_IS_SHINY, &isShiny);
     SetBoxMonData(boxMon, MON_DATA_HIDDEN_NATURE, &hiddenNature);
@@ -8866,7 +8895,7 @@ enum Species GetSpeciesPreEvolution(enum Species species)
 {
     int i, j;
 
-    for (i = SPECIES_BULBASAUR; i < NUM_SPECIES; i++)
+    for (i = SPECIES_BULBASAUR; i < RUNTIME_SPECIES_COUNT; i = NEXT_SPECIES_ID(i))
     {
         if (!IsSpeciesEnabled(i))
             continue;
@@ -8885,7 +8914,7 @@ enum Species GetSpeciesPreEvolution(enum Species species)
     return SPECIES_NONE;
 }
 
-void UpdateDaysPassedSinceFormChange(u16 days)
+void UpdateDaysPassedSinceFormChange(u32 days)
 {
     u32 i;
     for (i = 0; i < PARTY_SIZE; i++)
@@ -8956,7 +8985,7 @@ bool32 IsSpeciesRegionalFormFromRegion(enum Species species, enum Region region)
 bool32 SpeciesHasRegionalForm(enum Species species)
 {
     u32 formId;
-    const u16 *formTable = GetSpeciesFormTable(species);
+    const enum Species *formTable = GetSpeciesFormTable(species);
     for (formId = 0; formTable != NULL && formTable[formId] != FORM_SPECIES_END; formId++)
     {
         if (IsSpeciesRegionalForm(formTable[formId]))
@@ -8969,7 +8998,7 @@ enum Species GetRegionalFormByRegion(enum Species species, enum Region region)
 {
     u32 formId = 0;
     enum Species firstFoundSpecies = 0;
-    const u16 *formTable = GetSpeciesFormTable(species);
+    const enum Species *formTable = GetSpeciesFormTable(species);
 
     if (formTable != NULL)
     {
@@ -9001,7 +9030,7 @@ bool32 IsSpeciesForeignRegionalForm(enum Species species, enum Region currentReg
 
 enum Type GetTeraTypeFromPersonality(struct Pokemon *mon)
 {
-    const u8 *types = gSpeciesInfo[GetMonData(mon, MON_DATA_SPECIES)].types;
+    const enum Type *types = gSpeciesInfo[GetMonData(mon, MON_DATA_SPECIES)].types;
     return (GetMonData(mon, MON_DATA_PERSONALITY) & 0x1) == 0 ? types[0] : types[1];
 }
 
@@ -9518,7 +9547,7 @@ static u32 ResolveAbility(enum Species species, u32 abilityNum)
 
 static enum PokeBall ResolveBall(u32 ballTemplate)
 {
-    if (ballTemplate < POKEBALL_COUNT)
+    if (IsBallIdValid(ballTemplate))
         return ballTemplate;
     if (ballTemplate == BALL_RANDOM)
         return GetRandomBall();
@@ -9675,7 +9704,7 @@ static bool32 ResolveIsEgg(u32 isEggTemplate)
 
 static bool32 ResolveTeraType(u32 teraTypeTemplate)
 {
-    assertf(teraTypeTemplate != TYPE_NONE && teraTypeTemplate != TYPE_MYSTERY && teraTypeTemplate < NUMBER_OF_MON_TYPES, "using invalid tera type %d when creating pokemon", teraTypeTemplate)
+    assertf(teraTypeTemplate != TYPE_NONE && teraTypeTemplate != TYPE_MYSTERY && IsTypeIdValid(teraTypeTemplate), "using invalid tera type %d when creating pokemon", teraTypeTemplate)
     {
         return TYPE_STELLAR;
     }
@@ -9684,7 +9713,7 @@ static bool32 ResolveTeraType(u32 teraTypeTemplate)
 
 static enum Item ResolveHeldItem(u32 heldItemTemplate)
 {
-    assertf(heldItemTemplate < ITEMS_COUNT,"using invalid item %d when creating pokemon", heldItemTemplate)
+    assertf(IsItemIdValid(heldItemTemplate),"using invalid item %d when creating pokemon", heldItemTemplate)
     {
         return ITEM_NONE;
     }
@@ -9697,10 +9726,15 @@ static enum Item ResolveHeldItem(u32 heldItemTemplate)
 
 void CreateMonFromTemplate(struct Pokemon *mon, const struct PokemonTemplate *monTemplate)
 {
+    CreateMonFromTemplateWithTrainerId(mon, monTemplate, OTID_STRUCT_PLAYER_ID);
+}
+
+void CreateMonFromTemplateWithTrainerId(struct Pokemon *mon, const struct PokemonTemplate *monTemplate, struct OriginalTrainerId trainerId)
+{
     enum Species species = ResolveSpecies(monTemplate->species);
     u8 level = ResolveLevel(monTemplate->level);
     u32 personality = ResolvePersonality(species, monTemplate->gender, monTemplate->nature, monTemplate->origin);
-    CreateMon(mon, species, level, personality, OTID_STRUCT_PLAYER_ID);
+    CreateMon(mon, species, level, personality, trainerId);
 
     enum Item heldItem = ResolveHeldItem(monTemplate->heldItem);
     SetMonData(mon, MON_DATA_HELD_ITEM, &heldItem);

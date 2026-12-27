@@ -1,5 +1,6 @@
 
 #include "global.h"
+#include "admg_state.h"
 #include "malloc.h"
 #include "battle.h"
 #include "battle_setup.h"
@@ -97,7 +98,7 @@ enum {
 struct MatchCallState
 {
     u32 minutes;
-    u16 trainerId;
+    u32 trainerId; // a trainer ID, or REMATCH_TABLE_ENTRIES for none
     u8 stepCounter;
     bool8 triggeredFromScript;
 };
@@ -1148,11 +1149,11 @@ void InitMatchCallCounters(void)
 #if IS_HNS
 #define ROUTE_STEP_COUNTER_MAX 255
 
-static EWRAM_DATA u16 sRouteStepLastMap = 0;
+static EWRAM_DATA MapId sRouteStepLastMap = 0;
 
 bool32 HnsUpdateRouteStepCounter(void)
 {
-    u16 curMap = (gSaveBlock1Ptr->location.mapGroup << 8) | gSaveBlock1Ptr->location.mapNum;
+    MapId curMap = gSaveBlock1Ptr->location.mapId;
     u16 steps;
 
     if (!FlagGet(FLAG_HAS_MATCH_CALL))
@@ -1172,8 +1173,6 @@ bool32 HnsUpdateRouteStepCounter(void)
 
     if (steps >= ROUTE_STEP_COUNTER_MAX)
     {
-        u16 mapGroup = gSaveBlock1Ptr->location.mapGroup;
-        u16 mapNum = gSaveBlock1Ptr->location.mapNum;
         u16 candidates[REMATCH_SPECIAL_TRAINER_START];
         u32 numCandidates = 0;
         s32 i;
@@ -1182,7 +1181,7 @@ bool32 HnsUpdateRouteStepCounter(void)
 
         for (i = 0; i < REMATCH_SPECIAL_TRAINER_START; i++)
         {
-            if (gRematchTable[i].mapGroup != mapGroup || gRematchTable[i].mapNum != mapNum)
+            if (gRematchTable[i].mapId != gSaveBlock1Ptr->location.mapId)
                 continue;
             if (!TrainerIsMatchCallRegistered(i))
                 continue;
@@ -1336,6 +1335,7 @@ static bool32 SelectMatchCallTrainer(void)
 #else
     matchCallId = GetTrainerMatchCallId(sMatchCallState.trainerId);
 #endif
+    if (matchCallId >= ARRAY_COUNT(sMatchCallTrainers)) return FALSE;
     if (GetRematchTrainerLocation(matchCallId) == gMapHeader.regionMapSectionId && !TrainerIsEligibleForRematch(matchCallId))
         return FALSE;
 
@@ -1574,10 +1574,12 @@ static bool32 MatchCall_PrintIntro(u8 taskId)
         // Ready the message (and the speaker's name if possible)
         if (!sMatchCallState.triggeredFromScript)
         {
+            u64 generation = ADMG_BeginStateAccessCheck();
             SelectMatchCallMessage(sMatchCallState.trainerId, gStringVar4);
 #if IS_HNS
             gSpeakerName = GetTrainerNameFromId(sMatchCallState.trainerId);
 #endif
+            if (!ADMG_EndStateAccessCheck(generation)) return FALSE;
         }
 
         if (IsSpeakerBuffered(gStringVar4))
@@ -1629,7 +1631,7 @@ static bool32 MatchCall_EndCall(u8 taskId)
         if (!sMatchCallState.triggeredFromScript)
         {
             LoadMessageBoxAndBorderGfx();
-            playerObjectId = GetObjectEventIdByLocalIdAndMap(LOCALID_PLAYER, 0, 0);
+            playerObjectId = GetObjectEventIdByLocalIdAndMap(LOCALID_PLAYER, 0);
             ObjectEventClearHeldMovementIfFinished(&gObjectEvents[playerObjectId]);
             ScriptMovement_UnfreezeObjectEvents();
             UnfreezeObjectEvents();
@@ -1756,7 +1758,7 @@ static bool32 TrainerIsEligibleForRematch(int matchCallId)
 
 static mapsec_u16_t GetRematchTrainerLocation(int matchCallId)
 {
-    const struct MapHeader *mapHeader = Overworld_GetMapHeaderByGroupAndId(gRematchTable[matchCallId].mapGroup, gRematchTable[matchCallId].mapNum);
+    const struct MapHeader *mapHeader = GetMapHeader(gRematchTable[matchCallId].mapId);
     return mapHeader->regionMapSectionId;
 }
 
@@ -1846,6 +1848,7 @@ bool32 SelectMatchCallMessage(int trainerId, u8 *str)
     bool32 newRematchRequest = FALSE;
 
     matchCallId = GetTrainerMatchCallId(trainerId);
+    if (matchCallId >= ARRAY_COUNT(sMatchCallTrainers)) return FALSE;
     sBattleFrontierStreakInfo.facilityId = 0;
 
     // If the player is on the same route as the trainer
@@ -1882,14 +1885,13 @@ bool32 SelectMatchCallMessage(int trainerId, u8 *str)
 
 static int GetTrainerMatchCallId(int trainerId)
 {
-    int i = 0;
-    while (1)
+    for (u32 i = 0; i < ARRAY_COUNT(sMatchCallTrainers); ++i)
     {
         if (sMatchCallTrainers[i].trainerId == trainerId)
             return i;
-        else
-            i++;
     }
+    ADMG_StateAccessRejected((u32)trainerId, __func__);
+    return -1;
 }
 
 static const struct MatchCallText *GetSameRouteMatchCallText(int matchCallId, u8 *str)
@@ -2038,44 +2040,34 @@ static void PopulateSpeciesFromTrainerLocation(int matchCallId, u8 *destStr)
     enum Species species[2];
     int numSpecies;
     u8 slot;
-    int i = 0;
+    u32 i;
     enum TimeOfDay timeOfDay;
 
-    if (gWildMonHeaders[i].mapGroup != MAP_GROUP(MAP_UNDEFINED)) // ??? This check is nonsense.
-    {
-        while (gWildMonHeaders[i].mapGroup != MAP_GROUP(MAP_UNDEFINED))
-        {
-            if (gWildMonHeaders[i].mapGroup == gRematchTable[matchCallId].mapGroup
-             && gWildMonHeaders[i].mapNum == gRematchTable[matchCallId].mapNum)
-                break;
+    i = ADMG_FindWildMonHeaderForMap(gRematchTable[matchCallId].mapId);
 
-            i++;
+    if (i != HEADER_NONE)
+    {
+        timeOfDay = GetTimeOfDayForEncounters(i, WILD_AREA_LAND);
+        numSpecies = 0;
+        if (gWildMonHeaders[i].encounterTypes[timeOfDay].landMonsInfo)
+        {
+            slot = GetLandEncounterSlotForMatchCall();
+            species[numSpecies] = gWildMonHeaders[i].encounterTypes[timeOfDay].landMonsInfo->wildPokemon[slot].species;
+            numSpecies++;
         }
 
-        if (gWildMonHeaders[i].mapGroup != MAP_GROUP(MAP_UNDEFINED))
+        timeOfDay = GetTimeOfDayForEncounters(i, WILD_AREA_WATER);
+        if (gWildMonHeaders[i].encounterTypes[timeOfDay].waterMonsInfo)
         {
-            timeOfDay = GetTimeOfDayForEncounters(i, WILD_AREA_LAND);
-            numSpecies = 0;
-            if (gWildMonHeaders[i].encounterTypes[timeOfDay].landMonsInfo)
-            {
-                slot = GetLandEncounterSlotForMatchCall();
-                species[numSpecies] = gWildMonHeaders[i].encounterTypes[timeOfDay].landMonsInfo->wildPokemon[slot].species;
-                numSpecies++;
-            }
+            slot = GetWaterEncounterSlotForMatchCall();
+            species[numSpecies] = gWildMonHeaders[i].encounterTypes[timeOfDay].waterMonsInfo->wildPokemon[slot].species;
+            numSpecies++;
+        }
 
-            timeOfDay = GetTimeOfDayForEncounters(i, WILD_AREA_WATER);
-            if (gWildMonHeaders[i].encounterTypes[timeOfDay].waterMonsInfo)
-            {
-                slot = GetWaterEncounterSlotForMatchCall();
-                species[numSpecies] = gWildMonHeaders[i].encounterTypes[timeOfDay].waterMonsInfo->wildPokemon[slot].species;
-                numSpecies++;
-            }
-
-            if (numSpecies)
-            {
-                StringCopy(destStr, GetSpeciesName(species[Random() % numSpecies]));
-                return;
-            }
+        if (numSpecies)
+        {
+            StringCopy(destStr, GetSpeciesName(species[Random() % numSpecies]));
+            return;
         }
     }
 

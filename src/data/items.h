@@ -12,12 +12,20 @@
 
 #define X_ITEM_STAGES ((B_X_ITEMS_BUFF >= GEN_7) ? 2 : 1)
 
-#define TREASURE_FACTOR ((I_SELL_VALUE_FRACTION >= GEN_9) ? 2 : 1)
+#define TREASURE_FACTOR ((ADMG_DEFAULT_I_SELL_VALUE_FRACTION >= GEN_9) ? 2 : 1) // Double prices that use TREASURE_FACTOR when the configured sell-value setting is GEN_9 or later
 
 #define ITEM_NAME(str) COMPOUND_STRING_SIZE_LIMIT(str, ITEM_NAME_LENGTH)
 #define ITEM_PLURAL_NAME(str) COMPOUND_STRING_SIZE_LIMIT(str, ITEM_NAME_PLURAL_LENGTH)
 
 const u8 gQuestionMarksItemName[] = _("????????");
+
+#if IS_HNS && !OW_BERRY_MULCH_USAGE
+// Heart & Soul has no use for Mulch, and says so
+static const u8 sMulchUnusableDesc[] = _(
+    "It appears to be\n"
+    "unsuitable for\n"
+    "the soil.");
+#endif
 
 const struct ItemInfo gItemsInfo[] =
 {
@@ -568,7 +576,7 @@ const struct ItemInfo gItemsInfo[] =
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_Medicine,
         .battleUsage = EFFECT_ITEM_RESTORE_HP,
-        .effect = gItemEffect_SuperPotion,
+        .effect = I_HEALTH_RECOVERY >= GEN_7 ? gItemEffect_SuperPotion : gItemEffect_SuperPotion_Gen1To6,
         .flingPower = 30,
         .iconPic = gItemIcon_Potion,
         .iconPalette = gItemIconPalette_SuperPotion,
@@ -592,7 +600,7 @@ const struct ItemInfo gItemsInfo[] =
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_Medicine,
         .battleUsage = EFFECT_ITEM_RESTORE_HP,
-        .effect = gItemEffect_HyperPotion,
+        .effect = I_HEALTH_RECOVERY >= GEN_7 ? gItemEffect_HyperPotion : gItemEffect_HyperPotion_Gen1To6,
         .flingPower = 30,
         .iconPic = gItemIcon_Potion,
         .iconPalette = gItemIconPalette_HyperPotion,
@@ -693,7 +701,7 @@ const struct ItemInfo gItemsInfo[] =
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_Medicine,
         .battleUsage = EFFECT_ITEM_RESTORE_HP,
-        .effect = gItemEffect_FreshWater,
+        .effect = I_HEALTH_RECOVERY >= GEN_7 ? gItemEffect_FreshWater : gItemEffect_FreshWater_Gen1To6,
         .flingPower = 30,
         .iconPic = gItemIcon_FreshWater,
         .iconPalette = gItemIconPalette_FreshWater,
@@ -717,7 +725,7 @@ const struct ItemInfo gItemsInfo[] =
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_Medicine,
         .battleUsage = EFFECT_ITEM_RESTORE_HP,
-        .effect = gItemEffect_SodaPop,
+        .effect = I_HEALTH_RECOVERY >= GEN_7 ? gItemEffect_SodaPop : gItemEffect_SodaPop_Gen1To6,
         .flingPower = 30,
         .iconPic = gItemIcon_SodaPop,
         .iconPalette = gItemIconPalette_SodaPop,
@@ -741,7 +749,7 @@ const struct ItemInfo gItemsInfo[] =
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_Medicine,
         .battleUsage = EFFECT_ITEM_RESTORE_HP,
-        .effect = gItemEffect_Lemonade,
+        .effect = I_HEALTH_RECOVERY >= GEN_7 ? gItemEffect_Lemonade : gItemEffect_Lemonade_Gen1To6,
         .flingPower = 30,
         .iconPic = gItemIcon_Lemonade,
         .iconPalette = gItemIconPalette_Lemonade,
@@ -784,7 +792,7 @@ const struct ItemInfo gItemsInfo[] =
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_Medicine,
         .battleUsage = EFFECT_ITEM_RESTORE_HP,
-        .effect = gItemEffect_EnergyPowder,
+        .effect = I_HEALTH_RECOVERY >= GEN_7 ? gItemEffect_EnergyPowder : gItemEffect_EnergyPowder_Gen1To6,
         .flingPower = 30,
         .iconPic = gItemIcon_Powder,
         .iconPalette = gItemIconPalette_EnergyPowder,
@@ -807,7 +815,7 @@ const struct ItemInfo gItemsInfo[] =
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_Medicine,
         .battleUsage = EFFECT_ITEM_RESTORE_HP,
-        .effect = gItemEffect_EnergyRoot,
+        .effect = I_HEALTH_RECOVERY >= GEN_7 ? gItemEffect_EnergyRoot : gItemEffect_EnergyRoot_Gen1To6,
         .flingPower = 30,
         .iconPic = gItemIcon_EnergyRoot,
         .iconPalette = gItemIconPalette_EnergyRoot,
@@ -2343,7 +2351,7 @@ const struct ItemInfo gItemsInfo[] =
             "Use to escape\n"
             "instantly from a\n"
             "cave or a dungeon."),
-    #if I_KEY_ESCAPE_ROPE >= GEN_8
+    #if ADMG_DEFAULT_I_KEY_ESCAPE_ROPE >= GEN_8 // Use the configured default for Escape Rope's item data
         .price = 0,
         .importance = 1,
         .pocket = POCKET_KEY_ITEMS,
@@ -3513,16 +3521,13 @@ const struct ItemInfo gItemsInfo[] =
         .name = ITEM_NAME("GROWTH MULCH"),
         .pluralName = ITEM_PLURAL_NAME("Growth Mulch"),
         .price = 200,
-    #if OW_BERRY_MULCH_USAGE == TRUE
+    #if IS_HNS && !OW_BERRY_MULCH_USAGE
+        .description = sMulchUnusableDesc,
+    #else
         .description = COMPOUND_STRING(
             "Speeds up Berry\n"
             "growth, but dries\n"
             "the soil faster."),
-    #else
-        .description = COMPOUND_STRING(
-            "It appears to be\n"
-            "unsuitable for\n"
-            "the soil."),
     #endif
         .pocket = POCKET_ITEMS,
         .sortType = ITEM_TYPE_GROWTH,
@@ -3539,16 +3544,13 @@ const struct ItemInfo gItemsInfo[] =
         .name = ITEM_NAME("DAMP MULCH"),
         .pluralName = ITEM_PLURAL_NAME("Damp Mulch"),
         .price = 200,
-    #if OW_BERRY_MULCH_USAGE == TRUE
+    #if IS_HNS && !OW_BERRY_MULCH_USAGE
+        .description = sMulchUnusableDesc,
+    #else
         .description = COMPOUND_STRING(
             "Causes the soil to\n"
             "dry slower, but\n"
             "slows Berry growth."),
-    #else
-        .description = COMPOUND_STRING(
-            "It appears to be\n"
-            "unsuitable for\n"
-            "the soil."),
     #endif
         .pocket = POCKET_ITEMS,
         .sortType = ITEM_TYPE_GROWTH,
@@ -3565,16 +3567,13 @@ const struct ItemInfo gItemsInfo[] =
         .name = ITEM_NAME("STABLE MULCH"),
         .pluralName = ITEM_PLURAL_NAME("Stable Mulch"),
         .price = 200,
-    #if OW_BERRY_MULCH_USAGE == TRUE
+    #if IS_HNS && !OW_BERRY_MULCH_USAGE
+        .description = sMulchUnusableDesc,
+    #else
         .description = COMPOUND_STRING(
             "Extends the time\n"
             "ripened Berries\n"
             "remain on plants."),
-    #else
-        .description = COMPOUND_STRING(
-            "It appears to be\n"
-            "unsuitable for\n"
-            "the soil."),
     #endif
         .pocket = POCKET_ITEMS,
         .sortType = ITEM_TYPE_GROWTH,
@@ -3591,16 +3590,13 @@ const struct ItemInfo gItemsInfo[] =
         .name = ITEM_NAME("GOOEY MULCH"),
         .pluralName = ITEM_PLURAL_NAME("Gooey Mulch"),
         .price = 200,
-    #if OW_BERRY_MULCH_USAGE == TRUE
+    #if IS_HNS && !OW_BERRY_MULCH_USAGE
+        .description = sMulchUnusableDesc,
+    #else
         .description = COMPOUND_STRING(
             "Ups the times new\n"
             "plants grow where\n"
-            "mature ones withered."),
-    #else
-        .description = COMPOUND_STRING(
-            "It appears to be\n"
-            "unsuitable for\n"
-            "the soil."),
+            "old ones withered."),
     #endif
         .pocket = POCKET_ITEMS,
         .sortType = ITEM_TYPE_GROWTH,
@@ -3617,16 +3613,13 @@ const struct ItemInfo gItemsInfo[] =
         .name = ITEM_NAME("RICH MULCH"),
         .pluralName = ITEM_PLURAL_NAME("Rich Mulch"),
         .price = 200,
-    #if OW_BERRY_MULCH_USAGE == TRUE
-        .description = COMPOUND_STRING(
-            "A fertilizer for\n"
-            "growing Berries that\n"
-            "increases the harvest."),
+    #if IS_HNS && !OW_BERRY_MULCH_USAGE
+        .description = sMulchUnusableDesc,
     #else
         .description = COMPOUND_STRING(
-            "It appears to be\n"
-            "unsuitable for\n"
-            "the soil."),
+            "A Berry fertilizer\n"
+            "that increases the\n"
+            "harvest."),
     #endif
         .pocket = POCKET_ITEMS,
         .sortType = ITEM_TYPE_GROWTH,
@@ -3643,16 +3636,13 @@ const struct ItemInfo gItemsInfo[] =
         .name = ITEM_NAME("SURPRISE MULCH"),
         .pluralName = ITEM_PLURAL_NAME("Surprise Mulch"),
         .price = 200,
-    #if OW_BERRY_MULCH_USAGE == TRUE
-        .description = COMPOUND_STRING(
-            "A fertilizer for\n"
-            "growing Berries that\n"
-            "causes mutations."),
+    #if IS_HNS && !OW_BERRY_MULCH_USAGE
+        .description = sMulchUnusableDesc,
     #else
         .description = COMPOUND_STRING(
-            "It appears to be\n"
-            "unsuitable for\n"
-            "the soil."),
+            "A Berry fertilizer\n"
+            "that causes\n"
+            "mutations."),
     #endif
         .pocket = POCKET_ITEMS,
         .sortType = ITEM_TYPE_GROWTH,
@@ -3669,16 +3659,13 @@ const struct ItemInfo gItemsInfo[] =
         .name = ITEM_NAME("BOOST MULCH"),
         .pluralName = ITEM_PLURAL_NAME("Boost Mulch"),
         .price = 200,
-    #if OW_BERRY_MULCH_USAGE == TRUE
-        .description = COMPOUND_STRING(
-            "Increases the Berry\n"
-            "harvest that can be\n"
-            "grown by watering."),
+    #if IS_HNS && !OW_BERRY_MULCH_USAGE
+        .description = sMulchUnusableDesc,
     #else
         .description = COMPOUND_STRING(
-            "It appears to be\n"
-            "unsuitable for\n"
-            "the soil."),
+            "Raises the Berry\n"
+            "harvest you get\n"
+            "from watering."),
     #endif
         .pocket = POCKET_ITEMS,
         .sortType = ITEM_TYPE_GROWTH,
@@ -3695,16 +3682,13 @@ const struct ItemInfo gItemsInfo[] =
         .name = ITEM_NAME("AMAZE MULCH"),
         .pluralName = ITEM_PLURAL_NAME("Amaze Mulch"),
         .price = 200,
-    #if OW_BERRY_MULCH_USAGE == TRUE
-        .description = COMPOUND_STRING(
-            "A fertilizer with the\n"
-            "effects of Rich, Boost,\n"
-            "and Surprise Mulch."),
+    #if IS_HNS && !OW_BERRY_MULCH_USAGE
+        .description = sMulchUnusableDesc,
     #else
         .description = COMPOUND_STRING(
-            "It appears to be\n"
-            "unsuitable for\n"
-            "the soil."),
+            "Has the effects of\n"
+            "Rich, Boost, and\n"
+            "Surprise Mulch."),
     #endif
         .pocket = POCKET_ITEMS,
         .sortType = ITEM_TYPE_GROWTH,
@@ -9849,7 +9833,7 @@ const struct ItemInfo gItemsInfo[] =
     {
         .name = ITEM_NAME("EXP. SHARE"),
         .holdEffect = HOLD_EFFECT_EXP_SHARE,
-    #if I_EXP_SHARE_ITEM >= GEN_6
+    #if ADMG_DEFAULT_I_EXP_SHARE_ITEM >= GEN_6 // Build the Exp. Share item data from the configured default
         .description = COMPOUND_STRING(
             "This device allows\n"
             "all party members\n"
@@ -11302,7 +11286,7 @@ const struct ItemInfo gItemsInfo[] =
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_Medicine,
         .battleUsage = EFFECT_ITEM_RESTORE_HP,
-        .effect = gItemEffect_SitrusBerry,
+        .effect = I_SITRUS_BERRY_HEAL >= GEN_4 ? gItemEffect_SitrusBerry : gItemEffect_SitrusBerry_Gen1To3,
         .flingPower = 10,
         .iconPic = gItemIcon_SitrusBerry,
         .iconPalette = gItemIconPalette_SitrusBerry,
@@ -12376,6 +12360,7 @@ const struct ItemInfo gItemsInfo[] =
     },
 
 // TMs/HMs. They don't have a set flingPower, as that's handled by GetFlingPowerFromItemId.
+// Initialize TM importance from ADMG_DEFAULT_I_REUSABLE_TMS
 
     [ITEM_TM_FOCUS_PUNCH] =
     {
@@ -12385,7 +12370,7 @@ const struct ItemInfo gItemsInfo[] =
             "Powerful, but fails\n"
             "if the user is\n"
             "hit by the foe."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -12399,7 +12384,7 @@ const struct ItemInfo gItemsInfo[] =
             "Hooks and slashes\n"
             "the foe with long,\n"
             "sharp claws."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -12413,7 +12398,7 @@ const struct ItemInfo gItemsInfo[] =
             "Generates an\n"
             "ultrasonic wave\n"
             "that may confuse."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -12427,7 +12412,7 @@ const struct ItemInfo gItemsInfo[] =
             "Raises Sp. Atk and\n"
             "Sp. Def by focusing\n"
             "the mind."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -12441,7 +12426,7 @@ const struct ItemInfo gItemsInfo[] =
             "A roar that makes\n"
             "the foe switch or\n"
             "ends the battle."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -12455,7 +12440,7 @@ const struct ItemInfo gItemsInfo[] =
             "Poisons the foe\n"
             "with a toxin that\n"
             "gradually worsens."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -12475,7 +12460,7 @@ const struct ItemInfo gItemsInfo[] =
             "types except Ice\n"
             "for 5 turns."),
         #endif
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -12489,7 +12474,7 @@ const struct ItemInfo gItemsInfo[] =
             "Bulks up the body\n"
             "to raise both\n"
             "Attack & Defense."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -12503,7 +12488,7 @@ const struct ItemInfo gItemsInfo[] =
             "Shoots 2 to 5 seeds\n"
             "in a row to strike\n"
             "the foe."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -12517,7 +12502,7 @@ const struct ItemInfo gItemsInfo[] =
             "The type\n"
             "varies among\n"
             "different Pokémon."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -12531,7 +12516,7 @@ const struct ItemInfo gItemsInfo[] =
             "Boosts the power\n"
             "of Fire-type moves\n"
             "for 5 turns."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -12551,7 +12536,7 @@ const struct ItemInfo gItemsInfo[] =
         #else
             "for 2 turns."),
         #endif
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -12569,7 +12554,7 @@ const struct ItemInfo gItemsInfo[] =
         #else
             "freeze the foe."),
         #endif
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -12589,7 +12574,7 @@ const struct ItemInfo gItemsInfo[] =
             "wind attack that\n"
             "may freeze the foe."),
         #endif
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -12609,7 +12594,7 @@ const struct ItemInfo gItemsInfo[] =
             "it doesn't knock\n"
             "out the target."),
         #endif
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -12623,7 +12608,7 @@ const struct ItemInfo gItemsInfo[] =
             "Creates a wall of\n"
             "light that reduces\n"
             "special damage."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -12637,7 +12622,7 @@ const struct ItemInfo gItemsInfo[] =
             "Negates all damage,\n"
             "but may fail if used\n"
             "in succession."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -12651,7 +12636,7 @@ const struct ItemInfo gItemsInfo[] =
             "Boosts the power\n"
             "of Water-type\n"
             "moves for 5 turns."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -12665,7 +12650,7 @@ const struct ItemInfo gItemsInfo[] =
             "Recovers half the\n"
             "HP of the damage \n"
             "this move inflicts."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -12679,7 +12664,7 @@ const struct ItemInfo gItemsInfo[] =
             "Guards allies from\n"
             "status problems\n"
             "for 5 turns."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -12693,7 +12678,7 @@ const struct ItemInfo gItemsInfo[] =
             "The less the user\n"
             "likes you, the more\n"
             "powerful this move."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -12707,7 +12692,7 @@ const struct ItemInfo gItemsInfo[] =
             "Absorbs sunlight in\n"
             "the 1st turn, then\n"
             "attacks next turn."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -12721,7 +12706,7 @@ const struct ItemInfo gItemsInfo[] =
             "Slams the foe with\n"
             "a hard tail. It may\n"
             "lower Defense."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -12735,7 +12720,7 @@ const struct ItemInfo gItemsInfo[] =
             "A powerful electric\n"
             "attack that may\n"
             "cause paralysis."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -12749,7 +12734,7 @@ const struct ItemInfo gItemsInfo[] =
             "Strikes the foe\n"
             "with a thunderbolt.\n"
             "It may paralyze."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -12763,7 +12748,7 @@ const struct ItemInfo gItemsInfo[] =
             "Causes a quake\n"
             "that hits all\n"
             "other Pokémon."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -12777,7 +12762,7 @@ const struct ItemInfo gItemsInfo[] =
             "The more the user\n"
             "likes you, the more\n"
             "powerful this move."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -12791,7 +12776,7 @@ const struct ItemInfo gItemsInfo[] =
             "Digs underground\n"
             "the 1st turn, then\n"
             "strikes next turn."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -12805,7 +12790,7 @@ const struct ItemInfo gItemsInfo[] =
             "A powerful psychic\n"
             "attack that may\n"
             "lower Sp. Def."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -12819,7 +12804,7 @@ const struct ItemInfo gItemsInfo[] =
             "Hurls a dark lump\n"
             "at the foe. It may\n"
             "lower Sp. Def."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -12833,7 +12818,7 @@ const struct ItemInfo gItemsInfo[] =
             "Destroys barriers\n"
             "like Light Screen\n"
             "and causes damage."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -12847,7 +12832,7 @@ const struct ItemInfo gItemsInfo[] =
             "Creates illusory\n"
             "copies to raise\n"
             "evasiveness."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -12861,7 +12846,7 @@ const struct ItemInfo gItemsInfo[] =
             "Creates a wall of\n"
             "light that weakens\n"
             "physical attacks."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -12875,7 +12860,7 @@ const struct ItemInfo gItemsInfo[] =
             "Zaps the foe with a\n"
             "jolt of electricity\n"
             "that never misses."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -12889,7 +12874,7 @@ const struct ItemInfo gItemsInfo[] =
             "Looses a stream of\n"
             "fire that may burn\n"
             "the foe."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -12903,7 +12888,7 @@ const struct ItemInfo gItemsInfo[] =
             "Hurls sludge at the\n"
             "foe. It may poison\n"
             "the foe."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -12917,7 +12902,7 @@ const struct ItemInfo gItemsInfo[] =
             "Causes a sandstorm\n"
             "that hits\n"
             "over 5 turns."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -12931,7 +12916,7 @@ const struct ItemInfo gItemsInfo[] =
             "A powerful fire\n"
             "attack that may\n"
             "burn the foe."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -12945,7 +12930,7 @@ const struct ItemInfo gItemsInfo[] =
             "Stops the foe from\n"
             "moving with rocks.\n"
             "May lower Speed."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -12959,7 +12944,7 @@ const struct ItemInfo gItemsInfo[] =
             "An extremely fast\n"
             "attack that can't\n"
             "be avoided."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -12973,7 +12958,7 @@ const struct ItemInfo gItemsInfo[] =
             "Prevents the foe\n"
             "from using the same\n"
             "move in a row."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -12987,7 +12972,7 @@ const struct ItemInfo gItemsInfo[] =
             "Boosts power when\n"
             "poisoned, burned,\n"
             "or paralyzed."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13001,7 +12986,7 @@ const struct ItemInfo gItemsInfo[] =
             "Adds an effect to\n"
             "attack depending\n"
             "on the location."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13015,7 +13000,7 @@ const struct ItemInfo gItemsInfo[] =
             "The user sleeps for\n"
             "2 turns to restore\n"
             "health and status."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13029,7 +13014,7 @@ const struct ItemInfo gItemsInfo[] =
             "Makes it tough for\n"
             "the opposite\n"
             "gender to attack."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13043,7 +13028,7 @@ const struct ItemInfo gItemsInfo[] =
             "While attacking,\n"
             "it steals the\n"
             "foe's held item."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13057,7 +13042,7 @@ const struct ItemInfo gItemsInfo[] =
             "Slams into the\n"
             "foe. This may\n"
             "raise Defense."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13071,7 +13056,7 @@ const struct ItemInfo gItemsInfo[] =
             "Switches Abilities\n"
             "with the foe on the\n"
             "turn this is used."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13085,7 +13070,7 @@ const struct ItemInfo gItemsInfo[] =
             "Steals the next\n"
             "healing or stat-\n"
             "changing move."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13099,7 +13084,7 @@ const struct ItemInfo gItemsInfo[] =
             "Enables full-power\n"
             "attack, but harshly\n"
             "lowers Sp. Atk."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13113,7 +13098,7 @@ const struct ItemInfo gItemsInfo[] =
             "Restores the user's\n"
             "HP by half of its\n"
             "max HP."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13127,7 +13112,7 @@ const struct ItemInfo gItemsInfo[] =
             "Attacks at full\n"
             "power. May lower\n"
             "the foe's Sp. Def."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13141,7 +13126,7 @@ const struct ItemInfo gItemsInfo[] =
             "Draws power from\n"
             "nature to attack.\n"
             "May lower Sp. Def."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13155,7 +13140,7 @@ const struct ItemInfo gItemsInfo[] =
             "Attack that leaves\n"
             "the foe with at\n"
             "least 1 HP."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13169,7 +13154,7 @@ const struct ItemInfo gItemsInfo[] =
             "Does double damage\n"
             "to foes with half\n"
             "HP or less."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13183,7 +13168,7 @@ const struct ItemInfo gItemsInfo[] =
             "The effectiveness\n"
             "varies with the\n"
             "held item."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13197,7 +13182,7 @@ const struct ItemInfo gItemsInfo[] =
             "Fires a beam of\n"
             "electricity. May\n"
             "raise Sp. Atk."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13211,7 +13196,7 @@ const struct ItemInfo gItemsInfo[] =
             "Endures any attack\n"
             "for 1 turn, leaving\n"
             "at least 1 HP."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13225,7 +13210,7 @@ const struct ItemInfo gItemsInfo[] =
             "Generates a shock\n"
             "wave to damage\n"
             "the foe."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13239,7 +13224,7 @@ const struct ItemInfo gItemsInfo[] =
             "Attack that\n"
             "absorbs half the\n"
             "damage inflicted."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13253,7 +13238,7 @@ const struct ItemInfo gItemsInfo[] =
             "Inflicts a burn on\n"
             "the foe with\n"
             "intense fire."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13267,7 +13252,7 @@ const struct ItemInfo gItemsInfo[] =
             "A powdery attack\n"
             "that may raise\n"
             "all abilities."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13281,7 +13266,7 @@ const struct ItemInfo gItemsInfo[] =
             "Prevents the foe\n"
             "from using any\n"
             "items."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13295,7 +13280,7 @@ const struct ItemInfo gItemsInfo[] =
             "Inflicts severe\n"
             "damage but makes\n"
             "the user faint."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13309,7 +13294,7 @@ const struct ItemInfo gItemsInfo[] =
             "Strikes with a\n"
             "shadow claw. High\n"
             "critical-hit ratio."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13323,7 +13308,7 @@ const struct ItemInfo gItemsInfo[] =
             "Attack that gains\n"
             "power if the user\n"
             "moves last."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13336,7 +13321,7 @@ const struct ItemInfo gItemsInfo[] =
         .description = COMPOUND_STRING(
             "Recycles a used item\n"
             "for one more use."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13350,7 +13335,7 @@ const struct ItemInfo gItemsInfo[] =
             "Powerful, but leaves\n"
             "the user immobile\n"
             "the next turn."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13364,7 +13349,7 @@ const struct ItemInfo gItemsInfo[] =
             "Polishes the body\n"
             "to sharply raise\n"
             "Speed."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13379,7 +13364,7 @@ const struct ItemInfo gItemsInfo[] =
             "An all-out charge\n"
             "attack that may\n"
             "confuse the foe."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13408,7 +13393,7 @@ const struct ItemInfo gItemsInfo[] =
             "Stabs the foe with\n"
             "stones. High\n"
             "critical-hit ratio."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13422,7 +13407,7 @@ const struct ItemInfo gItemsInfo[] =
             "Attack that moves\n"
             "last and gains\n"
             "power if hit."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13436,7 +13421,7 @@ const struct ItemInfo gItemsInfo[] =
             "A weak jolt of\n"
             "electricity that\n"
             "paralyzes the foe."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13450,7 +13435,7 @@ const struct ItemInfo gItemsInfo[] =
             "A rapid spin that\n"
             "does more damage\n"
             "to faster foes."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13464,7 +13449,7 @@ const struct ItemInfo gItemsInfo[] =
             "A fighting dance\n"
             "that sharply raises\n"
             "Attack."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13478,7 +13463,7 @@ const struct ItemInfo gItemsInfo[] =
             "Floating stones\n"
             "that hurt a foe\n"
             "switching in."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13492,7 +13477,7 @@ const struct ItemInfo gItemsInfo[] =
             "Copies the foe's\n"
             "stat changes and\n"
             "gives to the user."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13506,7 +13491,7 @@ const struct ItemInfo gItemsInfo[] =
             "Makes the opposite\n"
             "gender sharply cut\n"
             "its Sp. Atk."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13520,7 +13505,7 @@ const struct ItemInfo gItemsInfo[] =
             "Attacks with a\n"
             "horrible aura. May\n"
             "cause flinching."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13534,7 +13519,7 @@ const struct ItemInfo gItemsInfo[] =
             "Large boulders are\n"
             "hurled. May cause\n"
             "flinching."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13548,7 +13533,7 @@ const struct ItemInfo gItemsInfo[] =
             "Slashes the foe with\n"
             "crossed scythes,\n"
             "claws, etc."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13562,7 +13547,7 @@ const struct ItemInfo gItemsInfo[] =
             "Uses an available\n"
             "move randomly while\n"
             "asleep."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13576,7 +13561,7 @@ const struct ItemInfo gItemsInfo[] =
             "The effectiveness\n"
             "varies with the\n"
             "held Berry."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13590,7 +13575,7 @@ const struct ItemInfo gItemsInfo[] =
             "A stabbing attack\n"
             "that may poison\n"
             "the foe."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13604,7 +13589,7 @@ const struct ItemInfo gItemsInfo[] =
             "Takes one half the\n"
             "damage inflicted on\n"
             "a sleeping foe."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13618,7 +13603,7 @@ const struct ItemInfo gItemsInfo[] =
             "A snare attack that\n"
             "does more damage to\n"
             "heavier foes."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13632,7 +13617,7 @@ const struct ItemInfo gItemsInfo[] =
             "Confuses the foe,\n"
             "but also sharply\n"
             "raises its Attack."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13646,7 +13631,7 @@ const struct ItemInfo gItemsInfo[] =
             "Eats the foe's held\n"
             "Berry, gaining its\n"
             "effect."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13660,7 +13645,7 @@ const struct ItemInfo gItemsInfo[] =
             "Does damage then\n"
             "switches out the\n"
             "user."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13674,7 +13659,7 @@ const struct ItemInfo gItemsInfo[] =
             "Creates a decoy\n"
             "using 1/4 of the\n"
             "user's maximum HP."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13688,7 +13673,7 @@ const struct ItemInfo gItemsInfo[] =
             "Releases a blast of\n"
             "light that may lower\n"
             "Sp. Def."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13702,7 +13687,7 @@ const struct ItemInfo gItemsInfo[] =
             "Slower Pokémon get\n"
             "to move first for\n"
             "5 turns."),
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13713,7 +13698,7 @@ const struct ItemInfo gItemsInfo[] =
         .name = ITEM_NAME("TM93"),
         .price = 3000,
         .description = COMPOUND_STRING("?????"), // Todo
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13724,7 +13709,7 @@ const struct ItemInfo gItemsInfo[] =
         .name = ITEM_NAME("TM94"),
         .price = 3000,
         .description = COMPOUND_STRING("?????"), // Todo
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13735,7 +13720,7 @@ const struct ItemInfo gItemsInfo[] =
         .name = ITEM_NAME("TM95"),
         .price = 3000,
         .description = COMPOUND_STRING("?????"), // Todo
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13746,7 +13731,7 @@ const struct ItemInfo gItemsInfo[] =
         .name = ITEM_NAME("TM96"),
         .price = 3000,
         .description = COMPOUND_STRING("?????"), // Todo
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13757,7 +13742,7 @@ const struct ItemInfo gItemsInfo[] =
         .name = ITEM_NAME("TM97"),
         .price = 3000,
         .description = COMPOUND_STRING("?????"), // Todo
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13768,7 +13753,7 @@ const struct ItemInfo gItemsInfo[] =
         .name = ITEM_NAME("TM98"),
         .price = 3000,
         .description = COMPOUND_STRING("?????"), // Todo
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13779,7 +13764,7 @@ const struct ItemInfo gItemsInfo[] =
         .name = ITEM_NAME("TM99"),
         .price = 3000,
         .description = COMPOUND_STRING("?????"), // Todo
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -13790,7 +13775,7 @@ const struct ItemInfo gItemsInfo[] =
         .name = ITEM_NAME("TM100"),
         .price = 3000,
         .description = COMPOUND_STRING("?????"), // Todo
-        .importance = I_REUSABLE_TMS,
+        .importance = ADMG_DEFAULT_I_REUSABLE_TMS,
         .pocket = POCKET_TM_HM,
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_TMHM,
@@ -16146,7 +16131,7 @@ const struct ItemInfo gItemsInfo[] =
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_Medicine,
         .battleUsage = EFFECT_ITEM_RESTORE_HP,
-        .effect = gItemEffect_FineRemedy,
+        .effect = I_HEALTH_RECOVERY >= GEN_7 ? gItemEffect_FineRemedy : gItemEffect_FineRemedy_Gen1To6,
         .flingPower = 30,
         .iconPic = gItemIcon_FineRemedy,
         .iconPalette = gItemIconPalette_FineRemedy,
@@ -16170,7 +16155,7 @@ const struct ItemInfo gItemsInfo[] =
         .type = ITEM_USE_PARTY_MENU,
         .fieldUseFunc = ItemUseOutOfBattle_Medicine,
         .battleUsage = EFFECT_ITEM_RESTORE_HP,
-        .effect = gItemEffect_SuperbRemedy,
+        .effect = I_HEALTH_RECOVERY >= GEN_7 ? gItemEffect_SuperbRemedy : gItemEffect_SuperbRemedy_Gen1To6,
         .flingPower = 30,
         .iconPic = gItemIcon_SuperbRemedy,
         .iconPalette = gItemIconPalette_SuperbRemedy,

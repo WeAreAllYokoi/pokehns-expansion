@@ -1214,7 +1214,7 @@ static bool8 ShouldRotScaleSpeciesBeFlipped(void)
 {
     if (IsContest())
     {
-        if (gSprites[GetAnimBattlerSpriteId(ANIM_ATTACKER)].data[2] == SPECIES_UNOWN)
+        if (gSprites[GetAnimBattlerSpriteId(ANIM_ATTACKER)].contentId == SPECIES_UNOWN)
             return FALSE;
         else
             return TRUE;
@@ -2125,22 +2125,18 @@ s16 GetBattlerSpriteCoordAttr(enum BattlerId battler, u8 attr)
 
         if (IsOnPlayerSide(battler))
         {
-        #if P_GENDER_DIFFERENCES && !P_GBA_STYLE_SPECIES_GFX
-            if (gSpeciesInfo[species].backPicFemale != NULL && IsPersonalityFemale(species, personality))
+            if (P_GENDER_DIFFERENCES && !P_GBA_STYLE_SPECIES_GFX && gSpeciesInfo[species].backPicFemale != NULL && IsPersonalityFemale(species, personality))
                 size = gSpeciesInfo[species].backPicSizeFemale;
             else
-        #endif
                 size = gSpeciesInfo[species].backPicSize;
 
             y_offset = gSpeciesInfo[species].backPicYOffset;
         }
         else
         {
-        #if P_GENDER_DIFFERENCES && !P_GBA_STYLE_SPECIES_GFX
-            if (gSpeciesInfo[species].frontPicFemale != NULL && IsPersonalityFemale(species, personality))
+            if (P_GENDER_DIFFERENCES && !P_GBA_STYLE_SPECIES_GFX && gSpeciesInfo[species].frontPicFemale != NULL && IsPersonalityFemale(species, personality))
                 size = gSpeciesInfo[species].frontPicSizeFemale;
             else
-        #endif
                 size = gSpeciesInfo[species].frontPicSize;
 
             y_offset = gSpeciesInfo[species].frontPicYOffset;

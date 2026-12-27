@@ -707,3 +707,12 @@ gSpecials::
 	def_special GivePartyMonNationalRibbon
 	def_special GetMaxPartySize
 	def_special IsPartyLimitChallengeActive
+	def_special ADMG_IsCharacterCreationOn
+	def_special ADMG_UseMirror, waitstate=1
+	def_special ADMG_TrainerCardChooseLook, waitstate=1
+	def_special ADMG_ScriptGetKantoVersion
+	def_special ADMG_ScriptIsFrlgContext
+
+.if ALLOCATE_SPECIAL_TABLE
+gSpecialsEnd::
+.endif

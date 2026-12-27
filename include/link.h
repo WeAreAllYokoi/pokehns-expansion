@@ -6,7 +6,7 @@
 #define CMD_LENGTH 8
 #define QUEUE_CAPACITY 50
 #define OVERWORLD_RECV_QUEUE_MAX 3
-#define BLOCK_BUFFER_SIZE 0x100
+#define BLOCK_BUFFER_SIZE 0x400
 
 #define LINK_SLAVE 0
 #define LINK_MASTER 8
@@ -111,7 +111,11 @@ enum {
     BLOCK_REQ_SIZE_100,
     BLOCK_REQ_SIZE_220,
     BLOCK_REQ_SIZE_40,
+    // Trades send two Pokémon at a time, sized for this build's struct Pokemon
+    // The vanilla 200-byte request cut the second Pokémon short after the identity fields grew
+    BLOCK_REQ_SIZE_PARTY_PAIR,
 };
+#define LINK_PARTY_PAIR_SIZE (2 * sizeof(struct Pokemon))
 
 struct LinkStatus
 {

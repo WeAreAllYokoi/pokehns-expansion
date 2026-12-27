@@ -1,4 +1,5 @@
 #include "global.h"
+#include "admg_feature_bindings.h"
 #include "battle.h"
 #include "battle_main.h"
 #include "battle_partner.h"
@@ -23,7 +24,7 @@ static bool8 BXPY_ShouldHealBeforeBattle(void);
 static bool8 BXPY_ShouldHealAfterBattle(void);
 static void BXPY_ErrorCheck_BringSizeTooLarge(void);
 static void BXPY_ErrorCheck_BringSizeNotEnough(void);
-static void BXPY_FormatProblemListList(u32 *ids, u32 count, const u8 *(*getName)(u16));
+static void BXPY_FormatProblemListList(u32 *ids, u32 count, const u8 *(*getName)(u32));
 static u32 BXPY_GetUniqueDuplicates(u32 *inputList, u32 inputCount, u32 *uniqueDuplicates);
 static void BXPY_ErrorCheck_ClauseSpecies(void);
 static void BXPY_ErrorCheck_ClauseItem(void);
@@ -43,7 +44,8 @@ static void (*const sBXPYErrorCheckFuncs[])(void) =
     [BXPY_ERROR_CLAUSE_SPECIAL_POKEMON] = BXPY_ErrorCheck_ClauseSpecialPokemon,
 };
 
-_Static_assert((B_VAR_BXPY != 0 && B_VAR_BXPY <= VARS_END) || !BXPY_RETAIN_CHANGES, "If BXPY_RETAIN_CHANGES is TRUE, B_VAR_SKY_BATTLE must be set");
+// The build's own default; a run-time selection without the variable keeps no changes (SaveChangesToPlayerParty)
+_Static_assert((B_VAR_BXPY != 0 && B_VAR_BXPY <= VARS_END) || !ADMG_DEFAULT_BXPY_RETAIN_CHANGES, "If BXPY_RETAIN_CHANGES is TRUE, B_VAR_SKY_BATTLE must be set");
 
 void BXPY_OverworldRun_ErrorCheck_BringSizeTooLarge(void)
 {
@@ -95,7 +97,7 @@ static bool8 BXPY_ShouldHealAfterBattle(void)
 
 void BXPY_TryHealAfterBattle(void)
 {
-    if (!FlagGet(B_FLAG_BXPY))
+    if (!FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_B_FLAG_BXPY)))
         return;
 
     if (!BXPY_ShouldHealAfterBattle())
@@ -140,7 +142,18 @@ static void BXPY_ErrorCheck_BringSizeNotEnough(void)
     ConvertIntToDecimalStringN(gStringVar1, bringSize, STR_CONV_MODE_LEFT_ALIGN, CountDigits(bringSize));
 }
 
-static void BXPY_FormatProblemListList(u32 *ids, u32 count, const u8 *(*getName)(u16))
+// Name lookups with one signature for BXPY_FormatProblemListList; species and item IDs are 32-bit
+static const u8 *BXPY_GetSpeciesName(u32 species)
+{
+    return GetSpeciesName(species);
+}
+
+static const u8 *BXPY_GetItemName(u32 item)
+{
+    return GetItemName(item);
+}
+
+static void BXPY_FormatProblemListList(u32 *ids, u32 count, const u8 *(*getName)(u32))
 {
     StringCopy(gStringVar1, COMPOUND_STRING(""));
 
@@ -209,7 +222,7 @@ static void BXPY_ErrorCheck_ClauseSpecies(void)
         return;
 
     gSpecialVar_Result = TRUE;
-    BXPY_FormatProblemListList(uniqueDuplicates, duplicateCount, GetSpeciesName);
+    BXPY_FormatProblemListList(uniqueDuplicates, duplicateCount, BXPY_GetSpeciesName);
 }
 
 static void BXPY_ErrorCheck_ClauseItem(void)
@@ -235,7 +248,7 @@ static void BXPY_ErrorCheck_ClauseItem(void)
         return;
 
     gSpecialVar_Result = TRUE;
-    BXPY_FormatProblemListList(uniqueDuplicates, duplicateCount, GetItemName);
+    BXPY_FormatProblemListList(uniqueDuplicates, duplicateCount, BXPY_GetItemName);
 }
 
 static void BXPY_ErrorCheck_ClauseSpecialPokemon(void)
@@ -272,7 +285,7 @@ static void BXPY_ErrorCheck_ClauseSpecialPokemon(void)
         return;
 
     gSpecialVar_Result = TRUE;
-    BXPY_FormatProblemListList(bannedMons, bannedCount, GetSpeciesName);
+    BXPY_FormatProblemListList(bannedMons, bannedCount, BXPY_GetSpeciesName);
 }
 
 void BXPY_Init(enum BXPYBattleTypes battleType, u32 bringSize, u32 pickSize, u32 trainerA, const u8 *loseTextA, u32 trainerB, const u8* loseTextB, u32 partnerId)
@@ -316,10 +329,10 @@ static void BXPY_InitTrainerBattleParams(u32 trainerA, const u8 *loseTextA, u32 
 static void BXPY_PrepareEnemyParty(u32 bringSize, u32 battleFlags)
 {
     ZeroEnemyPartyMons();
-    CreateNPCTrainerPartyFromTrainer(&gParties[B_TRAINER_OPPONENT_A][0], &gTrainers[GetTrainerDifficultyLevel(TRAINER_BATTLE_PARAM.opponentA)][TRAINER_BATTLE_PARAM.opponentA]);
+    CreateNPCTrainerPartyFromTrainer(&gParties[B_TRAINER_OPPONENT_A][0], GetTrainerStructFromId(TRAINER_BATTLE_PARAM.opponentA));
 
     if (BXPY_BattleGreaterThanTwoTrainers())
-        CreateNPCTrainerPartyFromTrainer(&gParties[B_TRAINER_OPPONENT_B][0], &gTrainers[GetTrainerDifficultyLevel(TRAINER_BATTLE_PARAM.opponentB)][TRAINER_BATTLE_PARAM.opponentB]);
+        CreateNPCTrainerPartyFromTrainer(&gParties[B_TRAINER_OPPONENT_B][0], GetTrainerStructFromId(TRAINER_BATTLE_PARAM.opponentB));
 }
 
 void BXPY_GetEnemyEnterMons(enum BattlerId battler, u8* enteredMons, u32 pickSize)
@@ -374,7 +387,7 @@ void BXPY_SelectPartyMembers(struct Pokemon *party, u8* enteredMons, enum Battle
     u8 participatingPokemonSlot = 0;
 
     if (trainer == B_TRAINER_PLAYER)
-        VarSet(B_VAR_SKY_BATTLE,0);
+        VarSet(ADMG_GetFeatureBinding(ADMG_BINDING_B_VAR_SKY_BATTLE), 0);
 
     ZeroPartyMons(tempParty);
 
@@ -387,7 +400,7 @@ void BXPY_SelectPartyMembers(struct Pokemon *party, u8* enteredMons, enum Battle
         if (trainer == B_TRAINER_PLAYER)
         {
             participatingPokemonSlot += 1 << slot;
-            VarSet(B_VAR_SKY_BATTLE, participatingPokemonSlot);
+            VarSet(ADMG_GetFeatureBinding(ADMG_BINDING_B_VAR_SKY_BATTLE), participatingPokemonSlot);
         }
 
         CopyMon(&tempParty[i], &party[slot], sizeof(struct Pokemon));

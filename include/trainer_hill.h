@@ -1,6 +1,12 @@
 #ifndef GUARD_TRAINER_HILL_H
 #define GUARD_TRAINER_HILL_H
 
+#include "admg_native.h"
+
+/* Internal native admission/bit ownership; no public mod API or save layout. */
+ADMG_NATIVE_ENTRY bool8 ADMG_TryAdmitHillParty(u32 identifier, u32 target);
+ADMG_NATIVE_ENTRY bool8 ADMG_TryGetHillTrainerFlagMask(u32 actorA, u32 actorB, bool8 second, u8 *mask);
+
 #define DUMMY_HILL_MON { .nickname = __("$$$$$$$$$$$") }
 
 struct TrainerHillTrainer
@@ -41,16 +47,23 @@ struct TrainerHillChallenge
     struct TrainerHillFloor floors[0]; // Floor data is assumed to follow, so this will be intentionally read out of bounds
 };
 
+// Header and floors saved in ADMG_SAVE_SECTION_TRAINER_HILL
+struct TrainerHillChallengeSave
+{
+    struct TrainerHillChallenge header;
+    struct TrainerHillFloor floors[NUM_TRAINER_HILL_FLOORS];
+};
+
 extern u32 *gTrainerHillVBlankCounter;
 
 void CallTrainerHillFunction(void);
 void ResetTrainerHillResults(void);
-enum TrainerClassID GetTrainerHillOpponentClass(u16 trainerId);
-void GetTrainerHillTrainerName(u8 *dst, u16 trainerId);
-u8 GetTrainerHillTrainerFrontSpriteId(u16 trainerId);
+enum TrainerClassID GetTrainerHillOpponentClass(enum TrainerId trainerId);
+void GetTrainerHillTrainerName(u8 *dst, enum TrainerId trainerId);
+u8 GetTrainerHillTrainerFrontSpriteId(enum TrainerId trainerId);
 void InitTrainerHillBattleStruct(void);
 void FreeTrainerHillBattleStruct(void);
-void CopyTrainerHillTrainerText(u8 which, u16 trainerId);
+void CopyTrainerHillTrainerText(u8 which, enum TrainerId trainerId);
 bool8 InTrainerHillChallenge(void);
 void PrintOnTrainerHillRecordsWindow(void);
 void LoadTrainerHillObjectEventTemplates(void);
@@ -60,13 +73,13 @@ bool32 InTrainerHill(void);
 u8 GetCurrentTrainerHillMapId(void);
 const struct WarpEvent* SetWarpDestinationTrainerHill4F(void);
 const struct WarpEvent* SetWarpDestinationTrainerHillFinalFloor(u8 warpEventId);
-u16 LocalIdToHillTrainerId(u8 localId);
+enum TrainerId LocalIdToHillTrainerId(u8 localId);
 bool8 GetHillTrainerFlag(u8 objectEventId);
 void SetHillTrainerFlag(void);
 const u8 *GetTrainerHillTrainerScript(void);
 void FillHillTrainerParty(void);
 void FillHillTrainersParties(void);
-u8 GetTrainerEncounterMusicIdInTrainerHill(u16 trainerId);
+u8 GetTrainerEncounterMusicIdInTrainerHill(enum TrainerId trainerId);
 u8 GetNumFloorsInTrainerHillChallenge(void);
 void TryLoadTrainerHillEReaderPalette(void);
 bool32 OnTrainerHillEReaderChallengeFloor(void);

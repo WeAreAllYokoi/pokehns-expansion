@@ -133,7 +133,7 @@ static void CalculateAppealMoveImpact(u8);
 static void SetMoveAnimAttackerData(u8);
 static void BlinkContestantBox(u8, u8);
 static u8 CreateContestantBoxBlinkSprites(u8);
-static u16 SanitizeMove(enum Move);
+static enum Move SanitizeMove(enum Move);
 static void SetMoveSpecificAnimData(u8);
 static void SetMoveTargetPosition(enum Move move);
 static void ClearMoveAnimData(u8);
@@ -1920,7 +1920,7 @@ static void Task_DoAppeals(u8 taskId)
         {
             ContestClearGeneralTextWindow();
             CopyNicknameToFit(gStringVar1, contestant);
-            if (eContestantStatus[contestant].currMove < MOVES_COUNT)
+            if (IsRegularMoveId(eContestantStatus[contestant].currMove))
                 StringCopy(gStringVar2, GetMoveName(eContestantStatus[contestant].currMove));
             else
                 StringCopy(gStringVar2, gContestCategoryInfo[eContestantStatus[contestant].moveCategory].generic);
@@ -1942,6 +1942,8 @@ static void Task_DoAppeals(u8 taskId)
             SetMoveSpecificAnimData(eContest.currentContestant);
             SetMoveAnimAttackerData(eContest.currentContestant);
             SetMoveTargetPosition(move);
+            gBattleAnimAttacker = gBattlerAttacker;
+            gBattleAnimTarget = gBattlerTarget;
             DoMoveAnim(move);
             gTasks[taskId].tState = APPEALSTATE_WAIT_MOVE_ANIM;
         }
@@ -2900,7 +2902,7 @@ static bool8 IsPlayerLinkLeader(void)
 void CreateContestMonFromParty(u8 partyIndex)
 {
     u8 name[max(PLAYER_NAME_LENGTH + 1, POKEMON_NAME_BUFFER_SIZE)];
-    u16 heldItem;
+    enum Item heldItem;
     s16 cool;
     s16 beauty;
     s16 cute;
@@ -3238,7 +3240,8 @@ static u8 CreateContestantSprite(enum Species species, bool8 isShiny, u32 person
     gSprites[spriteId].subpriority = GetBattlerSpriteSubpriority(2);
     gSprites[spriteId].callback = SpriteCallbackDummy;
     gSprites[spriteId].data[0] = gSprites[spriteId].oam.paletteNum;
-    gSprites[spriteId].data[2] = species;
+    gSprites[spriteId].data[2] = (s16)species;  // Low 16 bits; contentId holds the full species ID
+    gSprites[spriteId].contentId = species;
     if (IsSpeciesNotUnown(species))
         gSprites[spriteId].affineAnims = gAffineAnims_BattleSpriteContest;
     else
@@ -5372,9 +5375,9 @@ static void Task_WaitForSliderHeartAnim(u8 taskId)
 
 #undef tAnimId
 
-static u16 SanitizeMove(enum Move move)
+static enum Move SanitizeMove(enum Move move)
 {
-    assertf(move < MOVES_COUNT, "invalid move: %d", move)
+    assertf(IsRegularMoveId(move), "invalid move: %d", move)
     {
         return MOVE_POUND;
     }
@@ -5384,7 +5387,7 @@ static u16 SanitizeMove(enum Move move)
 
 static enum Species SanitizeSpecies(enum Species species)
 {
-    assertf(species < NUM_SPECIES, "invalid species: %d", species)
+    assertf(IsSpeciesIdValid(species) && species != SPECIES_EGG, "invalid species: %d", species)
     {
         return SPECIES_NONE;
     }
@@ -5768,7 +5771,7 @@ static void CalculateContestLiveUpdateData(void)
     bool32 notLastInRound1, notLastInRound2;
     enum Move appealMoves[CONTEST_NUM_APPEALS + 1];
     u8 numMoveUses[CONTEST_NUM_APPEALS + 1];
-    u16 moveCandidates[CONTEST_NUM_APPEALS];
+    enum Move moveCandidates[CONTEST_NUM_APPEALS];
     u8 winner;
     u8 mostUses;
     u8 numMoveCandidates;

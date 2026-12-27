@@ -1,4 +1,6 @@
 #include "global.h"
+#include "admg_feature_bindings.h"
+#include "admg_state.h"
 #include "main.h"
 #include "bike.h"
 #include "challenge_menu.h"
@@ -407,7 +409,7 @@ static bool8 TryInterruptObjectEventSpecialAnim(struct ObjectEvent *playerObjEve
 
             if (playerObjEvent->movementDirection != direction)
             {
-                if (I_ORAS_DOWSING_FLAG != 0 && FlagGet(I_ORAS_DOWSING_FLAG))
+                if (ADMG_GetFeatureBinding(ADMG_BINDING_I_ORAS_DOWSING_FLAG) != 0 && FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_I_ORAS_DOWSING_FLAG)))
                     gSprites[playerObj->fieldEffectSpriteId].sCounter = 0;
 
                 ObjectEventClearHeldMovement(playerObjEvent);
@@ -416,7 +418,7 @@ static bool8 TryInterruptObjectEventSpecialAnim(struct ObjectEvent *playerObjEve
 
             if (CheckForPlayerAvatarStaticCollision(direction) == COLLISION_NONE)
             {
-                if (I_ORAS_DOWSING_FLAG != 0 && FlagGet(I_ORAS_DOWSING_FLAG))
+                if (ADMG_GetFeatureBinding(ADMG_BINDING_I_ORAS_DOWSING_FLAG) != 0 && FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_I_ORAS_DOWSING_FLAG)))
                 {
                     gSprites[playerObj->fieldEffectSpriteId].sCounter = 0;
                     gSprites[playerObj->fieldEffectSpriteId].y2 = 0;
@@ -897,7 +899,7 @@ static void PlayerNotOnBikeMoving(enum Direction direction, u16 heldKeys)
     gPlayerAvatar.creeping = FALSE;
     if (gPlayerAvatar.flags & PLAYER_AVATAR_FLAG_SURFING)
     {
-        if (FlagGet(DN_FLAG_SEARCHING) && (heldKeys & A_BUTTON))
+        if (FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_DN_FLAG_SEARCHING)) && (heldKeys & A_BUTTON))
         {
             gPlayerAvatar.creeping = TRUE;
             PlayerWalkSlow(direction);
@@ -924,7 +926,7 @@ static void PlayerNotOnBikeMoving(enum Direction direction, u16 heldKeys)
      && FlagGet(FLAG_SYS_B_DASH)
      && IsRunningDisallowed(gObjectEvents[gPlayerAvatar.objectEventId].currentMetatileBehavior) == 0
      && !FollowerNPCComingThroughDoor()
-     && (I_ORAS_DOWSING_FLAG == 0 || (I_ORAS_DOWSING_FLAG != 0 && !FlagGet(I_ORAS_DOWSING_FLAG))))
+     && (ADMG_GetFeatureBinding(ADMG_BINDING_I_ORAS_DOWSING_FLAG) == 0 || (ADMG_GetFeatureBinding(ADMG_BINDING_I_ORAS_DOWSING_FLAG) != 0 && !FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_I_ORAS_DOWSING_FLAG)))))
     {
         if (heldKeys & B_BUTTON && gSaveBlock3Ptr->challengeSettings.autoRun == 0)
         {
@@ -944,7 +946,7 @@ static void PlayerNotOnBikeMoving(enum Direction direction, u16 heldKeys)
         }
         return;
     }
-    else if (FlagGet(DN_FLAG_SEARCHING) && (heldKeys & A_BUTTON))
+    else if (FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_DN_FLAG_SEARCHING)) && (heldKeys & A_BUTTON))
     {
         gPlayerAvatar.creeping = TRUE;
         PlayerWalkSlow(direction);
@@ -1095,10 +1097,10 @@ bool8 IsPlayerCollidingWithFarawayIslandMew(enum Direction direction)
     playerY = object->currentCoords.y;
 
     MoveCoords(direction, &playerX, &playerY);
-    if (gSaveBlock1Ptr->location.mapNum == MAP_NUM(MAP_FARAWAY_ISLAND_INTERIOR_HNS) && gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_FARAWAY_ISLAND_INTERIOR_HNS))
-        mewObjectId = GetObjectEventIdByLocalIdAndMap(LOCALID_FARAWAY_ISLAND_INTERIOR_HNS_MEW, MAP_NUM(MAP_FARAWAY_ISLAND_INTERIOR_HNS), MAP_GROUP(MAP_FARAWAY_ISLAND_INTERIOR_HNS));
+    if (gSaveBlock1Ptr->location.mapId == MAP_FARAWAY_ISLAND_INTERIOR_HNS)
+        mewObjectId = GetObjectEventIdByLocalIdAndMap(LOCALID_FARAWAY_ISLAND_INTERIOR_HNS_MEW, MAP_FARAWAY_ISLAND_INTERIOR_HNS);
     else
-        mewObjectId = GetObjectEventIdByLocalIdAndMap(LOCALID_FARAWAY_ISLAND_MEW, MAP_NUM(MAP_FARAWAY_ISLAND_INTERIOR), MAP_GROUP(MAP_FARAWAY_ISLAND_INTERIOR));
+        mewObjectId = GetObjectEventIdByLocalIdAndMap(LOCALID_FARAWAY_ISLAND_MEW, MAP_FARAWAY_ISLAND_INTERIOR);
     if (mewObjectId == OBJECT_EVENTS_COUNT)
         return FALSE;
 
@@ -1748,6 +1750,11 @@ void SetPlayerAvatarExtraStateTransition(u16 graphicsId, u8 transitionFlag)
 
 void InitPlayerAvatar(s16 x, s16 y, enum Direction direction, enum Gender gender)
 {
+    if (gSaveBlock1Ptr == NULL || (u32)gender >= GENDER_COUNT)
+    {
+        ADMG_StateAccessRejected(gender, __func__);
+        return;
+    }
     // Must be zero-initialised, and `kind` must be set explicitly.
     // InitObjectEventStateFromTemplate branches on template->kind, and
     // OBJ_KIND_CLONE is 255; left as stack garbage a 0xFF byte here sends the
@@ -1773,6 +1780,11 @@ void InitPlayerAvatar(s16 x, s16 y, enum Direction direction, enum Gender gender
     playerObjEventTemplate.script = NULL;
     playerObjEventTemplate.flagId = 0;
     objectEventId = SpawnSpecialObjectEvent(&playerObjEventTemplate);
+    if (objectEventId >= OBJECT_EVENTS_COUNT)
+    {
+        ADMG_StateAccessRejected(objectEventId, __func__);
+        return;
+    }
     objectEvent = &gObjectEvents[objectEventId];
     objectEvent->isPlayer = TRUE;
     objectEvent->warpArrowSpriteId = CreateWarpArrowSprite();
@@ -2067,11 +2079,14 @@ static void Task_WaitStopSurfing(u8 taskId)
 
     if (ObjectEventClearHeldMovementIfFinished(playerObjEvent))
     {
+        u32 surfBlobPalette = gSprites[playerObjEvent->fieldEffectSpriteId].oam.paletteNum;
+
         ObjectEventSetGraphicsId(playerObjEvent, GetPlayerAvatarGraphicsIdByStateId(PLAYER_AVATAR_STATE_NORMAL));
         ObjectEventSetHeldMovement(playerObjEvent, GetFaceDirectionMovementAction(playerObjEvent->facingDirection));
         gPlayerAvatar.preventStep = FALSE;
         UnlockPlayerFieldControls();
         DestroySprite(&gSprites[playerObjEvent->fieldEffectSpriteId]);
+        FieldEffectFreePaletteIfUnused(surfBlobPalette); // a created character's surf Pokémon has its own
 #ifdef BUGFIX
         // If this is not defined but the player steps into grass from surfing, they will appear over the grass instead of in the grass.
         playerObjEvent->triggerGroundEffectsOnMove = TRUE;
@@ -2280,31 +2295,34 @@ enum Direction GetLeftSideStairsDirection(enum Direction direction)
 
 bool8 ObjectMovingOnRockStairs(struct ObjectEvent *objectEvent, enum Direction direction)
 {
-    #if SLOW_MOVEMENT_ON_STAIRS == TRUE
-        s16 x = objectEvent->currentCoords.x;
-        s16 y = objectEvent->currentCoords.y;
-
-        switch (direction)
-        {
-        case DIR_NORTH:
-            return MetatileBehavior_IsRockStairs(MapGridGetMetatileBehaviorAt(x,y));
-        case DIR_SOUTH:
-            MoveCoords(DIR_SOUTH, &x, &y);
-            return MetatileBehavior_IsRockStairs(MapGridGetMetatileBehaviorAt(x,y));
-        case DIR_WEST:
-        case DIR_EAST:
-        case DIR_NORTHEAST:
-        case DIR_NORTHWEST:
-        case DIR_SOUTHWEST:
-        case DIR_SOUTHEAST:
-            // directionOverwrite is only used for sideways stairs motion
-            if (objectEvent->directionOverwrite)
-                return TRUE;
-            [[fallthrough]];
-        default:
-            return FALSE;
-        }
-    #else
+    if (SLOW_MOVEMENT_ON_STAIRS != TRUE)
         return FALSE;
-    #endif
+
+    s16 x = objectEvent->currentCoords.x;
+    s16 y = objectEvent->currentCoords.y;
+
+    // Heart & Soul's stairs slow the player down with a follower too
+    if (!IS_HNS && IsFollowerVisible() && GetFollowerObject() != NULL && (objectEvent->isPlayer || objectEvent->localId == OBJ_EVENT_ID_FOLLOWER))
+        return FALSE;
+
+    switch (direction)
+    {
+    case DIR_NORTH:
+        return MetatileBehavior_IsRockStairs(MapGridGetMetatileBehaviorAt(x,y));
+    case DIR_SOUTH:
+        MoveCoords(DIR_SOUTH, &x, &y);
+        return MetatileBehavior_IsRockStairs(MapGridGetMetatileBehaviorAt(x,y));
+    case DIR_WEST:
+    case DIR_EAST:
+    case DIR_NORTHEAST:
+    case DIR_NORTHWEST:
+    case DIR_SOUTHWEST:
+    case DIR_SOUTHEAST:
+        // directionOverwrite is only used for sideways stairs motion
+        if (objectEvent->directionOverwrite)
+            return TRUE;
+        [[fallthrough]];
+    default:
+        return FALSE;
+    }
 }

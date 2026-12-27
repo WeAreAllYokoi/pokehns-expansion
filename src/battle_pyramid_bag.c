@@ -722,7 +722,7 @@ static void CreatePyramidBagInputTask(void)
 
 static void SwapItems(u8 id1, u8 id2)
 {
-    u16 temp;
+    enum Item temp;
     enum Item *itemIds = gSaveBlock2Ptr->frontier.pyramidBag.itemId[gSaveBlock2Ptr->frontier.lvlMode];
 #if MAX_PYRAMID_BAG_ITEM_CAPACITY > 255
     u16 *quantities = gSaveBlock2Ptr->frontier.pyramidBag.quantity[gSaveBlock2Ptr->frontier.lvlMode];
@@ -731,7 +731,10 @@ static void SwapItems(u8 id1, u8 id2)
 #endif
 
     SWAP(itemIds[id1], itemIds[id2], temp);
-    SWAP(quantities[id1], quantities[id2], temp);
+    {
+        u32 quantity;
+        SWAP(quantities[id1], quantities[id2], quantity);
+    }
 }
 
 static void MovePyramidBagItemSlotInList(u8 from, u8 to)
@@ -746,7 +749,7 @@ static void MovePyramidBagItemSlotInList(u8 from, u8 to)
     if (from != to)
     {
         s16 i;
-        u16 firstSlotItemId = itemIds[from];
+        enum Item firstSlotItemId = itemIds[from];
         u8 firstSlotQuantity = quantities[from];
 
         if (to > from)
@@ -1420,7 +1423,7 @@ void TryStoreHeldItemsInPyramidBag(void)
 {
     u8 i;
     struct Pokemon *party = gParties[B_TRAINER_PLAYER];
-    u16 *newItems = Alloc(PYRAMID_BAG_ITEMS_COUNT * sizeof(*newItems));
+    enum Item *newItems = Alloc(PYRAMID_BAG_ITEMS_COUNT * sizeof(*newItems));
 #if MAX_PYRAMID_BAG_ITEM_CAPACITY > 255
     u16 *newQuantities = Alloc(PYRAMID_BAG_ITEMS_COUNT * sizeof(*newQuantities));
 #else

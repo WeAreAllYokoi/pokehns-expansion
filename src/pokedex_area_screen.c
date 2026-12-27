@@ -1,7 +1,9 @@
 #include "global.h"
+#include "admg_feature_policies.h"
 #include "bg.h"
 #include "decompress.h"
 #include "event_data.h"
+#include "admg_state.h"
 #include "gpu_regs.h"
 #include "graphics.h"
 #include "international_string_util.h"
@@ -80,8 +82,7 @@ enum PokedexAreaLabels
 
 struct OverworldArea
 {
-    u8 mapGroup;
-    u8 mapNum;
+    MapId mapId;
     mapsec_u16_t regionMapSectionId;
 };
 
@@ -121,9 +122,9 @@ EWRAM_DATA u8 gAreaTimeOfDay = 0;
 
 static void FindMapsWithMon(enum Species);
 static void BuildAreaGlowTilemap(void);
-static void SetAreaHasMon(u16, u16);
-static void SetSpecialMapHasMon(u16, u16);
-static mapsec_u16_t GetRegionMapSectionId(u8, u8);
+static void SetAreaHasMon(MapId);
+static void SetSpecialMapHasMon(MapId);
+static mapsec_u16_t GetRegionMapSectionId(MapId);
 static bool8 MapHasSpecies(const struct WildEncounterTypes *, u32, enum Species);
 static bool8 MonListHasSpecies(const struct WildPokemonInfo *, enum Species, u16);
 static void DoAreaGlow(void);
@@ -158,9 +159,9 @@ static const mapsec_u16_t sMovingRegionMapSections[3] =
     MAPSEC_TERRA_CAVE
 };
 
-static const u16 sFeebasData[][3] =
+static const struct { u16 species; MapId map; } sFeebasData[] =
 {
-    {SPECIES_FEEBAS, MAP_GROUP(MAP_ROUTE119), MAP_NUM(MAP_ROUTE119)},
+    {SPECIES_FEEBAS, MAP_ROUTE119},
     {NUM_SPECIES}
 };
 
@@ -291,7 +292,7 @@ static bool8 DrawAreaGlow(void)
 static void FindMapsWithMon(enum Species species)
 {
     enum RegionMapType currentRegionMapType;
-    u16 i;
+    u32 i;
     struct Roamer *roamer;
 
     sPokedexAreaScreen->alteringCaveCounter = 0;
@@ -314,16 +315,16 @@ static void FindMapsWithMon(enum Species species)
     // in the regular wild encounter table) to the area map.
     // This only applies to Feebas on Route 119, but it was clearly set
     // up to allow handling others.
-    for (i = 0; sFeebasData[i][0] != NUM_SPECIES; i++)
+    for (i = 0; sFeebasData[i].species != NUM_SPECIES; i++)
     {
-        if (species == sFeebasData[i][0])
+        if (species == sFeebasData[i].species)
         {
-            switch (sFeebasData[i][1])
+            switch (MAP_GROUP(sFeebasData[i].map))
             {
             case MAP_GROUP_TOWNS_AND_ROUTES:
             case MAP_GROUP_TOWNS_AND_ROUTES_FRLG:
             case MAP_GROUP_TOWNS_AND_ROUTES_HNS:
-                SetAreaHasMon(sFeebasData[i][1], sFeebasData[i][2]);
+                SetAreaHasMon(sFeebasData[i].map);
                 break;
             case MAP_GROUP_DUNGEONS:
             case MAP_GROUP_DUNGEONS_FRLG:
@@ -331,7 +332,7 @@ static void FindMapsWithMon(enum Species species)
             case MAP_GROUP_SPECIAL_AREA:
             case MAP_GROUP_SPECIAL_AREA_FRLG:
             case MAP_GROUP_SPECIAL_AREA_HNS:
-                SetSpecialMapHasMon(sFeebasData[i][1], sFeebasData[i][2]);
+                SetSpecialMapHasMon(sFeebasData[i].map);
                 break;
             }
         }
@@ -339,9 +340,16 @@ static void FindMapsWithMon(enum Species species)
 
     currentRegionMapType = GetRegionMapType(gMapHeader.regionMapSectionId);
     // Add regular species to the area map
-    for (i = 0; gWildMonHeaders[i].mapGroup != MAP_GROUP(MAP_UNDEFINED); i++)
+    for (i = 0; gWildMonHeaders[i].mapId != MAP_UNDEFINED; i++)
     {
-        u32 headerSectionId = Overworld_GetMapHeaderByGroupAndId(gWildMonHeaders[i].mapGroup, gWildMonHeaders[i].mapNum)->regionMapSectionId;
+        u32 headerSectionId;
+
+        // Version-specific headers only count when the current Kanto version selects them;
+        // shared (version 0) headers all count, as several maps (e.g. Altering Cave) use more than one.
+        if (gWildMonHeaderVersions[i] != 0 && ADMG_FindWildMonHeaderForMap(gWildMonHeaders[i].mapId) != i)
+            continue;
+
+        headerSectionId = GetMapHeader(gWildMonHeaders[i].mapId)->regionMapSectionId;
 
 #if IS_HNS
         if (currentRegionMapType == REGION_MAP_JOHTO
@@ -354,12 +362,12 @@ static void FindMapsWithMon(enum Species species)
 
         if (MapHasSpecies(&gWildMonHeaders[i].encounterTypes[gAreaTimeOfDay], headerSectionId, species))
         {
-            switch (gWildMonHeaders[i].mapGroup)
+            switch (MAP_GROUP(gWildMonHeaders[i].mapId))
             {
             case MAP_GROUP_TOWNS_AND_ROUTES:
             case MAP_GROUP_TOWNS_AND_ROUTES_FRLG:
             case MAP_GROUP_TOWNS_AND_ROUTES_HNS:
-                SetAreaHasMon(gWildMonHeaders[i].mapGroup, gWildMonHeaders[i].mapNum);
+                SetAreaHasMon(gWildMonHeaders[i].mapId);
                 break;
             case MAP_GROUP_DUNGEONS:
             case MAP_GROUP_DUNGEONS_FRLG:
@@ -367,46 +375,61 @@ static void FindMapsWithMon(enum Species species)
             case MAP_GROUP_SPECIAL_AREA:
             case MAP_GROUP_SPECIAL_AREA_FRLG:
             case MAP_GROUP_SPECIAL_AREA_HNS:
-                SetSpecialMapHasMon(gWildMonHeaders[i].mapGroup, gWildMonHeaders[i].mapNum);
+                SetSpecialMapHasMon(gWildMonHeaders[i].mapId);
                 break;
             }
         }
     }
 
     // Add roamers to the area map
-    for (i = 0; i < ROAMER_COUNT; i++)
+    for (i = 0; i < ADMG_TOTAL_ROAMER_COUNT; i++)
     {
-        roamer = &gSaveBlock1Ptr->roamer[i];
+        roamer = GetRoamer(i);
         if (species == roamer->species && roamer->active)
         {
-            // This is a roamer's species, show where this roamer is currently
-            struct OverworldArea *roamerLocation = &sPokedexAreaScreen->overworldAreasWithMons[sPokedexAreaScreen->numOverworldAreas];
-            GetRoamerLocation(i, &roamerLocation->mapGroup, &roamerLocation->mapNum);
-            roamerLocation->regionMapSectionId = Overworld_GetMapHeaderByGroupAndId(roamerLocation->mapGroup, roamerLocation->mapNum)->regionMapSectionId;
+            MapId roamerMapId;
+            mapsec_u16_t roamerSectionId;
+            struct OverworldArea *roamerLocation;
+
+            // This is a roamer's species; show where it is, but only on the region map
+            // it roams (Kanto's roamer on Kanto's map, Hoenn's on Hoenn's).
+            GetRoamerLocation(i, &roamerMapId);
+            roamerSectionId = GetMapHeader(roamerMapId)->regionMapSectionId;
+            if (GetRegionMapType(roamerSectionId) != currentRegionMapType)
+                continue;
+
+            roamerLocation = &sPokedexAreaScreen->overworldAreasWithMons[sPokedexAreaScreen->numOverworldAreas];
+            roamerLocation->mapId = roamerMapId;
+            roamerLocation->regionMapSectionId = roamerSectionId;
             sPokedexAreaScreen->numOverworldAreas++;
         }
     }
 }
 
-static void SetAreaHasMon(u16 mapGroup, u16 mapNum)
+static void SetAreaHasMon(MapId mapId)
 {
     if (sPokedexAreaScreen->numOverworldAreas < MAX_AREA_HIGHLIGHTS)
     {
-        sPokedexAreaScreen->overworldAreasWithMons[sPokedexAreaScreen->numOverworldAreas].mapGroup = mapGroup;
-        sPokedexAreaScreen->overworldAreasWithMons[sPokedexAreaScreen->numOverworldAreas].mapNum = mapNum;
-        sPokedexAreaScreen->overworldAreasWithMons[sPokedexAreaScreen->numOverworldAreas].regionMapSectionId = CorrectSpecialMapSecId(Overworld_GetMapHeaderByGroupAndId(mapGroup, mapNum)->regionMapSectionId);
+        sPokedexAreaScreen->overworldAreasWithMons[sPokedexAreaScreen->numOverworldAreas].mapId = mapId;
+        sPokedexAreaScreen->overworldAreasWithMons[sPokedexAreaScreen->numOverworldAreas].regionMapSectionId = CorrectSpecialMapSecId(GetMapHeader(mapId)->regionMapSectionId);
         sPokedexAreaScreen->numOverworldAreas++;
     }
 }
 
-static void SetSpecialMapHasMon(u16 mapGroup, u16 mapNum)
+static void SetSpecialMapHasMon(MapId mapId)
 {
+    if (!ADMG_IsMapIdValid(mapId))
+    {
+        ADMG_StateAccessRejected(mapId, __func__);
+        return;
+    }
+
     int i;
 
     if (sPokedexAreaScreen->numSpecialAreas < MAX_AREA_MARKERS)
     {
-        mapsec_u16_t regionMapSectionId = GetRegionMapSectionId(mapGroup, mapNum);
-        if (regionMapSectionId < MAPSEC_NONE)
+        mapsec_u16_t regionMapSectionId = GetRegionMapSectionId(mapId);
+        if (IsMapSecNamed(regionMapSectionId))
         {
             // Don't highlight the area if it's a moving area (Marine/Terra Cave)
             for (i = 0; i < ARRAY_COUNT(sMovingRegionMapSections); i++)
@@ -418,8 +441,12 @@ static void SetSpecialMapHasMon(u16 mapGroup, u16 mapNum)
             // Don't highlight the area if it's an undiscovered landmark (e.g. Sky Pillar)
             for (i = 0; sLandmarkData[i][0] != MAPSEC_NONE; i++)
             {
-                if (regionMapSectionId == sLandmarkData[i][0] && !FlagGet(sLandmarkData[i][1]))
-                    return;
+                if (regionMapSectionId == sLandmarkData[i][0])
+                {
+                    bool8 discovered;
+                    if (!ADMG_TryReadFlag(sLandmarkData[i][1], &discovered) || !discovered)
+                        return;
+                }
             }
 
             // Check if this special area is already being tracked
@@ -439,9 +466,9 @@ static void SetSpecialMapHasMon(u16 mapGroup, u16 mapNum)
     }
 }
 
-static mapsec_u16_t GetRegionMapSectionId(u8 mapGroup, u8 mapNum)
+static mapsec_u16_t GetRegionMapSectionId(MapId mapId)
 {
-    return Overworld_GetMapHeaderByGroupAndId(mapGroup, mapNum)->regionMapSectionId;
+    return GetMapHeader(mapId)->regionMapSectionId;
 }
 
 static bool8 MapHasSpecies(const struct WildEncounterTypes *info, u32 headerSectionId, enum Species species)
@@ -777,11 +804,11 @@ static void Task_ShowPokedexAreaScreen(u8 taskId)
         CreateAreaMarkerSprites();
         break;
     case 7:
-        if (!OW_TIME_OF_DAY_ENCOUNTERS)
+        if (!ADMG_GetFeaturePolicy(ADMG_POLICY_TIME_ENCOUNTERS))
             LoadAreaUnknownGraphics();
         break;
     case 8:
-        if (!OW_TIME_OF_DAY_ENCOUNTERS)
+        if (!ADMG_GetFeaturePolicy(ADMG_POLICY_TIME_ENCOUNTERS))
             CreateAreaUnknownSprites();
         break;
     case 9:
@@ -790,7 +817,7 @@ static void Task_ShowPokedexAreaScreen(u8 taskId)
     case 10:
         SetGpuReg(REG_OFFSET_BLDCNT, BLDCNT_TGT1_BG0 | BLDCNT_EFFECT_BLEND | BLDCNT_TGT2_BG0 | BLDCNT_TGT2_ALL);
         StartAreaGlow();
-        if (OW_TIME_OF_DAY_ENCOUNTERS)
+        if (ADMG_GetFeaturePolicy(ADMG_POLICY_TIME_ENCOUNTERS))
         {
             AddTimeOfDayLabels();
             ShowEncounterInfoLabel();
@@ -798,7 +825,7 @@ static void Task_ShowPokedexAreaScreen(u8 taskId)
                 ShowAreaUnknownLabel();
             DoScheduledBgTilemapCopiesToVram();
         }
-        if (POKEDEX_PLUS_HGSS)
+        if (ADMG_GetFeaturePolicy(ADMG_POLICY_HGSS_POKEDEX))
             LoadHGSSScreenSelectBarSubmenu();
         ShowBg(2);
         ShowBg(3); // TryShowPokedexAreaMap will have done this already
@@ -898,14 +925,14 @@ static void Task_HandlePokedexAreaScreenInput(u8 taskId)
             gTasks[taskId].data[1] = 2;
             PlaySE(SE_DEX_PAGE);
         }
-        else if (JOY_NEW(DPAD_UP) && OW_TIME_OF_DAY_ENCOUNTERS == TRUE)
+        else if (JOY_NEW(DPAD_UP) && ADMG_GetFeaturePolicy(ADMG_POLICY_TIME_ENCOUNTERS))
         {
             gTasks[taskId].data[1] = 3;
             gAreaTimeOfDay = (gAreaTimeOfDay == TIME_DAY) ? TIME_NIGHT : TIME_DAY;
             sPokedexAreaScreen->areaState = DEX_UPDATE_AREA_SCREEN;
             PlaySE(SE_DEX_PAGE);
         }
-        else if (JOY_NEW(DPAD_DOWN) && OW_TIME_OF_DAY_ENCOUNTERS == TRUE)
+        else if (JOY_NEW(DPAD_DOWN) && ADMG_GetFeaturePolicy(ADMG_POLICY_TIME_ENCOUNTERS))
         {
             gTasks[taskId].data[1] = 3;
             gAreaTimeOfDay = (gAreaTimeOfDay == TIME_DAY) ? TIME_NIGHT : TIME_DAY;
@@ -927,7 +954,7 @@ static void Task_HandlePokedexAreaScreenInput(u8 taskId)
         if (gPaletteFade.active)
             return;
         DestroyAreaScreenSprites();
-        if (OW_TIME_OF_DAY_ENCOUNTERS)
+        if (ADMG_GetFeaturePolicy(ADMG_POLICY_TIME_ENCOUNTERS))
         {
             ClearAreaWindowLabel(DEX_AREA_LABEL_TIME_OF_DAY);
             ClearAreaWindowLabel(DEX_AREA_LABEL_AREA_UNKNOWN);
@@ -966,10 +993,10 @@ static void CreateAreaMarkerSprites(void)
     for (i = 0; i < sPokedexAreaScreen->numSpecialAreas; i++)
     {
         mapSecId = sPokedexAreaScreen->specialAreaRegionMapSectionIds[i];
-        x = 8 * (GetActiveRegionMapEntries()[mapSecId].x + 1) + 4;
-        y = 8 * (GetActiveRegionMapEntries()[mapSecId].y) + 28;
-        x += 4 * (GetActiveRegionMapEntries()[mapSecId].width - 1);
-        y += 4 * (GetActiveRegionMapEntries()[mapSecId].height - 1);
+        x = 8 * ((*GetRegionMapLocation(mapSecId)).x + 1) + 4;
+        y = 8 * ((*GetRegionMapLocation(mapSecId)).y) + 28;
+        x += 4 * ((*GetRegionMapLocation(mapSecId)).width - 1);
+        y += 4 * ((*GetRegionMapLocation(mapSecId)).height - 1);
         spriteId = CreateSpriteUnchecked(&sAreaMarkerSpriteTemplate, x, y, 0);
         if (spriteId != MAX_SPRITES)
         {
@@ -991,7 +1018,7 @@ static void DestroyAreaScreenSprites(void)
     for (i = 0; i < sPokedexAreaScreen->numAreaMarkerSprites; i++)
         DestroySprite(sPokedexAreaScreen->areaMarkerSprites[i]);
 
-    if (!OW_TIME_OF_DAY_ENCOUNTERS)
+    if (!ADMG_GetFeaturePolicy(ADMG_POLICY_TIME_ENCOUNTERS))
     {
         // Destroy "Area Unknown" sprites
         FreeSpriteTilesByTag(TAG_AREA_UNKNOWN);

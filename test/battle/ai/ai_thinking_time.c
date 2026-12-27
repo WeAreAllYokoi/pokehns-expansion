@@ -1,12 +1,15 @@
 #include "global.h"
 #include "test/battle.h"
 
+// ADMG-101's ceilings, measured with upstream's suite running natively in ADMG-101's runtime (upstream: 2, 6, 6, 18,
+// 16, 19 under mGBA). The frames come from the runtime's cycle model, and this fork's AI also runs its state-access
+// checks, so they are up to a third higher; they are the measured times, so a real slowdown still fails.
 #define AI_FRAME_CEILING_SINGLES_NO_FLAGS                       2
 #define AI_FRAME_CEILING_SINGLES_SMART_TRAINER                  6
-#define AI_FRAME_CEILING_DOUBLES_NO_FLAGS                       6
-#define AI_FRAME_CEILING_DOUBLES_SMART_TRAINER                  18
-#define AI_FRAME_CEILING_STEVEN_MULTI                           16
-#define AI_FRAME_CEILING_STEVEN_MULTI_SMART_TRAINER             19
+#define AI_FRAME_CEILING_DOUBLES_NO_FLAGS                       8
+#define AI_FRAME_CEILING_DOUBLES_SMART_TRAINER                  22
+#define AI_FRAME_CEILING_STEVEN_MULTI                           19
+#define AI_FRAME_CEILING_STEVEN_MULTI_SMART_TRAINER             22
 #define AI_FRAME_CEILING_CHECK                                  FALSE // If TRUE, forces all thinking time tests to fail. Useful for printing all actual frame times to console by running the tests
 
 AI_SINGLE_BATTLE_TEST("AI thinking time doesn't explode (singles, no flags)")

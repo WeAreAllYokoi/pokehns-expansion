@@ -1,4 +1,11 @@
 #include "global.h"
+#include "admg_developer_tools.h"
+#include "admg_battle_gimmicks.h"
+#include "admg_retention.h"
+#include "admg_feature_bindings.h"
+#include "admg_state.h"
+#include "admg_trainer_actor.h"
+#include "admg_battle_intro.h"
 #include "battle.h"
 #include "battle_anim.h"
 #include "challenge_menu.h"
@@ -28,6 +35,7 @@
 #include "dexnav.h"
 #include "dma3.h"
 #include "event_data.h"
+#include "admg_script.h"
 #include "evolution_scene.h"
 #include "frontier_util.h"
 #include "field_weather.h"
@@ -166,9 +174,9 @@ EWRAM_DATA struct BattlePokemon gBattleMons[MAX_BATTLERS_COUNT] = {0};
 EWRAM_DATA u8 gBattlerSpriteIds[MAX_BATTLERS_COUNT] = {0};
 EWRAM_DATA enum MoveSlot gCurrMovePos = MOVESLOT_0;
 EWRAM_DATA enum MoveSlot gChosenMovePos = MOVESLOT_0;
-EWRAM_DATA u16 gCurrentMove = 0;
-EWRAM_DATA u16 gChosenMove = 0;
-EWRAM_DATA u16 gCalledMove = 0;
+EWRAM_DATA enum Move gCurrentMove = 0;
+EWRAM_DATA enum Move gChosenMove = 0;
+EWRAM_DATA enum Move gCalledMove = 0;
 EWRAM_DATA s32 gBideDmg[MAX_BATTLERS_COUNT] = {0};
 EWRAM_DATA enum Item gLastUsedItem = ITEM_NONE;
 EWRAM_DATA enum Ability gLastUsedAbility = ABILITY_NONE;
@@ -184,16 +192,16 @@ EWRAM_DATA const u8 *gBattlescriptCurrInstr = NULL;
 EWRAM_DATA u8 gChosenActionByBattler[MAX_BATTLERS_COUNT] = {0};
 EWRAM_DATA const u8 *gSelectionBattleScripts[MAX_BATTLERS_COUNT] = {NULL};
 EWRAM_DATA const u8 *gPalaceSelectionBattleScripts[MAX_BATTLERS_COUNT] = {NULL};
-EWRAM_DATA u16 gLastPrintedMoves[MAX_BATTLERS_COUNT] = {0};
-EWRAM_DATA u16 gLastMoves[MAX_BATTLERS_COUNT] = {0};
-EWRAM_DATA u16 gLastLandedMoves[MAX_BATTLERS_COUNT] = {0};
-EWRAM_DATA u16 gLastHitByType[MAX_BATTLERS_COUNT] = {0};
-EWRAM_DATA u16 gLastUsedMoveType[MAX_BATTLERS_COUNT] = {0};
-EWRAM_DATA u16 gLastResultingMoves[MAX_BATTLERS_COUNT] = {0};
-EWRAM_DATA u16 gLockedMoves[MAX_BATTLERS_COUNT] = {0};
-EWRAM_DATA u16 gLastUsedMove = 0;
+EWRAM_DATA enum Move gLastPrintedMoves[MAX_BATTLERS_COUNT] = {0};
+EWRAM_DATA enum Move gLastMoves[MAX_BATTLERS_COUNT] = {0};
+EWRAM_DATA enum Move gLastLandedMoves[MAX_BATTLERS_COUNT] = {0};
+EWRAM_DATA enum Type gLastHitByType[MAX_BATTLERS_COUNT] = {0};
+EWRAM_DATA enum Type gLastUsedMoveType[MAX_BATTLERS_COUNT] = {0};
+EWRAM_DATA enum Move gLastResultingMoves[MAX_BATTLERS_COUNT] = {0};
+EWRAM_DATA enum Move gLockedMoves[MAX_BATTLERS_COUNT] = {0};
+EWRAM_DATA enum Move gLastUsedMove = 0;
 EWRAM_DATA u8 gLastHitBy[MAX_BATTLERS_COUNT] = {0};
-EWRAM_DATA u16 gChosenMoveByBattler[MAX_BATTLERS_COUNT] = {0};
+EWRAM_DATA enum Move gChosenMoveByBattler[MAX_BATTLERS_COUNT] = {0};
 EWRAM_DATA u32 gHitMarker = 0;
 EWRAM_DATA u8 gBideTarget[MAX_BATTLERS_COUNT] = {0};
 EWRAM_DATA u32 gSideStatuses[NUM_BATTLE_SIDES] = {0};
@@ -231,16 +239,16 @@ EWRAM_DATA u8 gPlayerDpadHoldFrames = 0;
 EWRAM_DATA struct BattleSpriteData *gBattleSpritesDataPtr = NULL;
 EWRAM_DATA struct MonSpritesGfx *gMonSpritesGfxPtr = NULL;
 EWRAM_DATA u16 gBattleMovePower = 0;
-EWRAM_DATA u16 gMoveToLearn = 0;
+EWRAM_DATA enum Move gMoveToLearn = 0;
 EWRAM_DATA u32 gFieldStatuses = 0;
 EWRAM_DATA struct FieldTimer gFieldTimers = {0};
 EWRAM_DATA u16 gBattleTurnCounter = 0;
 EWRAM_DATA enum BattlerId gBattlerAbility = 0;
 EWRAM_DATA struct QueuedStatBoost gQueuedStatBoosts[MAX_BATTLERS_COUNT] = {0};
 EWRAM_DATA bool8 gHasFetchedBall = FALSE;
-EWRAM_DATA u16 gLastUsedBall = 0;
-EWRAM_DATA u16 gLastThrownBall = 0;
-EWRAM_DATA u16 gBallToDisplay = 0;
+EWRAM_DATA enum Item gLastUsedBall = 0;
+EWRAM_DATA enum Item gLastThrownBall = 0;
+EWRAM_DATA enum Item gBallToDisplay = 0;
 EWRAM_DATA bool8 gLastUsedBallMenuPresent = FALSE;
 EWRAM_DATA u8 gPartyCriticalHits[PARTY_SIZE] = {0};
 EWRAM_DATA u8 gCategoryIconSpriteId = 0;
@@ -305,9 +313,9 @@ const struct TrainerClass gTrainerClasses[TRAINER_CLASS_COUNT] =
 {
     [TRAINER_CLASS_PKMN_TRAINER_1] = { _("{PKMN} TRAINER") },
     [TRAINER_CLASS_PKMN_TRAINER_2] = { _("{PKMN} TRAINER") },
-    [TRAINER_CLASS_HIKER] = { _("HIKER"), 10, B_TRAINER_CLASS_POKE_BALLS >= GEN_8 ? BALL_ULTRA : BALL_POKE },
+    [TRAINER_CLASS_HIKER] = { _("HIKER"), 10, ADMG_DEFAULT_B_TRAINER_CLASS_POKE_BALLS >= GEN_8 ? BALL_ULTRA : BALL_POKE },
     [TRAINER_CLASS_TEAM_AQUA] = { _("TEAM AQUA") },
-    [TRAINER_CLASS_PKMN_BREEDER] = { _("{PKMN} BREEDER"), 10, B_TRAINER_CLASS_POKE_BALLS >= GEN_8 ? BALL_HEAL : BALL_FRIEND },
+    [TRAINER_CLASS_PKMN_BREEDER] = { _("{PKMN} BREEDER"), 10, ADMG_DEFAULT_B_TRAINER_CLASS_POKE_BALLS >= GEN_8 ? BALL_HEAL : BALL_FRIEND },
     [TRAINER_CLASS_COOLTRAINER] = { _("COOLTRAINER"), 12, BALL_ULTRA },
     [TRAINER_CLASS_BIRD_KEEPER] = { _("BIRD KEEPER"), 8 },
     [TRAINER_CLASS_COLLECTOR] = { _("COLLECTOR"), 15, BALL_PREMIER },
@@ -324,7 +332,7 @@ const struct TrainerClass gTrainerClasses[TRAINER_CLASS_COUNT] =
     [TRAINER_CLASS_TUBER_F] = { _("TUBER"), 1 },
     [TRAINER_CLASS_TUBER_M] = { _("TUBER"), 1 },
     [TRAINER_CLASS_LADY] = { _("LADY"), 50 },
-    [TRAINER_CLASS_BEAUTY] = { _("BEAUTY"), 20, B_TRAINER_CLASS_POKE_BALLS >= GEN_8 ? BALL_GREAT : BALL_POKE },
+    [TRAINER_CLASS_BEAUTY] = { _("BEAUTY"), 20, ADMG_DEFAULT_B_TRAINER_CLASS_POKE_BALLS >= GEN_8 ? BALL_GREAT : BALL_POKE },
     [TRAINER_CLASS_RICH_BOY] = { _("RICH BOY"), 50 },
     [TRAINER_CLASS_POKEMANIAC] = { _("POKéMANIAC"), 15 },
     [TRAINER_CLASS_GUITARIST] = { _("GUITARIST"), 8 },
@@ -335,14 +343,14 @@ const struct TrainerClass gTrainerClasses[TRAINER_CLASS_COUNT] =
     [TRAINER_CLASS_PSYCHIC] = { _("PSYCHIC"), 6 },
     [TRAINER_CLASS_GENTLEMAN] = { _("GENTLEMAN"), 20, BALL_LUXURY },
     [TRAINER_CLASS_ELITE_FOUR] = { _("ELITE FOUR"), 25, BALL_ULTRA },
-    [TRAINER_CLASS_LEADER] = { _("LEADER"), 25, B_TRAINER_CLASS_POKE_BALLS >= GEN_8 ? BALL_ULTRA : BALL_POKE },
+    [TRAINER_CLASS_LEADER] = { _("LEADER"), 25, ADMG_DEFAULT_B_TRAINER_CLASS_POKE_BALLS >= GEN_8 ? BALL_ULTRA : BALL_POKE },
     [TRAINER_CLASS_SCHOOL_KID] = { _("SCHOOL KID") },
     [TRAINER_CLASS_SR_AND_JR] = { _("SR. AND JR."), 4 },
     [TRAINER_CLASS_WINSTRATE] = { _("WINSTRATE"), 10 },
     [TRAINER_CLASS_POKEFAN] = { _("POKéFAN"), 20 },
     [TRAINER_CLASS_YOUNGSTER] = { _("YOUNGSTER"), 4 },
     [TRAINER_CLASS_CHAMPION] = { _("CHAMPION"), 50, BALL_ULTRA },
-    [TRAINER_CLASS_FISHERMAN] = { _("FISHERMAN"), 10, B_TRAINER_CLASS_POKE_BALLS >= GEN_8 ? BALL_DIVE : BALL_LURE },
+    [TRAINER_CLASS_FISHERMAN] = { _("FISHERMAN"), 10, ADMG_DEFAULT_B_TRAINER_CLASS_POKE_BALLS >= GEN_8 ? BALL_DIVE : BALL_LURE },
     [TRAINER_CLASS_TRIATHLETE] = { _("TRIATHLETE"), 10 },
     [TRAINER_CLASS_DRAGON_TAMER] = { _("DRAGON TAMER"), 12 },
     [TRAINER_CLASS_NINJA_BOY] = { _("NINJA BOY"), 3 },
@@ -382,7 +390,7 @@ const struct TrainerClass gTrainerClasses[TRAINER_CLASS_COUNT] =
     [TRAINER_CLASS_BIKER_FRLG] =           { _("BIKER"), 5 },
     [TRAINER_CLASS_BURGLAR_FRLG] =         { _("BURGLAR"), 22 },
     [TRAINER_CLASS_ENGINEER_FRLG] =        { _("ENGINEER"), 12 },
-    [TRAINER_CLASS_FISHERMAN_FRLG] =       { _("FISHERMAN"), 9, B_TRAINER_CLASS_POKE_BALLS >= GEN_8 ? BALL_DIVE : BALL_LURE },
+    [TRAINER_CLASS_FISHERMAN_FRLG] =       { _("FISHERMAN"), 9, ADMG_DEFAULT_B_TRAINER_CLASS_POKE_BALLS >= GEN_8 ? BALL_DIVE : BALL_LURE },
     [TRAINER_CLASS_SWIMMER_M_FRLG] =       { _("SWIMMER♂"), 1 },
     [TRAINER_CLASS_CUE_BALL_FRLG] =        { _("CUE BALL"), 6 },
     [TRAINER_CLASS_GAMER_FRLG] =           { _("GAMER"), 18 },
@@ -414,7 +422,7 @@ const struct TrainerClass gTrainerClasses[TRAINER_CLASS_COUNT] =
     [TRAINER_CLASS_PLAYER_FRLG] =          { _("{PKMN} TRAINER"), 1 },
     [TRAINER_CLASS_CRUSH_GIRL_FRLG] =      { _("CRUSH GIRL"), 6 },
     [TRAINER_CLASS_TUBER_FRLG] =           { _("TUBER"), 1 },
-    [TRAINER_CLASS_PKMN_BREEDER_FRLG] =    { _("{PKMN} BREEDER"), 7, B_TRAINER_CLASS_POKE_BALLS >= GEN_8 ? BALL_HEAL : BALL_FRIEND },
+    [TRAINER_CLASS_PKMN_BREEDER_FRLG] =    { _("{PKMN} BREEDER"), 7, ADMG_DEFAULT_B_TRAINER_CLASS_POKE_BALLS >= GEN_8 ? BALL_HEAL : BALL_FRIEND },
     [TRAINER_CLASS_PKMN_RANGER_FRLG] =     { _("{PKMN} RANGER"), 9 },
     [TRAINER_CLASS_AROMA_LADY_FRLG] =      { _("AROMA LADY"), 7 },
     [TRAINER_CLASS_RUIN_MANIAC_FRLG] =     { _("RUIN MANIAC"), 12 },
@@ -440,7 +448,7 @@ const struct TrainerClass gTrainerClasses[TRAINER_CLASS_COUNT] =
     [TRAINER_CLASS_EXPERT_HNS] =           { _("EXPERT"), 10 },
     [TRAINER_CLASS_FACTORY_HEAD_HNS] =     { _("FACTORY HEAD") },
     [TRAINER_CLASS_FIREBREATHER_HNS] =     { _("FIREBREATHER") },
-    [TRAINER_CLASS_FISHERMAN_HNS] =        { _("FISHERMAN"), 10, B_TRAINER_CLASS_POKE_BALLS >= GEN_8 ? BALL_DIVE : BALL_LURE },
+    [TRAINER_CLASS_FISHERMAN_HNS] =        { _("FISHERMAN"), 10, ADMG_DEFAULT_B_TRAINER_CLASS_POKE_BALLS >= GEN_8 ? BALL_DIVE : BALL_LURE },
     [TRAINER_CLASS_GENTLEMAN_HNS] =        { _("GENTLEMAN"), 20, BALL_LUXURY },
     [TRAINER_CLASS_GUITARIST_HNS] =        { _("GUITARIST"), 8 },
     [TRAINER_CLASS_HEX_MANIAC_HNS] =       { _("HEX MANIAC"), 6 },
@@ -537,9 +545,13 @@ const u8 *const gStatusConditionStringsTable[][2] =
 
 void CB2_InitBattle(void)
 {
+    u64 generation = ADMG_BeginStateAccessCheck();
+
     if (!(gBattleTypeFlags & BATTLE_TYPE_RECORDED))
         MoveSaveBlocks_ResetHeap();
+    if (!ADMG_EndStateAccessCheck(generation)) return;
     AllocateBattleResources();
+    if (!ADMG_EndStateAccessCheck(generation)) return;
     AllocateBattleSpritesData();
     AllocateMonSpritesGfx();
     RecordedBattle_ClearFrontierPassFlag();
@@ -571,6 +583,31 @@ void CB2_InitBattle(void)
     }
 }
 
+// The battlefield's two halves start off the screen's sides, or in place when there's no trainer to slide in with them
+void ADMG_PrepareIntroSlideScanlines(void)
+{
+    s32 i;
+    u16 offset = ADMG_IsBattlefieldEmpty() ? 0 : DISPLAY_WIDTH;
+
+    ScanlineEffect_Clear();
+    if (B_FAST_INTRO_NO_SLIDE == FALSE && !gTestRunnerHeadless && gSaveBlock3Ptr->challengeSettings.fastIntro)
+    {
+        for (i = 0; i < DISPLAY_HEIGHT / 2; i++)
+        {
+            gScanlineEffectRegBuffers[0][i] = offset;
+            gScanlineEffectRegBuffers[1][i] = offset;
+        }
+
+        for (; i < DISPLAY_HEIGHT; i++)
+        {
+            gScanlineEffectRegBuffers[0][i] = -offset;
+            gScanlineEffectRegBuffers[1][i] = -offset;
+        }
+
+        ScanlineEffect_SetParams(sIntroScanlineParams16Bit);
+    }
+}
+
 static void CB2_InitBattleInternal(void)
 {
     s32 i;
@@ -597,23 +634,7 @@ static void CB2_InitBattleInternal(void)
     else
     {
         gBattle_WIN0V = WIN_RANGE(DISPLAY_HEIGHT / 2, DISPLAY_HEIGHT / 2 + 1);
-        ScanlineEffect_Clear();
-        if (B_FAST_INTRO_NO_SLIDE == FALSE && !gTestRunnerHeadless && gSaveBlock3Ptr->challengeSettings.fastIntro)
-        {
-            for (i = 0; i < DISPLAY_HEIGHT / 2; i++)
-            {
-                gScanlineEffectRegBuffers[0][i] = 0xF0;
-                gScanlineEffectRegBuffers[1][i] = 0xF0;
-            }
-
-            for (; i < DISPLAY_HEIGHT; i++)
-            {
-                gScanlineEffectRegBuffers[0][i] = 0xFF10;
-                gScanlineEffectRegBuffers[1][i] = 0xFF10;
-            }
-
-            ScanlineEffect_SetParams(sIntroScanlineParams16Bit);
-        }
+        ADMG_PrepareIntroSlideScanlines();
     }
 
     ResetPaletteFade();
@@ -634,15 +655,15 @@ static void CB2_InitBattleInternal(void)
         gBattleEnvironment = TestRunner_Battle_GetForcedEnvironment() - 1;
 
     InitBattleBgsVideo();
-    LoadBattleTextboxAndBackground();
+    { u64 background = ADMG_BeginStateAccessCheck(); LoadBattleTextboxAndBackground(); if (!ADMG_EndStateAccessCheck(background)) return; }
     ResetSpriteData();
     ResetTasks();
     if (B_FAST_INTRO_NO_SLIDE == FALSE && !gTestRunnerHeadless && gSaveBlock3Ptr->challengeSettings.fastIntro)
-        DrawBattleEntryBackground();
+        { u64 background = ADMG_BeginStateAccessCheck(); DrawBattleEntryBackground(); if (!ADMG_EndStateAccessCheck(background)) return; }
     FreeAllSpritePalettes();
     gReservedSpritePaletteCount = MAX_BATTLERS_COUNT;
     SetVBlankCallback(VBlankCB_Battle);
-    SetUpBattleVarsAndBirchZigzagoon();
+    { u64 setup = ADMG_BeginStateAccessCheck(); SetUpBattleVarsAndBirchZigzagoon(); if (!ADMG_EndStateAccessCheck(setup)) return; }
 
     if (HasAnyBattleFlags(BATTLE_TYPE_MULTI)
      && (TESTING || HasAnyBattleFlags(BATTLE_TYPE_BATTLE_TOWER | BATTLE_TYPE_INGAME_PARTNER)))
@@ -1850,7 +1871,7 @@ static void FreeRestoreBattleData(void)
     gScanlineEffect.state = 3;
     gMain.inBattle = FALSE;
     ZeroEnemyPartyMons();
-    m4aSongNumStop(SE_LOW_HEALTH, FlagGet(FLAG_SYS_GBS_ENABLED));
+    ADMG_StopLowHealthBeep();
     FreeMonSpritesGfx();
     FreeBattleSpritesData();
     FreeBattleResources();
@@ -1935,7 +1956,7 @@ static void SpriteCB_VsLetter(struct Sprite *sprite)
 
 void SpriteCB_VsLetterInit(struct Sprite *sprite)
 {
-    StartSpriteAffineAnim(sprite, 1);
+    StartSpriteAffineAnim(sprite, max(sprite->sGrowAnim, 1));
     sprite->callback = SpriteCB_VsLetter;
     PlaySE(SE_MUGSHOT);
 }
@@ -1986,6 +2007,11 @@ void CB2_InitEndLinkBattle(void)
 
     SetHBlankCallback(NULL);
     SetVBlankCallback(NULL);
+    if (ADMG_IsBattleIntroActive()) // a battle can end while it's opening
+    {
+        ScanlineEffect_Stop();
+        gADMG_BattleIntro.style = ADMG_BATTLE_INTRO_NONE;
+    }
     gBattleTypeFlags &= ~BATTLE_TYPE_LINK_IN_BATTLE;
 
     if (HasAnyBattleFlags(BATTLE_TYPE_FRONTIER))
@@ -2467,7 +2493,7 @@ u32 GetBattleWindowTemplatePixelWidth(u32 windowsType, u32 tableId)
 }
 
 #define sBattler            data[0]
-#define sSpeciesId          data[2]
+#define sSpeciesId          contentId
 
 void SpriteCB_WildMon(struct Sprite *sprite)
 {
@@ -3333,7 +3359,9 @@ static void DoBattleIntro(void)
                 BattleArena_InitPoints();
         }
 
-        if (IsTrainerBattle())
+        if (ADMG_IsBattlefieldEmpty())
+            gBattleStruct->eventState.battleIntro = BATTLE_INTRO_STATE_WAIT_FOR_PARTY_SUMMARY;
+        else if (IsTrainerBattle())
             gBattleStruct->eventState.battleIntro++;
         else // Skip party summary since it is a wild battle.
             gBattleStruct->eventState.battleIntro = BATTLE_INTRO_STATE_INTRO_TEXT;
@@ -3380,17 +3408,27 @@ static void DoBattleIntro(void)
         break;
     case BATTLE_INTRO_STATE_WAIT_FOR_PARTY_SUMMARY:
         if (!gBattleControllerExecFlags)
-            gBattleStruct->eventState.battleIntro++;
+        {
+            if (ADMG_IsBattlefieldEmpty()) // the opening has shown the opponent and the parties
+                gBattleStruct->eventState.battleIntro = BATTLE_INTRO_STATE_TRAINER_SEND_OUT_TEXT;
+            else
+                gBattleStruct->eventState.battleIntro++;
+        }
         break;
     case BATTLE_INTRO_STATE_INTRO_TEXT:
         if (!IsBattlerMarkedForControllerExec(GetBattlerAtPosition(B_POSITION_PLAYER_LEFT)))
         {
-            PrepareStringBattle(STRINGID_INTROMSG, GetBattlerAtPosition(B_POSITION_PLAYER_LEFT));
+            {
+        u64 printGeneration = ADMG_BeginStateAccessCheck();
+        PrepareStringBattle(STRINGID_INTROMSG, GetBattlerAtPosition(B_POSITION_PLAYER_LEFT));
+        if (!ADMG_EndStateAccessCheck(printGeneration)) return;
+    }
             gBattleStruct->eventState.battleIntro++;
         }
         break;
     case BATTLE_INTRO_STATE_WAIT_FOR_INTRO_TEXT:
-        if (!IsBattlerMarkedForControllerExec(GetBattlerAtPosition(B_POSITION_PLAYER_LEFT)))
+        if (!(HasAnyBattleFlags(BATTLE_TYPE_LINK) && gBattleControllerExecFlags)
+         && !IsBattlerMarkedForControllerExec(GetBattlerAtPosition(B_POSITION_PLAYER_LEFT)))
         {
             if (IsTrainerBattle())
             {
@@ -3447,10 +3485,18 @@ static void DoBattleIntro(void)
         }
         break;
     case BATTLE_INTRO_STATE_TRAINER_SEND_OUT_TEXT:
-        if (HasAnyBattleFlags(BATTLE_TYPE_RECORDED_LINK) && !HasAnyBattleFlags(BATTLE_TYPE_RECORDED_IS_MASTER))
-            PrepareStringBattle(STRINGID_INTROSENDOUT, GetBattlerAtPosition(B_POSITION_PLAYER_LEFT));
+        if (HasAnyBattleFlags(BATTLE_TYPE_RECORDED_LINK) && !(HasAnyBattleFlags(BATTLE_TYPE_RECORDED_IS_MASTER)))
+            {
+        u64 printGeneration = ADMG_BeginStateAccessCheck();
+        PrepareStringBattle(STRINGID_INTROSENDOUT, GetBattlerAtPosition(B_POSITION_PLAYER_LEFT));
+        if (!ADMG_EndStateAccessCheck(printGeneration)) return;
+    }
         else
-            PrepareStringBattle(STRINGID_INTROSENDOUT, GetBattlerAtPosition(B_POSITION_OPPONENT_LEFT));
+            {
+        u64 printGeneration = ADMG_BeginStateAccessCheck();
+        PrepareStringBattle(STRINGID_INTROSENDOUT, GetBattlerAtPosition(B_POSITION_OPPONENT_LEFT));
+        if (!ADMG_EndStateAccessCheck(printGeneration)) return;
+    }
         gBattleStruct->eventState.battleIntro++;
         break;
     case BATTLE_INTRO_STATE_WAIT_FOR_TRAINER_SEND_OUT_TEXT:
@@ -3516,7 +3562,11 @@ static void DoBattleIntro(void)
                 return;
             }
 
-            PrepareStringBattle(STRINGID_INTROSENDOUT, battler);
+            {
+        u64 printGeneration = ADMG_BeginStateAccessCheck();
+        PrepareStringBattle(STRINGID_INTROSENDOUT, battler);
+        if (!ADMG_EndStateAccessCheck(printGeneration)) return;
+    }
         }
         gBattleStruct->eventState.battleIntro++;
         break;
@@ -3558,6 +3608,19 @@ static void DoBattleIntro(void)
     case BATTLE_INTRO_STATE_SET_DEX_AND_BATTLE_VARS:
         if (!gBattleControllerExecFlags)
         {
+            u64 generation = ADMG_BeginStateAccessCheck();
+            struct StartingStatuses statusesOpponentA = {0};
+            struct StartingStatuses statusesOpponentB = {0};
+
+            // Try to set a status to start the battle with
+            if (HasAnyBattleFlags(BATTLE_TYPE_TRAINER) && !IsSpecialTrainer(TRAINER_BATTLE_PARAM.opponentA))
+            {
+                statusesOpponentA = GetTrainerStartingStatusFromId(TRAINER_BATTLE_PARAM.opponentA);
+                if (TRAINER_BATTLE_PARAM.opponentB != TRAINER_NONE && TRAINER_BATTLE_PARAM.opponentB != 0xFFFF)
+                    statusesOpponentB = GetTrainerStartingStatusFromId(TRAINER_BATTLE_PARAM.opponentB);
+            }
+            if (!ADMG_EndStateAccessCheck(generation)) return;
+
             gBattleStruct->eventState.beforeFirstTurn = 0;
             gBattleStruct->switchInBattlerCounter = 0;
             Ai_InitPartyStruct(); // Save mons party counts, and first 2/4 mons on the battlefield.
@@ -3566,16 +3629,40 @@ static void DoBattleIntro(void)
             for (battler = 0; battler < gBattlersCount; battler++)
                 GetBattlerPartyState(battler)->sentOut = TRUE;
 
-            InitializeStartingStatus();
+#define UNPACK_STARTING_STATUS_TO_BATTLE(_enum, _fieldName, ...) gStartingStatuses._fieldName = (statusesOpponentA._fieldName || statusesOpponentB._fieldName || gStartingStatuses._fieldName);
+
+            STARTING_STATUS_DEFINITIONS(UNPACK_STARTING_STATUS_TO_BATTLE);
             gBattleMainFunc = TryDoEventsBeforeFirstTurn;
         }
         break;
     }
 }
 
+/* The existing queue stores Atk..Evasion at zero-based indices, as used
+ * by Mirror Herb and Opportunist. Keep its layout and all seven fields. */
+static void ADMG_ApplyQueuedTotemBoosts(enum BattlerId battler)
+{
+    if (battler >= MAX_BATTLERS_COUNT)
+        return;
+    for (enum Stat stat = STAT_ATK; stat < NUM_BATTLE_STATS; stat++)
+    {
+        u32 queuedStat = stat - STAT_ATK;
+        if (gQueuedStatBoosts[battler].stats & (1 << queuedStat))
+        {
+            s32 stage = gBattleMons[battler].statStages[stat]
+                      + gQueuedStatBoosts[battler].statChanges[queuedStat];
+            if (stage > MAX_STAT_STAGE)
+                stage = MAX_STAT_STAGE;
+            else if (stage < MIN_STAT_STAGE)
+                stage = MIN_STAT_STAGE;
+            gBattleMons[battler].statStages[stat] = stage;
+        }
+    }
+}
+
 #define UNPACK_STARTING_STATUS_TO_BATTLE(_enum, _fieldName, ...) gStartingStatuses._fieldName = (statusesOpponentA._fieldName || statusesOpponentB._fieldName || gStartingStatuses._fieldName);
 
-void InitializeStartingStatus()
+void InitializeStartingStatus(void)
 {
     struct StartingStatuses statusesOpponentA = {0};
     struct StartingStatuses statusesOpponentB = {0};
@@ -3844,7 +3931,7 @@ u8 IsRunningFromBattleImpossible(enum BattlerId battler)
     enum HoldEffect holdEffect;
     u32 i;
 
-    if (FlagGet(WE_FLAG_NO_RUNNING))
+    if (FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_WE_FLAG_NO_RUNNING)))
     {
         gBattleCommunication[MULTISTRING_CHOOSER] = B_MSG_CANT_ESCAPE;
         return BATTLE_RUN_FORBIDDEN;
@@ -3962,17 +4049,28 @@ enum
 
 static void HandleTurnActionSelectionState(void)
 {
+    if (gBattlersCount > MAX_BATTLERS_COUNT || gAiLogicData == NULL || gBattleStruct == NULL || gBattleResources == NULL)
+    { ADMG_StateAccessRejected(gBattlersCount, __func__); return; }
+    if (!ADMG_TryValidateBattleTrainerActors(gBattleTypeFlags, TRAINER_BATTLE_PARAM.opponentA,
+            TRAINER_BATTLE_PARAM.opponentB, gPartnerTrainerId)) return;
+
     s32 i;
 
     gBattleCommunication[ACTIONS_CONFIRMED_COUNT] = 0;
     for (enum BattlerId battlerIndex = 0; battlerIndex < gBattlersCount; battlerIndex++)
     {
         enum BattlerId battler = gAiLogicData->reverseBattlerLogicOrder ? GetPartnerBattler(battlerIndex) : battlerIndex;
+        if ((u32)battler >= MAX_BATTLERS_COUNT || (u32)GetBattlerPosition(battler) >= (u32)MAX_BATTLERS_COUNT)
+        { ADMG_StateAccessRejected((u32)battler, __func__); return; }
         enum BattlerPosition position = GetBattlerPosition(battler);
         switch (gBattleCommunication[battler])
         {
         case STATE_TURN_START_RECORD: // Recorded battle related action on start of every turn.
-            RecordedBattle_CopyBattlerMoves(battler);
+            {
+                u64 generation = ADMG_BeginStateAccessCheck();
+                RecordedBattle_CopyBattlerMoves(battler);
+                if (!ADMG_EndStateAccessCheck(generation)) return;
+            }
             gBattleCommunication[battler] = STATE_BEFORE_ACTION_CHOSEN;
             bool32 isAiBattler = (BattleTypeHasAi() || IsWildMonSmart()) && (BattlerHasAi(battler) && !HasAnyBattleFlags(BATTLE_TYPE_PALACE));
             if (isAiBattler)
@@ -3981,7 +4079,6 @@ static void HandleTurnActionSelectionState(void)
             }
             [[fallthrough]];
         case STATE_BEFORE_ACTION_CHOSEN: // Choose an action.
-            ShowWeatherIndicator(B_INSTANT_WEATHER_INDICATORS);
             gBattleStruct->monToSwitchIntoId[battler] = PARTY_SLOT_NONE;
             if (HasAnyBattleFlags(BATTLE_TYPE_MULTI)
                 || (position & BIT_FLANK) == B_FLANK_LEFT
@@ -4230,7 +4327,7 @@ static void HandleTurnActionSelectionState(void)
                 }
                 else if ((IsRunningFromBattleImpossible(battler) != BATTLE_RUN_SUCCESS
                          && gBattleResources->bufferB[battler][1] == B_ACTION_RUN)
-                         || (FlagGet(WE_FLAG_NO_RUNNING) == TRUE && gBattleResources->bufferB[battler][1] == B_ACTION_RUN))
+                         || (FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_WE_FLAG_NO_RUNNING)) == TRUE && gBattleResources->bufferB[battler][1] == B_ACTION_RUN))
                 {
                     gSelectionBattleScripts[battler] = BattleScript_PrintCantEscapeFromBattle;
                     gBattleCommunication[battler] = STATE_SELECTION_SCRIPT;
@@ -4266,7 +4363,11 @@ static void HandleTurnActionSelectionState(void)
                         UpdateBattlerPartyOrdersOnSwitch(battler);
                         return;
                     default:
-                        RecordedBattle_CheckMovesetChanges(B_RECORD_MODE_PLAYBACK);
+                        {
+                u64 generation = ADMG_BeginStateAccessCheck();
+                RecordedBattle_CheckMovesetChanges(B_RECORD_MODE_PLAYBACK);
+                if (!ADMG_EndStateAccessCheck(generation)) return;
+            }
                         if ((gBattleResources->bufferB[battler][2] | (gBattleResources->bufferB[battler][3] << 8)) == 0xFFFF)
                         {
                             gBattleCommunication[battler] = STATE_BEFORE_ACTION_CHOSEN;
@@ -4302,11 +4403,6 @@ static void HandleTurnActionSelectionState(void)
                             if (gBattleResources->bufferB[battler][2] & RET_GIMMICK)
                                 gBattleStruct->gimmick.toActivate |= 1u << battler;
 
-                            // Max Move check
-                            if (GetActiveGimmick(battler) == GIMMICK_DYNAMAX || IsGimmickSelected(battler, GIMMICK_DYNAMAX))
-                            {
-                                gBattleStruct->dynamax.baseMoves[battler] = GetBattlerChosenMove(battler);
-                            }
                             gBattleCommunication[battler]++;
 
                             if (gTestRunnerEnabled)
@@ -4321,13 +4417,13 @@ static void HandleTurnActionSelectionState(void)
                     }
                     break;
                 case B_ACTION_USE_ITEM:
-                    if ((gBattleResources->bufferB[battler][1] | (gBattleResources->bufferB[battler][2] << 8)) == 0)
+                    if (T1_READ_32(&gBattleResources->bufferB[battler][1]) == 0)
                     {
                         gBattleCommunication[battler] = STATE_BEFORE_ACTION_CHOSEN;
                     }
                     else
                     {
-                        gLastUsedItem = (gBattleResources->bufferB[battler][1] | (gBattleResources->bufferB[battler][2] << 8));
+                        gLastUsedItem = T1_READ_32(&gBattleResources->bufferB[battler][1]);
                         if (GetItemPocket(gLastUsedItem) == POCKET_POKE_BALLS)
                             gBattleStruct->throwingPokeBall = TRUE;
                         gBattleCommunication[battler]++;
@@ -4355,7 +4451,7 @@ static void HandleTurnActionSelectionState(void)
                     gBattleCommunication[battler]++;
                     break;
                 case B_ACTION_SAFARI_POKEBLOCK:
-                    if ((gBattleResources->bufferB[battler][1] | (gBattleResources->bufferB[battler][2] << 8)) != 0)
+                    if (T1_READ_32(&gBattleResources->bufferB[battler][1]) != 0)
                         gBattleCommunication[battler]++;
                     else
                         gBattleCommunication[battler] = STATE_BEFORE_ACTION_CHOSEN;
@@ -4459,7 +4555,11 @@ static void HandleTurnActionSelectionState(void)
     if (gBattleCommunication[ACTIONS_CONFIRMED_COUNT] == gBattlersCount)
     {
         HideWeatherIndicator(B_INSTANT_WEATHER_INDICATORS);
-        RecordedBattle_CheckMovesetChanges(B_RECORD_MODE_RECORDING);
+        {
+            u64 generation = ADMG_BeginStateAccessCheck();
+            RecordedBattle_CheckMovesetChanges(B_RECORD_MODE_RECORDING);
+            if (!ADMG_EndStateAccessCheck(generation)) return;
+        }
 
         if (IsWildDoubleBattle()
             && gBattleStruct->throwingPokeBall
@@ -4564,8 +4664,8 @@ u32 GetBattlerTotalSpeedStat(enum BattlerId battler, enum Ability ability, enum 
         speed *= 2;
 
     // player's badge boost
-    if (!HasAnyBattleFlags(BATTLE_TYPE_LINK | BATTLE_TYPE_RECORDED_LINK | BATTLE_TYPE_FRONTIER)
-        && ShouldGetStatBadgeBoost(B_FLAG_BADGE_BOOST_SPEED, battler)
+    if (!(HasAnyBattleFlags(BATTLE_TYPE_LINK | BATTLE_TYPE_RECORDED_LINK | BATTLE_TYPE_FRONTIER))
+        && ShouldGetStatBadgeBoost(ADMG_GetFeatureBinding(ADMG_BINDING_B_FLAG_BADGE_BOOST_SPEED), battler)
         && IsOnPlayerSide(battler))
     {
         speed = uq4_12_multiply_by_int_half_down(GetBadgeBoostModifier(), speed);
@@ -4616,14 +4716,15 @@ s32 GetChosenMovePriority(enum BattlerId battler, enum Ability ability)
 s32 GetBattleMovePriority(enum BattlerId battler, enum Ability ability, enum Move move)
 {
     s32 priority = 0;
+    enum Gimmick activeGimmick = GetActiveGimmick(battler);
 
-    if (GetActiveGimmick(battler) == GIMMICK_Z_MOVE && !IsBattleMoveStatus(move))
+    if (activeGimmick == GIMMICK_Z_MOVE && !IsBattleMoveStatus(move))
         move = GetUsableZMove(battler, move);
 
     priority = GetMovePriority(move);
 
     // Max Guard check
-    if (GetActiveGimmick(battler) == GIMMICK_DYNAMAX && GetMoveCategory(move) == DAMAGE_CATEGORY_STATUS)
+    if (activeGimmick == GIMMICK_DYNAMAX && GetMoveCategory(move) == DAMAGE_CATEGORY_STATUS)
         return GetMovePriority(MOVE_MAX_GUARD);
 
     if (gProtectStructs[battler].quash)
@@ -5217,6 +5318,30 @@ static void RunTurnActionsFunctions(void)
 
 static void HandleEndTurn_BattleWon(void)
 {
+    u32 victoryClass = 0;
+    /* Mirror the native ordinary-class branch; e-Reader and network words
+     * retain their original explicit domains and are not class queries. */
+    if ((gBattleTypeFlags & BATTLE_TYPE_TRAINER)
+        && !(gBattleTypeFlags & (BATTLE_TYPE_LINK | BATTLE_TYPE_RECORDED_LINK
+            | BATTLE_TYPE_FRONTIER | BATTLE_TYPE_TRAINER_HILL | BATTLE_TYPE_EREADER_TRAINER)))
+    {
+        u64 generation = ADMG_BeginStateAccessCheck();
+        if (gBattleTypeFlags & BATTLE_TYPE_SECRET_BASE)
+        {
+            if (gBattleResources == NULL || gBattleResources->secretBase == NULL)
+            { ADMG_StateAccessRejected(TRAINER_BATTLE_PARAM.opponentA, __func__); return; }
+            victoryClass = GetSecretBaseTrainerClass();
+        }
+        else
+        {
+            struct ADMG_TrainerActorRef actor;
+            if (!ADMG_TryClassifyTrainerActor(TRAINER_BATTLE_PARAM.opponentA,
+                ADMG_ACTOR_CONTENT, ADMG_ACTOR_OPPONENT, &actor)) return;
+            victoryClass = GetTrainerClassFromId(TRAINER_BATTLE_PARAM.opponentA);
+        }
+        if (!ADMG_EndStateAccessCheck(generation)) return;
+    }
+
     gCurrentActionFuncId = 0;
 
     if (HasAnyBattleFlags(BATTLE_TYPE_LINK | BATTLE_TYPE_RECORDED_LINK))
@@ -5260,7 +5385,7 @@ static void HandleEndTurn_BattleWon(void)
         BattleStopLowHpSound();
         gBattlescriptCurrInstr = BattleScript_LocalTrainerBattleWon;
 
-        switch (GetTrainerClassFromId(TRAINER_BATTLE_PARAM.opponentA))
+        switch (victoryClass)
         {
         case TRAINER_CLASS_ELITE_FOUR:
         case TRAINER_CLASS_CHAMPION:
@@ -5438,8 +5563,9 @@ static void HandleEndTurn_FinishBattle(void)
         {
             bool32 changedForm = TryRevertPartyMonFormChange(i);
 
-            // Recalculate the stats of every party member before the end
-            if (!changedForm && B_RECALCULATE_STATS >= GEN_5)
+            // Recalculate the stats of every party member before the end, leaving empty slots as they are
+            if (!changedForm && GetConfig(B_RECALCULATE_STATS) >= GEN_5
+             && GetMonData(&gParties[B_TRAINER_PLAYER][i], MON_DATA_SPECIES) != SPECIES_NONE)
                 CalculateMonStats(&gParties[B_TRAINER_PLAYER][i]);
         }
 
@@ -5450,6 +5576,19 @@ static void HandleEndTurn_FinishBattle(void)
             for (u32 j = 0; j < PARTY_SIZE; j++)
                 gParties[B_TRAINER_PLAYER][j] = gPlayerPartyBackup[j];
         }
+
+        /* Only this ordinary native bank can be interpreted by the later
+         * readiness cleanup. Preserve other native/opaque actor domains. */
+        u32 nativeActor = TRAINER_BATTLE_PARAM.opponentA;
+        if ((HasAnyBattleFlags(BATTLE_TYPE_TRAINER))
+            && !(gBattleTypeFlags & (BATTLE_TYPE_FRONTIER | BATTLE_TYPE_LINK
+                | BATTLE_TYPE_RECORDED_LINK | BATTLE_TYPE_EREADER_TRAINER | BATTLE_TYPE_TRAINER_HILL))
+            && nativeActor >= ADMG_KANTO_TRAINER_FIRST && nativeActor <= ADMG_KANTO_TRAINER_LAST)
+        {
+            struct ADMG_TrainerActorRef actor;
+            if (!ADMG_TryClassifyTrainerActor(nativeActor, ADMG_ACTOR_CONTENT, ADMG_ACTOR_OPPONENT, &actor)) return;
+        }
+        u64 generation = ADMG_BeginStateAccessCheck();
 
         if (!HasAnyBattleFlags(BATTLE_TYPE_LINK
                                   | BATTLE_TYPE_RECORDED_LINK
@@ -5569,6 +5708,9 @@ static void HandleEndTurn_FinishBattle(void)
             OneTypeChallengeCaptureBlocked = FALSE;
         }
 
+        if (!ADMG_EndStateAccessCheck(generation)) return;
+        ADMG_ClearNativeTrainerBattleRematches();
+        if (!ADMG_EndStateAccessCheck(generation)) return;
         BeginFastPaletteFade(3);
         FadeOutMapMusic(5);
         RecordedBattle_SetPlaybackFinished();
@@ -5629,7 +5771,9 @@ static void FreeResetData_ReturnToOvOrDoEvolutions(void)
     }
 
     FreeAllWindowBuffers();
-    if (!HasAnyBattleFlags(BATTLE_TYPE_LINK))
+    // Clear both AI callbacks here for link battles too, so they don't carry into the next battle
+    ResetDynamicAiFunctions();
+    if (!(HasAnyBattleFlags(BATTLE_TYPE_LINK)))
     {
         // To account for Battle Factory and Slateport Battle Tent, enemy parties are zeroed out in the facilitites respective src/xxx.c files
         // The ZeroEnemyPartyMons() call happens in SaveXXXChallenge function (eg. SaveFactoryChallenge)
@@ -5637,7 +5781,6 @@ static void FreeResetData_ReturnToOvOrDoEvolutions(void)
         {
             ZeroEnemyPartyMons();
         }
-        ResetDynamicAiFunctions();
         FreeMonSpritesGfx();
         FreeBattleResources();
         FreeBattleSpritesData();
@@ -5718,7 +5861,7 @@ static void ReturnFromBattleToOverworld(void)
             SetRoamerInactive(gEncounteredRoamerIndex);
     }
 
-    m4aSongNumStop(SE_LOW_HEALTH, FlagGet(FLAG_SYS_GBS_ENABLED));
+    ADMG_StopLowHealthBeep();
     SetMainCallback2(gMain.savedCallback);
 }
 
@@ -5809,7 +5952,8 @@ enum Type GetDynamicMoveType(struct Pokemon *mon, enum Move move, enum BattlerId
 
         species = gBattleMons[battler].species;
         heldItem = gBattleMons[battler].item;
-        GetBattlerTypes(battler, FALSE, types);
+        if (moveEffect == EFFECT_REVELATION_DANCE) // The only effect that reads them
+            GetBattlerTypes(battler, FALSE, types);
         gimmick = GetActiveGimmick(battler);
     }
     else
@@ -5887,9 +6031,9 @@ enum Type GetDynamicMoveType(struct Pokemon *mon, enum Move move, enum BattlerId
                         | ((GetMonData(mon, MON_DATA_SPDEF_IV) & 1) << 5);
             }
 
-            u32 hpTypes[NUMBER_OF_MON_TYPES] = {0};
+            u32 hpTypes[RUNTIME_TYPES_COUNT];
             u32 i, hpTypeCount = 0;
-            for (i = 0; i < NUMBER_OF_MON_TYPES; i++)
+            for (i = 0; i < RUNTIME_TYPES_COUNT; i = NEXT_TYPE_ID(i))
             {
                 if (gTypesInfo[i].isHiddenPowerType)
                     hpTypes[hpTypeCount++] = i;
@@ -5915,7 +6059,7 @@ enum Type GetDynamicMoveType(struct Pokemon *mon, enum Move move, enum BattlerId
                 if (types[1] != TYPE_MYSTERY && !(gBattleMons[battler].volatiles.roostActive && types[1] == TYPE_FLYING))
                     return types[1];
                 if (gBattleMons[battler].volatiles.roostActive)
-                    return (B_ROOST_PURE_FLYING >= GEN_5 ? TYPE_NORMAL : TYPE_MYSTERY);
+                    return (GetConfig(B_ROOST_PURE_FLYING) >= GEN_5 ? TYPE_NORMAL : TYPE_MYSTERY);
                 if (types[2] != TYPE_MYSTERY)
                     return types[2];
 
@@ -5973,7 +6117,7 @@ enum Type GetDynamicMoveType(struct Pokemon *mon, enum Move move, enum BattlerId
                 break;
             case WEATHER_FOG_HORIZONTAL:
             case WEATHER_FOG_DIAGONAL:
-                if (B_OVERWORLD_FOG >= GEN_8)
+                if (GetConfig(B_OVERWORLD_FOG) >= GEN_8)
                     return TYPE_FAIRY;
                 break;
             }
@@ -6073,24 +6217,32 @@ void SetTypeBeforeUsingMove(enum Move move, enum BattlerId battler, enum Ability
 // Queues stat boosts for a given battler for totem battles
 void ScriptSetTotemBoost(struct ScriptContext *ctx)
 {
-    enum BattlerId battler = VarGet(ScriptReadHalfword(ctx));
+    enum BattlerId battler = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx));
+    u16 stages[NUM_BATTLE_STATS - STAT_ATK];
+    if (battler >= MAX_BATTLERS_COUNT)
+    {
+        ADMG_StateAccessRejected(battler, __func__);
+        ADMG_StopInvalidStateCommand(ctx);
+        return;
+    }
+    for (enum Stat stat = STAT_ATK; stat < NUM_BATTLE_STATS; stat++)
+        stages[stat - STAT_ATK] = ADMG_SCRIPT_SIGNED_BYTE_VALUE(ctx, ScriptReadHalfword(ctx));
 
     Script_RequestEffects(SCREFF_V1);
-
     for (enum Stat stat = STAT_ATK; stat < NUM_BATTLE_STATS; stat++)
     {
-        u32 stage = VarGet(ScriptReadHalfword(ctx));
-        if (stage)
+        u32 queuedStat = stat - STAT_ATK;
+        if (stages[queuedStat])
         {
             gQueuedStatBoosts[battler].stats |= TOTEM_BOOST_AURA | (1 << (stat - 1)); // -1 to start at atk
-            gQueuedStatBoosts[battler].statChanges[stat - 1] = stage;
+            gQueuedStatBoosts[battler].statChanges[stat - 1] = stages[queuedStat];
         }
     }
 }
 
 bool32 IsWildMonSmart(void)
 {
-    return (FlagGet(WE_SMART_WILD_AI_FLAG));
+    return FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_WE_SMART_WILD_AI_FLAG));
 }
 
 s32 Factorial(s32 n)
@@ -6130,9 +6282,34 @@ void BattleDebug_WonBattle(void)
     gBattleMainFunc = sEndTurnFuncsTable[gBattleOutcome & 0x7F];
 }
 
+// Use the Instant Win exit path for a win, loss or draw
+// Running is allowed only outside trainer battles
+bool32 ADMG_BattleDebugEndWithOutcome(u32 outcome)
+{
+    if (outcome != B_OUTCOME_WON && outcome != B_OUTCOME_LOST && outcome != B_OUTCOME_DREW && outcome != B_OUTCOME_RAN)
+        return FALSE;
+    if (outcome == B_OUTCOME_RAN && (gBattleTypeFlags & BATTLE_TYPE_TRAINER))
+        return FALSE;
+    gBattleOutcome |= outcome;
+    gBattleMainFunc = sEndTurnFuncsTable[gBattleOutcome & 0x7F];
+    return TRUE;
+}
+
+/* Set the battler's usable gimmick for activation through the controller's RET_GIMMICK response. */
+ADMG_NATIVE_ENTRY ADMG_Word ADMG_SelectBattleGimmick(ADMG_Word battler, ADMG_Word gimmick)
+{
+    if (!gMain.inBattle || gBattleStruct == NULL || gBattleMainFunc != HandleTurnActionSelectionState
+        || battler >= gBattlersCount || gimmick <= GIMMICK_NONE || gimmick >= GIMMICKS_COUNT
+        || (gAbsentBattlerFlags & (1u << battler)) || gBattleMons[battler].hp == 0
+        || !CanActivateGimmick(battler, gimmick))
+        return FALSE;
+    gBattleStruct->gimmick.usableGimmick[battler] = gimmick;
+    return TRUE;
+}
+ADMG_RETAIN_FUNCTION(ADMG_SelectBattleGimmick);
+
 // Loses the battle instantly. Used in the battle debug with LIST_ITEM_INSTANT_LOSE
 void BattleDebug_LostBattle(void)
 {
-    gBattleOutcome |= B_OUTCOME_LOST;
-    gBattleMainFunc = sEndTurnFuncsTable[gBattleOutcome & 0x7F];
+    ADMG_BattleDebugEndWithOutcome(B_OUTCOME_LOST);
 }

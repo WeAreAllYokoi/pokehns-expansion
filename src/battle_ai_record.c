@@ -36,7 +36,7 @@ void RecordKnownMove(enum BattlerId battler, enum Move move)
 
 void RecordAllMoves(enum BattlerId battler)
 {
-    memcpy(GetRecordedPartyMonData(battler)->moves, gBattleMons[battler].moves, MAX_MON_MOVES * sizeof(u16));
+    memcpy(GetRecordedPartyMonData(battler)->moves, gBattleMons[battler].moves, sizeof(gBattleMons[battler].moves));
 }
 
 void RecordAbilityBattle(enum BattlerId battlerId, enum Ability abilityId)

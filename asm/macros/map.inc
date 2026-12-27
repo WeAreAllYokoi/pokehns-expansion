@@ -1,10 +1,9 @@
 @ Most of the macros in this file are for arranging map event data, and are output by mapjson using data from each map's JSON file.
 
-	@ Takes a MAP constant and outputs the map group and map number as separate bytes
+	@ Takes a MAP constant and outputs its MapId as a word
 	.macro map map_id:req
 	.ifdef \map_id
-	.byte \map_id >> 8    @ map group
-	.byte \map_id & 0xFF  @ map num
+	.4byte \map_id
 	.else
 	.error "undefined map (check for typos)"
 	.endif
@@ -53,8 +52,7 @@
 	.2byte \x, \y
 	.byte \target_local_id
 	.space 3  @ Padding
-	.2byte \target_map_id & 0xFF  @ map num
-	.2byte \target_map_id >> 8    @ map group
+	.4byte \target_map_id
 	.space 8  @ Padding
 	inc _num_npcs
 	.endm
@@ -64,8 +62,8 @@
 	.2byte \x, \y
 	.byte \elevation
 	.byte \warpId
-	.byte \map_id & 0xFF  @ map num
-	.byte \map_id >> 8    @ map group
+	.space 2  @ Padding
+	.4byte \map_id
 	inc _num_warps
 	.endm
 
@@ -108,8 +106,11 @@
 	.if \flag < FLAG_HIDDEN_ITEMS_START
 	.error "Hidden Item flag \flag is too small. Must be >= FLAG_HIDDEN_ITEMS_START."
 	.endif
-	.if \item >= (1 << 12)
-	.error "quantity \quantity too large"
+	.if (\flag - FLAG_HIDDEN_ITEMS_START) >= (1 << 13)
+	.error "Hidden Item flag offset exceeds the 13-bit field."
+	.endif
+	.if \item < 0 || \item >= (1 << 11)
+	.error "Hidden Item item exceeds the 11-bit field."
 	.endif
 	.if \quantity >= (1 << 7)
 	.error "quantity \quantity too large"
@@ -155,8 +156,11 @@
 	.byte connection_\direction
 	.space 3  @ Padding
 	.4byte \offset
-	map \map
-	.space 2  @ Padding
+	.ifdef \map
+	.4byte \map
+	.else
+	.error "undefined map (check for typos)"
+	.endif
 	.endm
 
 	@ Defines the flags for a map header. Mirrors the layout of the bitfield in struct MapHeader in include/global.fieldmap.h

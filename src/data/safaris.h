@@ -6,8 +6,7 @@ static const struct SafariData sSafariZones[SAFARI_EVENT_COUNT] = {
         .startingSteps = 500,
         .catchMultiplier = 150,
         .exitWarp = {
-            .mapGroup = MAP_GROUP(MAP_ROUTE121_SAFARI_ZONE_ENTRANCE),
-            .mapNum = MAP_NUM(MAP_ROUTE121_SAFARI_ZONE_ENTRANCE),
+            .mapId = MAP_ROUTE121_SAFARI_ZONE_ENTRANCE,
             .warpId = 0
         }
     },
@@ -17,8 +16,7 @@ static const struct SafariData sSafariZones[SAFARI_EVENT_COUNT] = {
         .startingSteps = 600,
         .catchMultiplier = 150,
         .exitWarp = {
-            .mapGroup = MAP_GROUP(MAP_FUCHSIA_CITY_SAFARI_ZONE_ENTRANCE),
-            .mapNum = MAP_NUM(MAP_FUCHSIA_CITY_SAFARI_ZONE_ENTRANCE),
+            .mapId = MAP_FUCHSIA_CITY_SAFARI_ZONE_ENTRANCE,
             .warpId = 0
         }
     },
@@ -28,8 +26,7 @@ static const struct SafariData sSafariZones[SAFARI_EVENT_COUNT] = {
         .startingSteps = 1000,
         .catchMultiplier = 100, // B_SAFARI_BALL_MODIFIER already raises the Safari Ball's rate, and the other balls keep their own
         .exitWarp = {
-            .mapGroup = MAP_GROUP(MAP_SAFARI_ZONE_GATE_SAFARI_ZONE_ENTRANCE_HNS),
-            .mapNum = MAP_NUM(MAP_SAFARI_ZONE_GATE_SAFARI_ZONE_ENTRANCE_HNS),
+            .mapId = MAP_SAFARI_ZONE_GATE_SAFARI_ZONE_ENTRANCE_HNS,
             .warpId = WARP_ID_NONE,
             .x = 9,
             .y = 3,
@@ -41,8 +38,7 @@ static const struct SafariData sSafariZones[SAFARI_EVENT_COUNT] = {
         .startingSteps = 1000,
         .catchMultiplier = 100, // B_SAFARI_BALL_MODIFIER already raises the Safari Ball's rate, and the other balls keep their own
         .exitWarp = {
-            .mapGroup = MAP_GROUP(MAP_FUCHSIA_CITY_SAFARI_ZONE_ENTRANCE_HNS),
-            .mapNum = MAP_NUM(MAP_FUCHSIA_CITY_SAFARI_ZONE_ENTRANCE_HNS),
+            .mapId = MAP_FUCHSIA_CITY_SAFARI_ZONE_ENTRANCE_HNS,
             .warpId = WARP_ID_NONE,
             .x = 5,
             .y = 6,

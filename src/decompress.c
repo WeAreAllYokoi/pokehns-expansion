@@ -328,7 +328,7 @@ void DecompressDataWithHeaderWram(const u32 *src, void *dest)
   REP##ONES(X)
 
 //  Unpack packed tANS encoded data symbol frequences into their individual parts
-static __attribute__((always_inline)) inline void UnpackFrequenciesLoop(const u32 *packedFreqs, u16 *freqs, u32 i)
+static void UnpackFrequenciesLoop(const u32 *packedFreqs, u16 *freqs, u32 i)
 {
     // Loop unpack
     freqs[i*5 + 0] = (packedFreqs[i] >> (6*0)) & PACKED_FREQ_MASK;
@@ -340,7 +340,7 @@ static __attribute__((always_inline)) inline void UnpackFrequenciesLoop(const u3
     freqs[15] += (packedFreqs[i] & PARTIAL_FREQ_MASK) >> (30 - 2*i);
 }
 
-static __attribute__((always_inline)) inline void UnpackFrequencies(const u32 *packedFreqs, u16 *freqs)
+static void UnpackFrequencies(const u32 *packedFreqs, u16 *freqs)
 {
     freqs[15] = 0;
 
@@ -1145,11 +1145,9 @@ void LoadSpecialPokePicIsEgg(void *dest, enum Species species, u32 personality, 
     }
     else if (isFrontPic)
     {
-    #if P_GENDER_DIFFERENCES && !P_GBA_STYLE_SPECIES_GFX
-        if (gSpeciesInfo[species].frontPicFemale != NULL && IsPersonalityFemale(species, personality))
+        if (P_GENDER_DIFFERENCES && !P_GBA_STYLE_SPECIES_GFX && gSpeciesInfo[species].frontPicFemale != NULL && IsPersonalityFemale(species, personality))
             DecompressDataWithHeaderWram(gSpeciesInfo[species].frontPicFemale, dest);
         else
-    #endif
         if (gSpeciesInfo[species].frontPic != NULL)
             DecompressDataWithHeaderWram(gSpeciesInfo[species].frontPic, dest);
         else
@@ -1157,11 +1155,9 @@ void LoadSpecialPokePicIsEgg(void *dest, enum Species species, u32 personality, 
     }
     else
     {
-    #if P_GENDER_DIFFERENCES && !P_GBA_STYLE_SPECIES_GFX
-        if (gSpeciesInfo[species].backPicFemale != NULL && IsPersonalityFemale(species, personality))
+        if (P_GENDER_DIFFERENCES && !P_GBA_STYLE_SPECIES_GFX && gSpeciesInfo[species].backPicFemale != NULL && IsPersonalityFemale(species, personality))
             DecompressDataWithHeaderWram(gSpeciesInfo[species].backPicFemale, dest);
         else
-    #endif
         if (gSpeciesInfo[species].backPic != NULL)
             DecompressDataWithHeaderWram(gSpeciesInfo[species].backPic, dest);
         else

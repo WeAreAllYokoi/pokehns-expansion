@@ -79,7 +79,7 @@ u16 GetRandomizerOption(enum RandomizerOption option);
 
 struct Sfc32State RandomizerRandSeed(enum RandomizerReason reason, u32 data1, u32 data2);
 
-static inline u16 RandomizerNext(struct Sfc32State* state)
+SHARED_INLINE u16 RandomizerNext(struct Sfc32State* state)
 {
     return _SFC32_Next_Stream(state, RANDOMIZER_STREAM) >> 16;
 }
@@ -88,7 +88,7 @@ u32 RandomizerNextRange(struct Sfc32State* state, u32 range);
 u16 RandomizerRand(enum RandomizerReason reason, u32 data1, u32 data2);
 u16 RandomizerRandRange(enum RandomizerReason reason, u32 data1, u32 data2, u16 range);
 
-static inline u8 RandomizeMonType(u16 species, u8 typeNum)
+SHARED_INLINE u8 RandomizeMonType(u16 species, u8 typeNum)
 {
     u8 type;
     struct Sfc32State state = RandomizerRandSeed(RANDOMIZER_REASON_SPECIES_TYPE, species, typeNum);
@@ -128,7 +128,7 @@ u16 RandomizeEvoMethod(u16 species);
 
 enum Type RandomizeType(enum Type type);
 
-static inline bool32 GroupSetsIntersect(struct RandomizerGroupSet* originalCache, struct RandomizerGroupSet* targetCache)
+SHARED_INLINE bool32 GroupSetsIntersect(struct RandomizerGroupSet* originalCache, struct RandomizerGroupSet* targetCache)
 {
     return originalCache->maxGroup >= targetCache->minGroup
         && originalCache->minGroup <= targetCache->maxGroup;

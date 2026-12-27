@@ -1,4 +1,7 @@
 #include "global.h"
+#include "admg_region.h"
+#include "admg_character.h"
+#include "admg_state.h"
 #include "reshow_battle_screen.h"
 #include "battle.h"
 #include "palette.h"
@@ -25,7 +28,7 @@ static void CreateHealthboxSprite(enum BattlerId battler);
 static void ClearBattleBgCntBaseBlocks(void);
 static void CreateCaughtMonSprite(void);
 
-#define CATCH_TUTORIAL_TRAINER_PIC (IS_FRLG ? TRAINER_PIC_OLD_MAN : TRAINER_PIC_WALLY)
+#define CATCH_TUTORIAL_TRAINER_PIC (ADMG_IsFrlgContext() ? TRAINER_PIC_OLD_MAN : TRAINER_PIC_WALLY)
 
 void ReshowBattleScreenDummy(void)
 {
@@ -71,7 +74,7 @@ static void CB2_ReshowBattleScreenAfterMenu(void)
         CpuFastFill(0, (void *)(VRAM), VRAM_SIZE);
         break;
     case 2:
-        LoadBattleTextboxAndBackground();
+        { u64 background = ADMG_BeginStateAccessCheck(); LoadBattleTextboxAndBackground(); if (!ADMG_EndStateAccessCheck(background)) return; }
         break;
     case 3:
         ResetSpriteData();
@@ -213,7 +216,7 @@ static void CB2_ReshowBlankBattleScreenAfterMenu(void)
         CpuFastFill(0, (void *)(VRAM), VRAM_SIZE);
         break;
     case 2:
-        LoadBattleTextboxAndBackground();
+        { u64 background = ADMG_BeginStateAccessCheck(); LoadBattleTextboxAndBackground(); if (!ADMG_EndStateAccessCheck(background)) return; }
         break;
     case 3:
         ResetSpriteData();
@@ -332,7 +335,8 @@ void CreateBattlerSprite(enum BattlerId battler)
             gSprites[gBattlerSpriteIds[battler]].oam.paletteNum = battler;
             gSprites[gBattlerSpriteIds[battler]].callback = SpriteCallbackDummy;
             gSprites[gBattlerSpriteIds[battler]].data[0] = battler;
-            gSprites[gBattlerSpriteIds[battler]].data[2] = species;
+            gSprites[gBattlerSpriteIds[battler]].data[2] = (s16)species;  // Low 16 bits; contentId holds the full species ID
+            gSprites[gBattlerSpriteIds[battler]].contentId = species;
 
             StartSpriteAnim(&gSprites[gBattlerSpriteIds[battler]], 0);
         }
@@ -372,12 +376,15 @@ void CreateBattlerSprite(enum BattlerId battler)
             gSprites[gBattlerSpriteIds[battler]].oam.paletteNum = battler;
             gSprites[gBattlerSpriteIds[battler]].callback = SpriteCallbackDummy;
             gSprites[gBattlerSpriteIds[battler]].data[0] = battler;
-            gSprites[gBattlerSpriteIds[battler]].data[2] = species;
+            gSprites[gBattlerSpriteIds[battler]].data[2] = (s16)species;  // Low 16 bits; contentId holds the full species ID
+            gSprites[gBattlerSpriteIds[battler]].contentId = species;
 
             StartSpriteAnim(&gSprites[gBattlerSpriteIds[battler]], 0);
         }
 
         gSprites[gBattlerSpriteIds[battler]].invisible = gBattleSpritesDataPtr->battlerData[battler].invisible;
+        if (HasAnyBattleFlags(BATTLE_TYPE_SAFARI) && position == B_POSITION_PLAYER_LEFT)
+            ADMG_ShowPokemonInSafari(battler);
     }
 }
 
@@ -436,7 +443,8 @@ static void CreateCaughtMonSprite(void)
     gSprites[gBattlerSpriteIds[gBattlerTarget]].oam.paletteNum = gBattlerTarget;
     gSprites[gBattlerSpriteIds[gBattlerTarget]].callback = SpriteCallbackDummy;
     gSprites[gBattlerSpriteIds[gBattlerTarget]].data[0] = gBattlerTarget;
-    gSprites[gBattlerSpriteIds[gBattlerTarget]].data[2] = GetMonData(GetBattlerMon(gBattlerTarget), MON_DATA_SPECIES);
+    gSprites[gBattlerSpriteIds[gBattlerTarget]].contentId = GetMonData(GetBattlerMon(gBattlerTarget), MON_DATA_SPECIES);
+    gSprites[gBattlerSpriteIds[gBattlerTarget]].data[2] = (s16)gSprites[gBattlerSpriteIds[gBattlerTarget]].contentId;  // Low 16 bits; contentId holds the full species ID
 
     StartSpriteAnim(&gSprites[gBattlerSpriteIds[gBattlerTarget]], 0);
 

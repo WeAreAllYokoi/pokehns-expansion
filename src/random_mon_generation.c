@@ -1,7 +1,8 @@
 #include "global.h"
 #include "event_data.h"
+#include "admg_script.h"
+#include "admg_retention.h"
 #include "item.h"
-#include "malloc.h"
 #include "pokemon.h"
 #include "random.h"
 #include "random_mon_generation.h"
@@ -13,42 +14,29 @@
 #include "constants/pokeball.h"
 #include "constants/species.h"
 
+#define EXHAUSTIVE_SEARCH_POOL_MAX_SIZE 20
 #define INVALID_RANDOM_SPECIES SPECIES_NONE
 
-enum RandomSpeciesDexMode
-{
-    RANDOM_MON_DEX_NATIONAL,
-    RANDOM_MON_DEX_HOENN,
-};
+// The random source of the current pick: the caller's seeded generator during GetRandomSpeciesWithSeed and
+// GetRandomItemWithSeed, otherwise the game's
+static rng_value_t *sSeededRng;
 
-struct RandomSpeciesGeneratorOptions
+static u32 PickUniform(u32 lo, u32 hi)
 {
-    const enum Species *bannedSpecies;
-    const enum Species *speciesPool;
-    bool32 (*filterFunc)(enum Species species, const struct FilterFuncArgs *filterFuncArgs);
-    u32 speciesPoolCount:11;
-    u32 bannedSpeciesCount:11;
-    u32 banLegendary:1;
-    u32 banMythical:1;
-    u32 banSubLegendary:1;
-    u32 banUltraBeast:1;
-    u32 banParadox:1;
-    u32 randomizeForms:1;
-    enum RandomSpeciesDexMode dexMode:1;
-    u32 padding:3;
-};
+    if (sSeededRng != NULL)
+        return lo + LocalRandom32(sSeededRng) % (hi - lo + 1);
+    return RandomUniform(RNG_NONE, lo, hi);
+}
 
-struct RandomItemGeneratorOptions
-{
-    const enum Item *heldItemPool;
-    const enum HoldEffect *bannedHoldEffects;
-    bool32 (*filterFunc)(enum Item item, const struct FilterFuncArgs *filterFuncArgs);
-    u16 heldItemPoolCount;
-    u16 bannedHoldEffectsCount;
-};
-
-static bool32 UNUSED IsInBstRangeFilterFunc(enum Species species, const struct FilterFuncArgs *filterFuncArgs);
-static bool32 UNUSED IsHeldItemFilterFunc(enum Item item, const struct FilterFuncArgs *filterFuncArgs);
+static enum Species GetSpeciesCandidateForm(enum Species species, const struct RandomSpeciesGeneratorOptions *options, const struct FilterFuncArgs *filterFuncArgs);
+static bool32 IsInBstRangeFilterFunc(enum Species species, const struct FilterFuncArgs *filterFuncArgs);
+static enum Species GetRandomSpeciesAtIndex(const struct RandomSpeciesGeneratorOptions *options, u32 index);
+static enum Species SlowPickRandomSpecies(const struct RandomSpeciesGeneratorOptions *options, u32 poolSize, const struct FilterFuncArgs *filterFuncArgs);
+static enum Species FastPickRandomSpecies(const struct RandomSpeciesGeneratorOptions *options, u32 poolSize, const struct FilterFuncArgs *filterFuncArgs);
+static enum Item GetRandomItemAtIndex(const struct RandomItemGeneratorOptions *options, u32 index);
+static bool32 IsHeldItemFilterFunc(enum Item item, const struct FilterFuncArgs *filterFuncArgs);
+static enum Item SlowPickRandomItem(const struct RandomItemGeneratorOptions *options, u32 poolSize, const struct FilterFuncArgs *filterFuncArgs);
+static enum Item FastPickRandomItem(const struct RandomItemGeneratorOptions *options, u32 poolSize, const struct FilterFuncArgs *filterFuncArgs);
 static bool32 MoveOrder(enum Move moveA, enum Move moveB);
 static void SortMoves(enum Move *moves);
 static bool32 IsMoveInMoveset(enum Move move, enum Move *moves, u32 count);
@@ -59,28 +47,14 @@ static bool32 IsMoveInMoveset(enum Move move, enum Move *moves, u32 count);
 #include "data/random_mon_generator.h"
 #endif
 
-static s32 RandomElementFromFilteredArray(rng_value_t *rng, s32 *array, u32 length, bool32 (*filterFunc)(s32 value, void *params), void *params)
-{
-    u32 index;
-    for (u32 i = 0; i < length; i++)
-    {
-        index = LocalRandom32(rng) % (length - 1 - i);
-        if (filterFunc(array[index], params))
-            return index;
-        array[index] = array[length - 1 - i];
-    }
-    errorf("Could not find a value matching filter in array");
-    return length;
-}
-
 static bool32 IsSpeciesBannedByRandomSpeciesOptions(enum Species species, const struct RandomSpeciesGeneratorOptions *options, const struct FilterFuncArgs *filterFuncArgs)
 {
-    enum Species baseSpecies = GetBaseSpecies(species);
+    enum Species baseSpecies = GET_BASE_SPECIES_ID(species);
     const struct SpeciesInfo *speciesInfo = &gSpeciesInfo[species];
 
     for (u32 i = 0; i < options->bannedSpeciesCount; i++)
     {
-        if (baseSpecies == GetBaseSpecies(options->bannedSpecies[i]))
+        if (baseSpecies == GET_BASE_SPECIES_ID(options->bannedSpecies[i]))
             return TRUE;
     }
 
@@ -106,11 +80,11 @@ static bool32 IsSpeciesBannedByRandomSpeciesOptions(enum Species species, const 
 * This only applies if .filterFunc for your struct points to this function.
 */
 
-static bool32 UNUSED IsInBstRangeFilterFunc(enum Species species, const struct FilterFuncArgs *filterFuncArgs)
+static bool32 IsInBstRangeFilterFunc(enum Species species, const struct FilterFuncArgs *filterFuncArgs)
 {
     u16 bstStandard = filterFuncArgs->arg1;
     u16 bstLeniency = filterFuncArgs->arg2;
-    u16 bst = GetSpeciesBaseStatTotal(GetBaseSpecies(species));
+    u16 bst = GetSpeciesBaseStatTotal(GET_BASE_SPECIES_ID(species));
     u16 minBst;
     u16 maxBst;
 
@@ -125,9 +99,21 @@ static bool32 UNUSED IsInBstRangeFilterFunc(enum Species species, const struct F
     return bst >= minBst && bst <= maxBst;
 }
 
+static enum Species GetRandomSpeciesAtIndex(const struct RandomSpeciesGeneratorOptions *options, u32 index)
+{
+    if (options->speciesPoolCount != 0)
+        return options->speciesPool[index];
+
+    if (options->dexMode == RANDOM_MON_DEX_HOENN)
+        return NationalPokedexNumToSpecies(HoennToNationalOrder(index + 1));
+
+    // The built-in numbers, then the added ones
+    return NationalPokedexNumToSpecies(index < NATIONAL_DEX_COUNT ? index + 1 : index - NATIONAL_DEX_COUNT + FIRST_ADDED_NATIONAL_DEX);
+}
+
 static bool32 IsRandomSpeciesFormTableException(enum Species species)
 {
-    switch (GetBaseSpecies(species))
+    switch (GET_BASE_SPECIES_ID(species))
     {
     case SPECIES_ROTOM:
     case SPECIES_ORICORIO:
@@ -141,7 +127,7 @@ static bool32 IsRandomSpeciesFormTableException(enum Species species)
     }
 }
 
-static bool32 IsRandomSpeciesInFormChangeTables(enum Species species, const u16 *formTable)
+static bool32 IsRandomSpeciesInFormChangeTables(enum Species species, const enum Species *formTable)
 {
     for (u32 i = 0; formTable[i] != FORM_SPECIES_END; i++)
     {
@@ -157,11 +143,11 @@ static bool32 IsRandomSpeciesInFormChangeTables(enum Species species, const u16 
     return FALSE;
 }
 
-static bool32 IsRandomSpeciesInFusionTables(enum Species species, const u16 *formTable)
+static bool32 IsRandomSpeciesInFusionTables(enum Species species, const enum Species *formTable)
 {
     for (u32 i = 0; formTable[i] != FORM_SPECIES_END; i++)
     {
-        const struct Fusion *fusionTable = gFusionTablePointers[formTable[i]];
+        const struct Fusion *fusionTable = ADMG_GetFusionTable(formTable[i]);
 
         for (u32 j = 0; fusionTable != NULL && fusionTable[j].fusionStorageIndex != FUSION_TERMINATOR; j++)
         {
@@ -175,16 +161,16 @@ static bool32 IsRandomSpeciesInFusionTables(enum Species species, const u16 *for
     return FALSE;
 }
 
-static bool32 IsRandomSpeciesInFormOrFusionTables(enum Species species, const u16 *formTable)
+static bool32 IsRandomSpeciesInFormOrFusionTables(enum Species species, const enum Species *formTable)
 {
     return IsRandomSpeciesInFormChangeTables(species, formTable)
         || IsRandomSpeciesInFusionTables(species, formTable);
 }
 
-static bool32 IsRandomSpeciesFormAllowed(enum Species species, const u16 *formTable)
+static bool32 IsRandomSpeciesFormAllowed(enum Species species, const enum Species *formTable)
 {
     const struct SpeciesInfo *speciesInfo;
-    enum Species baseSpecies = GetBaseSpecies(species);
+    enum Species baseSpecies = GET_BASE_SPECIES_ID(species);
 
     switch (species) // Special case because darm has galarian forms (desired) and zen mode forms (not desired)
     {
@@ -213,149 +199,119 @@ static bool32 IsRandomSpeciesFormAllowed(enum Species species, const u16 *formTa
         && !speciesInfo->isPrimalReversion;
 }
 
-struct RandomSpeciesParams
+static enum Species GetSpeciesCandidateForm(enum Species species, const struct RandomSpeciesGeneratorOptions *options, const struct FilterFuncArgs *filterFuncArgs)
 {
-    const struct RandomSpeciesGeneratorOptions *options;
-    const struct FilterFuncArgs *filterFuncArgs;
-    rng_value_t *rng;
-    s32 randomForm;
-};
+    const enum Species *formTable = GetSpeciesFormTable(species);
+    u16 validFormsCount = 0;
+    u16 validForms[RANDOM_MON_MAX_FORMS];
 
-static bool32 DoesSpeciesHaveValidForm(s32 species, void *params)
-{
-    struct RandomSpeciesParams *speciesParams = (struct RandomSpeciesParams *)params;
-    const struct RandomSpeciesGeneratorOptions *options = speciesParams->options;
-    const struct FilterFuncArgs *filterFuncArgs = speciesParams->filterFuncArgs;
-
-    const u16 *formTable = GetSpeciesFormTable(species);
     if (!options->randomizeForms || formTable == NULL)
     {
         if (IsSpeciesBannedByRandomSpeciesOptions(species, options, filterFuncArgs))
-            return FALSE;
-        else
-            return TRUE;
+            return SPECIES_NONE;
+        return species;
     }
 
-    u32 selectedFormScore = 0;
-    u32 currentFormScore;
     for (u32 i = 0; formTable[i] != FORM_SPECIES_END; i++)
     {
-        if (!IsRandomSpeciesFormAllowed(formTable[i], formTable)
-         || IsSpeciesBannedByRandomSpeciesOptions(formTable[i], options, filterFuncArgs))
-            continue;
-        currentFormScore = LocalRandom32(speciesParams->rng);
-        if (currentFormScore >= selectedFormScore)
-        {
-            speciesParams->randomForm = i;
-            selectedFormScore = currentFormScore;
-        }
+        if (IsRandomSpeciesFormAllowed(formTable[i], formTable)
+         && !IsSpeciesBannedByRandomSpeciesOptions(formTable[i], options, filterFuncArgs))
+            validForms[validFormsCount++] = i;
     }
-    if (speciesParams->randomForm == -1)
-        return FALSE;
-    return TRUE;
+
+    if (validFormsCount == 0)
+        return SPECIES_NONE;
+
+    return formTable[validForms[PickUniform(0, validFormsCount - 1)]];
 }
 
-enum Species GetRandomSpeciesWithSeed(rng_value_t *rng, u32 optionId, const struct FilterFuncArgs *filterFuncArgs)
+// Return built-in options by ID, or NULL when the ID is outside the table
+// Mods can supply other options through these providers
+ADMG_NATIVE_ENTRY const struct RandomSpeciesGeneratorOptions *ADMG_GetRandomSpeciesOptions(ADMG_Word optionId)
 {
-    const struct RandomSpeciesGeneratorOptions *options;
-    u32 poolSize;
+    return optionId < RANDOM_SPECIES_OPTIONS_COUNT ? &sRandomSpeciesGeneratorOptions[optionId] : NULL;
+}
 
-    assertf(optionId < RANDOM_SPECIES_OPTIONS_COUNT, "invalid random species option: %d", optionId)
-    {
-        return INVALID_RANDOM_SPECIES;
-    }
+ADMG_NATIVE_ENTRY const struct RandomItemGeneratorOptions *ADMG_GetRandomItemOptions(ADMG_Word optionId)
+{
+    return optionId < RANDOM_ITEM_OPTIONS_COUNT ? &sRandomItemGeneratorOptions[optionId] : NULL;
+}
 
-    options = &sRandomSpeciesGeneratorOptions[optionId];
-
+// Use the explicit pool size when supplied, otherwise the Hoenn or runtime National Dex count
+// Dex pools exclude entry 0; a nonzero pool size with a NULL pool returns 0
+static u32 ADMG_RandomSpeciesPoolSize(const struct RandomSpeciesGeneratorOptions *options)
+{
     if (options->speciesPoolCount != 0)
     {
         assertf(options->speciesPool != NULL, "positive speciesPoolCount passed with empty speciesPool")
         {
-            return INVALID_RANDOM_SPECIES;
+            return 0;
         }
-        poolSize = options->speciesPoolCount;
+        return options->speciesPoolCount;
     }
-    else if (options->dexMode == RANDOM_MON_DEX_HOENN)
-    {
-        poolSize = HOENN_DEX_COUNT - 1;
-    }
-    else
-    {
-        poolSize = NATIONAL_DEX_COUNT;
-    }
-
-
-    s32 *speciesIndexes = Alloc(poolSize * sizeof(s32));
-    if (options->speciesPoolCount != 0)
-    {
-        for (u32 i = 0; i < poolSize; i++)
-            speciesIndexes[i] = options->speciesPool[i];
-    }
-    else if (options->dexMode == RANDOM_MON_DEX_HOENN)
-    {
-        for (u32 i = 0; i < poolSize; i++)
-            speciesIndexes[i] = HoennToNationalOrder(i + 1);
-    }
-    else
-    {
-        for (u32 i = 0; i < poolSize; i++)
-            speciesIndexes[i] = i + 1;
-    }
-
-    struct RandomSpeciesParams speciesParams = {
-        .options = options,
-        .filterFuncArgs = filterFuncArgs,
-        .rng = rng,
-        .randomForm = -1,
-    };
-
-    s32 randSpeciesIndex = RandomElementFromFilteredArray(rng, speciesIndexes, poolSize, &DoesSpeciesHaveValidForm, (void *)&speciesParams);
-    enum Species result;
-    if (randSpeciesIndex == poolSize)
-    {
-        errorf("Could not find a random species matching random species options");
-        result = INVALID_RANDOM_SPECIES;
-    }
-    else
-    {
-        if (options->randomizeForms)
-        {
-            const u16 *formTable = GetSpeciesFormTable(speciesIndexes[randSpeciesIndex]);
-            result = formTable[speciesParams.randomForm];
-        }
-        else
-        {
-            result = speciesIndexes[randSpeciesIndex];
-        }
-    }
-    Free(speciesIndexes);
-    return result;
+    if (options->dexMode == RANDOM_MON_DEX_HOENN)
+        return HOENN_DEX_COUNT - 1;
+    return NATIONAL_DEX_COUNT + ADDED_ROWS(RUNTIME_NATIONAL_DEX_COUNT, FIRST_ADDED_NATIONAL_DEX);
 }
 
 enum Species GetRandomSpecies(u32 optionId, const struct FilterFuncArgs *filterFuncArgs)
 {
-    return GetRandomSpeciesWithSeed(&gRngValue, optionId, filterFuncArgs);
+    const struct RandomSpeciesGeneratorOptions *options = ADMG_GetRandomSpeciesOptions(optionId);
+    u32 poolSize;
+
+    assertf(options != NULL, "invalid random species option: %d", optionId)
+    {
+        return INVALID_RANDOM_SPECIES;
+    }
+
+    poolSize = ADMG_RandomSpeciesPoolSize(options);
+    if (poolSize == 0)
+        return INVALID_RANDOM_SPECIES;
+
+    if (poolSize <= EXHAUSTIVE_SEARCH_POOL_MAX_SIZE)
+        return SlowPickRandomSpecies(options, poolSize, filterFuncArgs);
+
+    return FastPickRandomSpecies(options, poolSize, filterFuncArgs);
 }
 
-static bool32 UNUSED IsHeldItemFilterFunc(enum Item item, const struct FilterFuncArgs *filterFuncArgs)
+static enum Species SlowPickRandomSpecies(const struct RandomSpeciesGeneratorOptions *options, u32 poolSize, const struct FilterFuncArgs *filterFuncArgs)
 {
-    (void)filterFuncArgs;
+    u32 eligibleSpeciesCount = 0;
+    enum Species eligibleSpecies[EXHAUSTIVE_SEARCH_POOL_MAX_SIZE];
 
-    return GetItemHoldEffect(item) != HOLD_EFFECT_NONE;
+    for (u32 i = 0; i < poolSize; i++)
+    {
+        enum Species species = GetRandomSpeciesAtIndex(options, i);
+        species = GetSpeciesCandidateForm(species, options, filterFuncArgs);
+        if (species != SPECIES_NONE)
+            eligibleSpecies[eligibleSpeciesCount++] = species;
+    }
+
+    if (eligibleSpeciesCount == 0)
+    {
+        errorf("Could not find a random species matching random species options");
+        return INVALID_RANDOM_SPECIES;
+    }
+
+    return eligibleSpecies[PickUniform(0, eligibleSpeciesCount - 1)];
 }
 
-struct RandomItemParams
+static enum Species FastPickRandomSpecies(const struct RandomSpeciesGeneratorOptions *options, u32 poolSize, const struct FilterFuncArgs *filterFuncArgs)
 {
-    const struct RandomItemGeneratorOptions *options;
-    const struct FilterFuncArgs *filterFuncArgs;
-};
+    for (u32 i = 0; i < poolSize; i++)
+    {
+        enum Species species = GetRandomSpeciesAtIndex(options, PickUniform(0, poolSize - 1));
+        species = GetSpeciesCandidateForm(species, options, filterFuncArgs);
+        if (species != SPECIES_NONE)
+            return species;
+    }
 
-static bool32 IsRandomItemAllowed(s32 item, void *params)
+    errorf("Could not get random species after %d tries", poolSize);
+    return INVALID_RANDOM_SPECIES;
+}
+
+static bool32 IsRandomItemAllowed(const struct RandomItemGeneratorOptions *options, enum Item item, const struct FilterFuncArgs *filterFuncArgs)
 {
-    struct RandomItemParams *itemParams = (struct RandomItemParams *)params;
-    const struct RandomItemGeneratorOptions *options = itemParams->options;
-    const struct FilterFuncArgs *filterFuncArgs = itemParams->filterFuncArgs;
-
     enum HoldEffect holdEffect = GetItemHoldEffect(item);
 
     if (GetItemPocket(item) == POCKET_KEY_ITEMS)
@@ -373,18 +329,71 @@ static bool32 IsRandomItemAllowed(s32 item, void *params)
     return TRUE;
 }
 
-enum Item GetRandomItemWithSeed(rng_value_t *rng, u32 optionId, const struct FilterFuncArgs *filterFuncArgs)
+static bool32 IsHeldItemFilterFunc(enum Item item, const struct FilterFuncArgs *filterFuncArgs)
 {
-    const struct RandomItemGeneratorOptions *options;
-    u32 poolSize;
-    enum Item result;
+    (void)filterFuncArgs;
 
-    assertf(optionId < RANDOM_ITEM_OPTIONS_COUNT, "invalid random item option: %d", optionId)
+    return GetItemHoldEffect(item) != HOLD_EFFECT_NONE;
+}
+
+// Every item except ITEM_NONE
+static u32 ADMG_RandomItemPoolSize(void)
+{
+    return ITEMS_COUNT - 1 + ADDED_ROWS(RUNTIME_ITEMS_COUNT, FIRST_ADDED_ITEM);
+}
+
+static enum Item GetRandomItemAtIndex(const struct RandomItemGeneratorOptions *options, u32 index)
+{
+    if (options->heldItemPoolCount != 0)
+        return options->heldItemPool[index];
+
+    // The built-in items, then the added ones
+    return index < ITEMS_COUNT - 1 ? index + 1 : index - (ITEMS_COUNT - 1) + FIRST_ADDED_ITEM;
+}
+
+static enum Item SlowPickRandomItem(const struct RandomItemGeneratorOptions *options, u32 poolSize, const struct FilterFuncArgs *filterFuncArgs)
+{
+    u32 eligibleItemCount = 0;
+    enum Item eligibleItems[EXHAUSTIVE_SEARCH_POOL_MAX_SIZE];
+
+    for (u32 i = 0; i < poolSize; i++)
+    {
+        enum Item item = GetRandomItemAtIndex(options, i);
+        if (IsRandomItemAllowed(options, item, filterFuncArgs))
+            eligibleItems[eligibleItemCount++] = item;
+    }
+
+    assertf(eligibleItemCount > 0, "Could not find a random held item matching random item options")
     {
         return ITEM_NONE;
     }
 
-    options = &sRandomItemGeneratorOptions[optionId];
+    return eligibleItems[PickUniform(0, eligibleItemCount - 1)];
+}
+
+static enum Item FastPickRandomItem(const struct RandomItemGeneratorOptions *options, u32 poolSize, const struct FilterFuncArgs *filterFuncArgs)
+{
+    for (u32 i = 0; i < poolSize; i++)
+    {
+        enum Item item = GetRandomItemAtIndex(options, PickUniform(0, poolSize - 1));
+        if (IsRandomItemAllowed(options, item, filterFuncArgs))
+            return item;
+    }
+
+    errorf("Could not get random held item after %d tries", poolSize);
+
+    return ITEM_NONE;
+}
+
+enum Item GetRandomItem(u32 optionId, const struct FilterFuncArgs *filterFuncArgs)
+{
+    const struct RandomItemGeneratorOptions *options = ADMG_GetRandomItemOptions(optionId);
+    u32 poolSize;
+
+    assertf(options != NULL, "invalid random item option: %d", optionId)
+    {
+        return ITEM_NONE;
+    }
 
     if (options->heldItemPoolCount != 0)
     {
@@ -396,43 +405,60 @@ enum Item GetRandomItemWithSeed(rng_value_t *rng, u32 optionId, const struct Fil
     }
     else
     {
-        poolSize = ITEMS_COUNT - 1;
+        poolSize = ADMG_RandomItemPoolSize();
     }
 
-    s32 *itemIndexes = Alloc(poolSize * sizeof(s32));
-    if (options->heldItemPoolCount != 0)
-    {
-        for (u32 i = 0; i < poolSize; i++)
-            itemIndexes[i] = options->heldItemPool[i];
-    }
-    else
-    {
-        for (u32 i = 0; i < poolSize; i++)
-            itemIndexes[i] = i + 1;
-    }
+    if (poolSize <= EXHAUSTIVE_SEARCH_POOL_MAX_SIZE)
+        return SlowPickRandomItem(options, poolSize, filterFuncArgs);
 
-    struct RandomItemParams itemParams = {
-        .options = options,
-        .filterFuncArgs = filterFuncArgs,
-    };
-    s32 randItemIndex = RandomElementFromFilteredArray(rng, itemIndexes, poolSize, &IsRandomItemAllowed, (void *)&itemParams);
-    if (randItemIndex == poolSize)
-    {
-        errorf("Could not find a random held item matching random item options");
-        result = ITEM_NONE;
-    }
-    else
-    {
-        result = itemIndexes[randItemIndex];
-    }
-    Free(itemIndexes);
-    return result;
+    return FastPickRandomItem(options, poolSize, filterFuncArgs);
 }
 
-enum Item GetRandomItem(u32 optionId, const struct FilterFuncArgs *filterFuncArgs)
+// Count eligible pool entries without making a random selection
+// With randomized forms, count an entry once if any of its forms passes the filters
+// This distinguishes an empty eligible pool from a sampled search that missed its candidates
+ADMG_NATIVE_ENTRY ADMG_Word ADMG_CountRandomSpeciesCandidates(ADMG_Word optionId, const struct FilterFuncArgs *filterFuncArgs)
 {
-    return GetRandomItemWithSeed(&gRngValue, optionId, filterFuncArgs);
+    const struct RandomSpeciesGeneratorOptions *options = ADMG_GetRandomSpeciesOptions(optionId);
+    u32 count = 0;
+    if (options == NULL)
+        return 0;
+    for (u32 i = 0, poolSize = ADMG_RandomSpeciesPoolSize(options); i < poolSize; i++)
+    {
+        enum Species species = GetRandomSpeciesAtIndex(options, i);
+        const enum Species *formTable = GetSpeciesFormTable(species);
+        if (!options->randomizeForms || formTable == NULL)
+        {
+            count += !IsSpeciesBannedByRandomSpeciesOptions(species, options, filterFuncArgs);
+            continue;
+        }
+        for (u32 j = 0; formTable[j] != FORM_SPECIES_END; j++)
+        {
+            if (IsRandomSpeciesFormAllowed(formTable[j], formTable) && !IsSpeciesBannedByRandomSpeciesOptions(formTable[j], options, filterFuncArgs))
+            {
+                count++;
+                break;
+            }
+        }
+    }
+    return count;
 }
+
+ADMG_NATIVE_ENTRY ADMG_Word ADMG_CountRandomItemCandidates(ADMG_Word optionId, const struct FilterFuncArgs *filterFuncArgs)
+{
+    const struct RandomItemGeneratorOptions *options = ADMG_GetRandomItemOptions(optionId);
+    u32 count = 0;
+    if (options == NULL || (options->heldItemPoolCount != 0 && options->heldItemPool == NULL))
+        return 0;
+    u32 poolSize = options->heldItemPoolCount != 0 ? options->heldItemPoolCount : ADMG_RandomItemPoolSize();
+    for (u32 i = 0; i < poolSize; i++)
+        count += IsRandomItemAllowed(options, GetRandomItemAtIndex(options, i), filterFuncArgs);
+    return count;
+}
+
+// Keep the built-in filters available for mod rulesets to use
+ADMG_RETAIN_FUNCTION(IsInBstRangeFilterFunc);
+ADMG_RETAIN_FUNCTION(IsHeldItemFilterFunc);
 
 enum PokeBall GetRandomBall(void)
 {
@@ -455,7 +481,7 @@ static bool32 MoveOrder(enum Move moveA, enum Move moveB)
 
 static void SortMoves(enum Move *moves)
 {
-    u16 temp;
+    enum Move temp;
 
     for (u32 i = 0; i < MAX_MON_MOVES; i++)
     {
@@ -483,7 +509,7 @@ static bool32 IsMoveInMoveset(enum Move move, enum Move *moves, u32 count)
 
 #define IS_DUPLICATE_MOVE(move) IsMoveInMoveset(move, moves, i)
 
-static void AssignDefaultMove(enum Species species, u32 level, enum Move *moves, enum MoveSlot index)
+static void AssignDefaultMove(enum Species species, u32 level, enum Move *moves, u32 index)
 {
     u32 i = MAX_MON_MOVES;
     moves[index] = MOVE_NONE;
@@ -500,10 +526,10 @@ static void AssignDefaultMove(enum Species species, u32 level, enum Move *moves,
     }
 }
 
-static void AssignRandomTeachableMove(enum Species species, enum Move *moves, enum MoveSlot i)
+static void AssignRandomTeachableMove(enum Species species, enum Move *moves, u32 i)
 {
     u32 teachableCount = 0;
-    const u16 *teachableLearnset = GetSpeciesTeachableLearnset(species);
+    const enum Move *teachableLearnset = GetSpeciesTeachableLearnset(species);
 
     while (teachableLearnset[teachableCount] != MOVE_UNAVAILABLE)
         teachableCount++;
@@ -527,13 +553,13 @@ static void AssignRandomTeachableMove(enum Species species, enum Move *moves, en
     }
 
     do {
-        candidate = teachableLearnset[RandomUniform(RNG_NONE, 0, teachableCount - 1)];
+        candidate = teachableLearnset[PickUniform(0, teachableCount - 1)];
     } while (IS_DUPLICATE_MOVE(candidate));
 
     moves[i] = candidate;
 }
 
-void ResolveMoves(enum Species species, u32 level, const u16 *movesTemplate, enum Move *moves)
+void ResolveMoves(enum Species species, u32 level, const u32 *movesTemplate, enum Move *moves)
 {
     for (u32 i = 0; i < MAX_MON_MOVES; i++)
     {
@@ -543,7 +569,7 @@ void ResolveMoves(enum Species species, u32 level, const u16 *movesTemplate, enu
 
     for (u32 i = 0; i < MAX_MON_MOVES; i++)
     {
-        if (moves[i] < MOVES_COUNT)
+        if (IsRegularMoveId(moves[i]))
         {
             assertf(!IS_DUPLICATE_MOVE(moves[i]), "move %d was assigned twice", moves[i])
             {
@@ -570,25 +596,48 @@ void ResolveMoves(enum Species species, u32 level, const u16 *movesTemplate, enu
     SortMoves(moves);
 }
 
+static bool8 ADMG_TryReadFilterFuncArg(struct ScriptContext *ctx, u32 *arg)
+{
+    u16 operand = ScriptReadHalfword(ctx);
+
+    /* The optional filter sentinel is encoded data, not a variable ID. */
+    if (operand == FILTER_FUNC_ARG_NONE)
+    {
+        *arg = operand;
+        return TRUE;
+    }
+    return ADMG_TryReadVar(operand, arg, TRUE);
+}
+
+/* Preserve the existing named helper and ABI. Internal commands use the
+ * separate checked interface so an invalid operand cannot become a filter. */
+static u16 ReadFilterFuncArg(struct ScriptContext *ctx) __attribute__((used, noipa));
 static u16 ReadFilterFuncArg(struct ScriptContext *ctx)
 {
-    u16 arg = ScriptReadHalfword(ctx);
-
-    if (arg != FILTER_FUNC_ARG_NONE)
-        arg = VarGet(arg);
-
+    u32 arg;
+    if (!ADMG_TryReadFilterFuncArg(ctx, &arg))
+    {
+        ADMG_StopInvalidStateCommand(ctx);
+        return FILTER_FUNC_ARG_NONE;
+    }
     return arg;
 }
+ADMG_RETAIN_FUNCTION(ReadFilterFuncArg);
 
 void ScrCmd_getrandomspecies(struct ScriptContext *ctx)
 {
     u16 destVar = ScriptReadHalfword(ctx);
-    u16 speciesOptionId = VarGet(ScriptReadHalfword(ctx));
-    struct FilterFuncArgs filterFuncArgs =
+    u16 speciesOptionId;
+    struct FilterFuncArgs filterFuncArgs;
+
+    (void)ADMG_SCRIPT_POINTER(ctx, destVar);
+    speciesOptionId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx));
+    if (!ADMG_TryReadFilterFuncArg(ctx, &filterFuncArgs.arg1)
+     || !ADMG_TryReadFilterFuncArg(ctx, &filterFuncArgs.arg2))
     {
-        .arg1 = ReadFilterFuncArg(ctx),
-        .arg2 = ReadFilterFuncArg(ctx),
-    };
+        ADMG_StopInvalidStateCommand(ctx);
+        return;
+    }
 
     Script_RequestEffects(SCREFF_V1);
     Script_RequestWriteVar(destVar);
@@ -598,10 +647,31 @@ void ScrCmd_getrandomspecies(struct ScriptContext *ctx)
 void ScrCmd_getrandomitem(struct ScriptContext *ctx)
 {
     u16 destVar = ScriptReadHalfword(ctx);
-    u16 itemOptionId = VarGet(ScriptReadHalfword(ctx));
+    u16 itemOptionId;
     const struct FilterFuncArgs filterFuncArgs = {0};
+
+    (void)ADMG_SCRIPT_POINTER(ctx, destVar);
+    itemOptionId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx));
 
     Script_RequestEffects(SCREFF_V1);
     Script_RequestWriteVar(destVar);
     VarSet(destVar, GetRandomItem(itemOptionId, &filterFuncArgs));
+}
+
+// The same picks as GetRandomSpecies and GetRandomItem, drawn from the caller's seeded generator, so a seed always gives
+// the same result
+enum Species GetRandomSpeciesWithSeed(rng_value_t *rng, u32 optionId, const struct FilterFuncArgs *filterFuncArgs)
+{
+    sSeededRng = rng;
+    enum Species species = GetRandomSpecies(optionId, filterFuncArgs);
+    sSeededRng = NULL;
+    return species;
+}
+
+enum Item GetRandomItemWithSeed(rng_value_t *rng, u32 optionId, const struct FilterFuncArgs *filterFuncArgs)
+{
+    sSeededRng = rng;
+    enum Item item = GetRandomItem(optionId, filterFuncArgs);
+    sSeededRng = NULL;
+    return item;
 }

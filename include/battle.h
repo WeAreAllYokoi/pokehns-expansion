@@ -204,7 +204,7 @@ struct AI_SavedBattleMon
     enum Ability ability;
     enum Move moves[MAX_MON_MOVES];
     enum Item heldItem;
-    enum Species species:15;
+    enum Species species;
     u16 saved:1;
     enum Type types[3];
 };
@@ -347,12 +347,12 @@ struct BattleResults
     u8 playerMon2Name[POKEMON_NAME_LENGTH + 1];    // 0x14
     u8 pokeblockThrows;       // 0x1F
     enum Species lastOpponentSpecies;  // 0x20
-    u16 lastUsedMovePlayer;   // 0x22
-    u16 lastUsedMoveOpponent; // 0x24
+    enum Move lastUsedMovePlayer;
+    enum Move lastUsedMoveOpponent;
     enum Species playerMon2Species;    // 0x26
     enum Species caughtMonSpecies;     // 0x28
     u8 caughtMonNick[POKEMON_NAME_LENGTH + 1];     // 0x2A
-    u8 catchAttempts[POKEBALL_COUNT];     // 0x35
+    u8 catchAttempts[BALL_ID_LIMIT];     // 0x35
 };
 
 struct BattleTv_Side
@@ -468,14 +468,14 @@ struct ZMoveData
     u8 viewing:1;  // if player is viewing the z move name instead of regular moves
     u8 healReplacement:6;
     u8 possibleZMoves[MAX_BATTLERS_COUNT];
-    u16 baseMoves[MAX_BATTLERS_COUNT];
+    enum Move baseMoves[MAX_BATTLERS_COUNT];
 };
 
 struct DynamaxData
 {
     u16 dynamaxTurns[MAX_BATTLERS_COUNT];
-    u16 baseMoves[MAX_BATTLERS_COUNT]; // base move of Max Move
-    u16 lastUsedBaseMove;
+    enum Move baseMoves[MAX_BATTLERS_COUNT]; // base move of Max Move
+    enum Move lastUsedBaseMove;
 };
 
 struct BattleGimmickData
@@ -542,7 +542,7 @@ struct BattlerState
     u32 canPickupItem:1;
     u32 ateBoost:1;
     u32 wasAboveHalfHp:1; // For Berserk, Emergency Exit, Wimp Out and Anger Shell.
-    enum Species commanderSpecies:11;
+    enum Species commanderSpecies;
     u32 selectionScriptFinished:1;
     u32 lastMoveTarget:3; // The last target on which each mon used a move, for the sake of Instruct
     // End of Word
@@ -566,7 +566,7 @@ struct PartyState
     u32 transformZeroToHero:1;
     u32 supersweetSyrup:1;
     u32 timesGotHit:8;
-    enum Species changedSpecies:11; // For forms when multiple mons can change into the same Pokémon.
+    enum Species changedSpecies; // For forms when multiple mons can change into the same Pokémon.
     u32 sentOut:1;
     u32 isKnockedOff:1;
     u32 freezeTurns:2;
@@ -638,14 +638,14 @@ struct BattleStruct
     enum MoveSlot chosenMovePositions[MAX_BATTLERS_COUNT];
     u8 stateIdAfterSelScript[MAX_BATTLERS_COUNT];
     enum PartySlot prevSelectedPartySlot;
-    u8 stringMoveType;
+    enum Type stringMoveType;
     u8 palaceFlags; // First 4 bits are "is <= 50% HP and not asleep" for each battler, last 4 bits are selected moves to pass to AI
     u8 recordedActionSet; // related to choosing Pokémon?
     u8 wallyBattleState;
     u8 wallyMovesState;
-    u8 wallyWaitFrames;
+    u16 wallyWaitFrames; // B_WAIT_TIME_LONG exceeds 255 frames when the multiplier is above 63
     u8 wallyMoveFrames;
-    u16 lastTakenMove[MAX_BATTLERS_COUNT]; // Last move that a battler was hit with.
+    enum Move lastTakenMove[MAX_BATTLERS_COUNT]; // Last move that a battler was hit with.
     u32 savedBattleTypeFlags;
     enum Ability abilityPreventingSwitchout;
     u8 hpScale;
@@ -661,7 +661,7 @@ struct BattleStruct
     enum Item chosenItem[MAX_BATTLERS_COUNT];
     enum Move choicedMove[MAX_BATTLERS_COUNT];
     u8 switchInBattlerCounter;
-    u16 lastTakenMoveFrom[MAX_BATTLERS_COUNT][MAX_BATTLERS_COUNT]; // a 2-D array [target][attacker]
+    enum Move lastTakenMoveFrom[MAX_BATTLERS_COUNT][MAX_BATTLERS_COUNT]; // Indexed by [target][attacker]
     union {
         struct LinkBattlerHeader linkBattlerHeader;
         struct BattleVideo battleVideo;
@@ -714,7 +714,7 @@ struct BattleStruct
     u8 beatUpSlot:3;
     enum PledgeCombo pledgeState:2;
     enum DamageCategory dynamicMoveCategory:3;
-    enum Item flingItem:14;
+    enum Item flingItem;
     enum FlungItem flungItem:2;
     enum PartySlot itemPartyIndex[MAX_BATTLERS_COUNT];
     enum MoveSlot itemMoveIndex[MAX_BATTLERS_COUNT];
@@ -723,7 +723,7 @@ struct BattleStruct
     s32 aiDelayCycles; // Number of cycles it took to choose an action.
     u8 shellSideArmCategory[MAX_BATTLERS_COUNT][MAX_BATTLERS_COUNT];
     u8 speedTieBreaks; // MAX_BATTLERS_COUNT! values.
-    u32 stellarBoostFlags[MAX_BATTLE_TRAINERS]; // bitfield
+    u64 stellarBoostFlags[MAX_BATTLE_TRAINERS]; // One bit for each type ID, up to LAST_ADDED_TYPE
     struct SleepClause monCausingSleepClause[NUM_BATTLE_SIDES]; // Stores which Pokémon on a given side is causing Sleep Clause to be active as the mon's index in the party
     u8 additionalEffectsCounter:4; // A counter for the additionalEffects applied by the current move in Move Resolution
     enum PartySlot pursuitStoredSwitch:4; // Stored id for the Pursuit target's switch
@@ -787,7 +787,7 @@ struct TerrainInfo
 {
     const u8 *secretPowerAnimation;
     u16 secretPowerEffect:10;
-    enum Type type:6;
+    enum Type type;
     enum Move naturePowerMove;
     u8 battleBackground;
     enum Stat seedStat:4;
@@ -819,17 +819,17 @@ extern const struct BattleWeatherInfo gBattleWeatherInfo[BATTLE_WEATHER_COUNT];
 // The assert below is to ensure palaceFlags is large enough to store these flags without overlap.
 STATIC_ASSERT(sizeof(((struct BattleStruct *)0)->palaceFlags) * 8 >= MAX_BATTLERS_COUNT + MAX_MON_MOVES, PalaceFlagsTooSmall)
 
-static inline bool32 IsBattleMovePhysical(enum Move move)
+SHARED_INLINE bool32 IsBattleMovePhysical(enum Move move)
 {
     return GetBattleMoveCategory(move) == DAMAGE_CATEGORY_PHYSICAL;
 }
 
-static inline bool32 IsBattleMoveSpecial(enum Move move)
+SHARED_INLINE bool32 IsBattleMoveSpecial(enum Move move)
 {
     return GetBattleMoveCategory(move) == DAMAGE_CATEGORY_SPECIAL;
 }
 
-static inline bool32 IsBattleMoveStatus(enum Move move)
+SHARED_INLINE bool32 IsBattleMoveStatus(enum Move move)
 {
     return GetBattleMoveCategory(move) == DAMAGE_CATEGORY_STATUS;
 }
@@ -899,7 +899,7 @@ struct BattleScripting
     bool8 monCaught;
     u32 unused_0x28;
     u16 unused_0x2c;
-    u16 moveEffect;
+    enum MoveEffect moveEffect;
     u16 unused_0x30;
     u8 illusionNickHack; // To properly display nick in STRINGID_ENEMYABOUTTOSWITCHPKMN.
     bool8 fixedPopup;   // Force ability popup to stick until manually called back
@@ -1047,9 +1047,9 @@ extern struct BattlePokemon gBattleMons[MAX_BATTLERS_COUNT];
 extern u8 gBattlerSpriteIds[MAX_BATTLERS_COUNT];
 extern enum MoveSlot gCurrMovePos;
 extern enum MoveSlot gChosenMovePos;
-extern u16 gCurrentMove;
-extern u16 gChosenMove;
-extern u16 gCalledMove;
+extern enum Move gCurrentMove;
+extern enum Move gChosenMove;
+extern enum Move gCalledMove;
 extern s32 gBideDmg[MAX_BATTLERS_COUNT];
 extern enum Item gLastUsedItem;
 extern enum Ability gLastUsedAbility;
@@ -1065,16 +1065,16 @@ extern const u8 *gBattlescriptCurrInstr;
 extern u8 gChosenActionByBattler[MAX_BATTLERS_COUNT];
 extern const u8 *gSelectionBattleScripts[MAX_BATTLERS_COUNT];
 extern const u8 *gPalaceSelectionBattleScripts[MAX_BATTLERS_COUNT];
-extern u16 gLastPrintedMoves[MAX_BATTLERS_COUNT];
-extern u16 gLastMoves[MAX_BATTLERS_COUNT];
-extern u16 gLastLandedMoves[MAX_BATTLERS_COUNT];
-extern u16 gLastHitByType[MAX_BATTLERS_COUNT];
-extern u16 gLastUsedMoveType[MAX_BATTLERS_COUNT];
-extern u16 gLastResultingMoves[MAX_BATTLERS_COUNT];
-extern u16 gLockedMoves[MAX_BATTLERS_COUNT];
-extern u16 gLastUsedMove;
+extern enum Move gLastPrintedMoves[MAX_BATTLERS_COUNT];
+extern enum Move gLastMoves[MAX_BATTLERS_COUNT];
+extern enum Move gLastLandedMoves[MAX_BATTLERS_COUNT];
+extern enum Type gLastHitByType[MAX_BATTLERS_COUNT];
+extern enum Type gLastUsedMoveType[MAX_BATTLERS_COUNT];
+extern enum Move gLastResultingMoves[MAX_BATTLERS_COUNT];
+extern enum Move gLockedMoves[MAX_BATTLERS_COUNT];
+extern enum Move gLastUsedMove;
 extern u8 gLastHitBy[MAX_BATTLERS_COUNT];
-extern u16 gChosenMoveByBattler[MAX_BATTLERS_COUNT];
+extern enum Move gChosenMoveByBattler[MAX_BATTLERS_COUNT];
 extern u32 gHitMarker;
 extern u8 gBideTarget[MAX_BATTLERS_COUNT];
 extern u32 gSideStatuses[NUM_BATTLE_SIDES];
@@ -1111,7 +1111,7 @@ extern u8 gPlayerDpadHoldFrames;
 extern struct BattleSpriteData *gBattleSpritesDataPtr;
 extern struct MonSpritesGfx *gMonSpritesGfxPtr;
 extern u16 gBattleMovePower;
-extern u16 gMoveToLearn;
+extern enum Move gMoveToLearn;
 extern u32 gFieldStatuses;
 extern struct FieldTimer gFieldTimers;
 extern u16 gBattleTurnCounter;
@@ -1126,9 +1126,9 @@ extern u8 gHealthboxSpriteIds[MAX_BATTLERS_COUNT];
 extern u8 gMultiUsePlayerCursor;
 extern u8 gNumberOfMovesToChoose;
 extern bool8 gHasFetchedBall;
-extern u16 gLastUsedBall;
-extern u16 gLastThrownBall;
-extern u16 gBallToDisplay;
+extern enum Item gLastUsedBall;
+extern enum Item gLastThrownBall;
+extern enum Item gBallToDisplay;
 extern bool8 gLastUsedBallMenuPresent;
 extern u8 gPartyCriticalHits[PARTY_SIZE];
 extern u8 gCategoryIconSpriteId;
@@ -1147,57 +1147,59 @@ enum BattlerId GetDefaultSelectionTarget(enum BattlerId battler, enum MoveTarget
 bool32 IsHalfTeamMultiBattle(void);
 bool32 IsFullTeamMultiBattle(void);
 
-static inline bool32 HasAnyBattleFlags(u32 flags)
+SHARED_INLINE bool32 HasAnyBattleFlags(u32 flags)
 {
     return (gBattleTypeFlags & flags) != 0;
 }
 
-static inline bool32 HasAllBattleFlags(u32 flags)
+SHARED_INLINE bool32 HasAllBattleFlags(u32 flags)
 {
     return (gBattleTypeFlags & flags) == flags;
 }
 
-static inline bool32 BattleTypeHasAi(void)
+SHARED_INLINE bool32 BattleTypeHasAi(void)
 {
     return HasAnyBattleFlags(BATTLE_TYPE_TRAINER | BATTLE_TYPE_FIRST_BATTLE | BATTLE_TYPE_SAFARI | BATTLE_TYPE_ROAMER | BATTLE_TYPE_INGAME_PARTNER);
 }
 
-static inline bool32 IsWildDoubleBattle(void)
+SHARED_INLINE bool32 IsWildDoubleBattle(void)
 {
     return (HasAnyBattleFlags(BATTLE_TYPE_DOUBLE) && !HasAnyBattleFlags(BATTLE_TYPE_LINK | BATTLE_TYPE_TRAINER));
 }
 
-static inline bool32 IsRecordedWildBattle(void)
+SHARED_INLINE bool32 IsRecordedWildBattle(void)
 {
     return (HasAnyBattleFlags(BATTLE_TYPE_RECORDED) && !HasAnyBattleFlags(BATTLE_TYPE_TRAINER | BATTLE_TYPE_FRONTIER));
 }
 
-static inline bool32 IsTrainerBattle(void)
+SHARED_INLINE bool32 IsTrainerBattle(void)
 {
     return HasAnyBattleFlags(BATTLE_TYPE_TRAINER);
 }
 
-static inline bool32 IsMultiBattle(void)
+SHARED_INLINE bool32 IsMultiBattle(void)
 {
     return HasAnyBattleFlags(BATTLE_TYPE_MULTI);
 }
 
-static inline bool32 IsMultiVsOneOpponentBattle(void)
+SHARED_INLINE bool32 IsMultiVsOneOpponentBattle(void)
 {
     return (HasAnyBattleFlags(BATTLE_TYPE_INGAME_PARTNER) && TRAINER_BATTLE_PARAM.opponentB == 0xFFFF);
 }
 
-static inline bool32 IsTowerLinkMulti(void)
+// A recorded link battle is played back with BATTLE_TYPE_RECORDED_LINK in place of BATTLE_TYPE_LINK
+SHARED_INLINE bool32 IsTowerLinkMulti(void)
 {
-    return HasAllBattleFlags(BATTLE_TYPE_TOWER_LINK_MULTI);
+    return HasAllBattleFlags(BATTLE_TYPE_BATTLE_TOWER | BATTLE_TYPE_MULTI)
+        && HasAnyBattleFlags(BATTLE_TYPE_LINK | BATTLE_TYPE_RECORDED_LINK);
 }
 
-static inline bool32 IsLinkMultiBattle(void)
+SHARED_INLINE bool32 IsLinkMultiBattle(void)
 {
     return HasAllBattleFlags(BATTLE_TYPE_LINK | BATTLE_TYPE_MULTI);
 }
 
-static inline bool32 IsBattlerAlive(enum BattlerId battler)
+SHARED_INLINE bool32 IsBattlerAlive(enum BattlerId battler)
 {
     if (battler >= gBattlersCount)
         return FALSE;
@@ -1211,7 +1213,7 @@ static inline bool32 IsBattlerAlive(enum BattlerId battler)
 
 // Some effects, like most end of turn effects only activate on active battlers (on the field)
 // IsBattlerAlive doesn't check for queued switches, so IsBattlerPresent is used in these cases
-static inline bool32 IsBattlerPresent(enum BattlerId battler)
+SHARED_INLINE bool32 IsBattlerPresent(enum BattlerId battler)
 {
     if (!IsBattlerAlive(battler))
         return FALSE;
@@ -1221,73 +1223,73 @@ static inline bool32 IsBattlerPresent(enum BattlerId battler)
         return TRUE;
 }
 
-static inline bool32 IsBattlerTurnDamaged(enum BattlerId battler, enum SubCheck subCheck)
+SHARED_INLINE bool32 IsBattlerTurnDamaged(enum BattlerId battler, enum SubCheck subCheck)
 {
     return gSpecialStatuses[battler].damagedByAttack || ((subCheck == INCLUDING_SUBSTITUTES) && gBattleStruct->moveDamage[battler] > 0);
 }
 
-static inline bool32 IsBattlerAtMaxHp(enum BattlerId battler)
+SHARED_INLINE bool32 IsBattlerAtMaxHp(enum BattlerId battler)
 {
     return gBattleMons[battler].hp == gBattleMons[battler].maxHP;
 }
 
-static inline enum BattlerPosition GetBattlerPosition(enum BattlerId battler)
+SHARED_INLINE enum BattlerPosition GetBattlerPosition(enum BattlerId battler)
 {
     return gBattlerPositions[battler];
 }
 
-static inline enum BattleSide GetBattlerSide(enum BattlerId battler)
+SHARED_INLINE enum BattleSide GetBattlerSide(enum BattlerId battler)
 {
     return GetBattlerPosition(battler) & BIT_SIDE;
 }
 
-static inline bool32 IsOnPlayerSide(enum BattlerId battler)
+SHARED_INLINE bool32 IsOnPlayerSide(enum BattlerId battler)
 {
     return GetBattlerSide(battler) == B_SIDE_PLAYER;
 }
 
-static inline bool32 IsBattlerAlly(enum BattlerId battlerAtk, enum BattlerId battlerDef)
+SHARED_INLINE bool32 IsBattlerAlly(enum BattlerId battlerAtk, enum BattlerId battlerDef)
 {
     return GetBattlerSide(battlerAtk) == GetBattlerSide(battlerDef);
 }
 
-static inline bool32 IsDoubleBattle(void)
+SHARED_INLINE bool32 IsDoubleBattle(void)
 {
     return HasAnyBattleFlags(BATTLE_TYPE_DOUBLE | BATTLE_TYPE_MULTI | BATTLE_TYPE_INGAME_PARTNER | BATTLE_TYPE_TWO_OPPONENTS) != 0;
 }
 
-static inline bool32 IsMoveValid(enum Move move)
+SHARED_INLINE bool32 IsMoveValid(enum Move move)
 {
     return move != MOVE_NONE && move != MOVE_UNAVAILABLE;
 }
 
-static inline bool32 IsSpreadMove(enum MoveTarget moveTarget)
+SHARED_INLINE bool32 IsSpreadMove(enum MoveTarget moveTarget)
 {
     if (!IsDoubleBattle())
         return FALSE;
     return moveTarget == TARGET_BOTH || moveTarget == TARGET_FOES_AND_ALLY;
 }
 
-static inline enum Move GetBattlerChosenMove(enum BattlerId battler)
+SHARED_INLINE enum Move GetBattlerChosenMove(enum BattlerId battler)
 {
     return gBattleMons[battler].moves[gBattleStruct->chosenMovePositions[battler]];
 }
 
-static inline void SetPassiveDamageAmount(enum BattlerId battler, s32 value)
+SHARED_INLINE void SetPassiveDamageAmount(enum BattlerId battler, s32 value)
 {
     if (value == 0)
         value = 1;
     gBattleStruct->passiveHpUpdate[battler] = value;
 }
 
-static inline void SetHealAmount(enum BattlerId battler, s32 value)
+SHARED_INLINE void SetHealAmount(enum BattlerId battler, s32 value)
 {
     if (value == 0)
         value = 1;
     gBattleStruct->passiveHpUpdate[battler] = -1 * value;
 }
 
-static inline bool32 IsGhostBattleWithoutScope(void)
+SHARED_INLINE bool32 IsGhostBattleWithoutScope(void)
 {
     return (gBattleTypeFlags & BATTLE_TYPE_GHOST) && !CheckBagHasItem(ITEM_SILPH_SCOPE, 1);
 }

@@ -13,11 +13,11 @@ LavaridgeTown_HerbShop_EventScript_Clerk::
 
 	.align 2
 LavaridgeTown_HerbShop_Pokemart:
-	.2byte ITEM_ENERGY_POWDER
-	.2byte ITEM_ENERGY_ROOT
-	.2byte ITEM_HEAL_POWDER
-	.2byte ITEM_REVIVAL_HERB
-	.2byte ITEM_MIRROR_HERB
+	.4byte ITEM_ENERGY_POWDER
+	.4byte ITEM_ENERGY_ROOT
+	.4byte ITEM_HEAL_POWDER
+	.4byte ITEM_REVIVAL_HERB
+	.4byte ITEM_MIRROR_HERB
 	pokemartlistend
 
 LavaridgeTown_HerbShop_EventScript_ExpertM::

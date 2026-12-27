@@ -69,7 +69,7 @@ static bool32 HandleEndTurnVarious(struct BattleCalcValues *cv, enum BattlerId b
         if (gBattleMons[i].volatiles.lockOn > 0 && --gBattleMons[i].volatiles.lockOn == 0)
             gBattleMons[i].volatiles.battlerWithSureHit = 0;
 
-        if (B_CHARGE < GEN_9 && gBattleMons[i].volatiles.chargeTimer > 0)
+        if (GetConfig(B_CHARGE) < GEN_9 && gBattleMons[i].volatiles.chargeTimer > 0)
             gBattleMons[i].volatiles.chargeTimer--;
 
         if (gBattleMons[i].volatiles.laserFocusTimer > 0)
@@ -219,7 +219,7 @@ static bool32 HandleEndTurnAffection(struct BattleCalcValues *cv, enum BattlerId
 
     gBattleStruct->eventState.endTurnBattler++;
 
-    if (!B_AFFECTION_MECHANICS
+    if (!GetConfig(B_AFFECTION_MECHANICS)
      || !IsOnPlayerSide(battler))
         return effect;
 
@@ -386,7 +386,7 @@ static bool32 HandleEndTurnFirstEventBlock(struct BattleCalcValues *cv, enum Bat
         gBattleStruct->eventState.endTurnBlock++;
         break;
     case FIRST_EVENT_BLOCK_THRASH:
-        if (B_RAMPAGE_CONFUSION < GEN_5
+        if (GetConfig(B_RAMPAGE_CONFUSION) < GEN_5
          && gBattleMons[battler].volatiles.rampageTurns
          && gBattleMons[battler].volatiles.semiInvulnerable != STATE_SKY_DROP_TARGET)
         {
@@ -1460,7 +1460,8 @@ static bool32 TryEndTurnTrainerSlide(enum BattlerId battler)
          || (ShouldDoTrainerSlide(battler, TRAINER_SLIDE_DEFENDER_TAKES_FIRST_STAB_MOVE) != TRAINER_SLIDE_TARGET_NONE)
          || (ShouldDoTrainerSlide(battler, TRAINER_SLIDE_ATTACKER_LANDS_FIRST_STAB_MOVE) != TRAINER_SLIDE_TARGET_NONE)
          || (ShouldDoTrainerSlide(battler, TRAINER_SLIDE_ATTACKER_LANDS_FIRST_INEFFECTIVE) != TRAINER_SLIDE_TARGET_NONE)
-         || (ShouldDoTrainerSlide(battler, TRAINER_SLIDE_DEFENDER_TAKES_FIRST_INEFFECTIVE) != TRAINER_SLIDE_TARGET_NONE));
+         || (ShouldDoTrainerSlide(battler, TRAINER_SLIDE_DEFENDER_TAKES_FIRST_INEFFECTIVE) != TRAINER_SLIDE_TARGET_NONE)
+         || (ShouldDoTrainerSlide(battler, TRAINER_SLIDE_ADMG_CUSTOM) != TRAINER_SLIDE_TARGET_NONE)); // Try the custom condition after the built-in ones
 }
 
 static bool32 HandleEndTurnTrainerASlides(struct BattleCalcValues *cv, enum BattlerId battler)

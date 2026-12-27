@@ -1,4 +1,10 @@
 #include "global.h"
+#include "admg_belongings.h"
+#include "admg_state.h"
+#include "admg_character.h"
+#include "admg_feature_state.h"
+#include "admg_feature_bindings.h"
+#include "admg_extended.h"
 #include "clock.h"
 #include "new_game.h"
 #include "random.h"
@@ -35,6 +41,7 @@
 #include "apprentice.h"
 #include "frontier_util.h"
 #include "pokedex.h"
+#include "safari_zone.h"
 #include "save.h"
 #include "link_rfu.h"
 #include "main.h"
@@ -69,6 +76,7 @@ static void WarpToTruck(void);
 static void ResetMiniGamesRecords(void);
 static void ResetItemFlags(void);
 static void ResetDexNav(void);
+static void ResetApricornTrees(void);
 
 EWRAM_DATA bool8 gDifferentSaveFile = FALSE;
 EWRAM_DATA bool8 gEnableContestDebugging = FALSE;
@@ -190,11 +198,11 @@ static void ClearFrontierRecord(void)
 static void WarpToTruck(void)
 {
     if (IS_FRLG)
-        SetWarpDestination(MAP_GROUP(MAP_PALLET_TOWN_PLAYERS_HOUSE_2F), MAP_NUM(MAP_PALLET_TOWN_PLAYERS_HOUSE_2F), WARP_ID_NONE, 6, 6);
+        SetWarpDestination(MAP_PALLET_TOWN_PLAYERS_HOUSE_2F, WARP_ID_NONE, 6, 6);
     else if (IS_HNS)
-        SetWarpDestination(MAP_GROUP(MAP_NEW_BARK_TOWN_PLAYERS_HOUSE_2F_HNS), MAP_NUM(MAP_NEW_BARK_TOWN_PLAYERS_HOUSE_2F_HNS), 1, 0, 0);
+        SetWarpDestination(MAP_NEW_BARK_TOWN_PLAYERS_HOUSE_2F_HNS, 1, 0, 0);
     else
-        SetWarpDestination(MAP_GROUP(MAP_INSIDE_OF_TRUCK), MAP_NUM(MAP_INSIDE_OF_TRUCK), WARP_ID_NONE, -1, -1);
+        SetWarpDestination(MAP_INSIDE_OF_TRUCK, WARP_ID_NONE, -1, -1);
     WarpIntoMap();
 }
 
@@ -202,6 +210,7 @@ void Sav2_ClearSetDefault(void)
 {
     ClearSav2();
     SetDefaultOptions();
+    ADMG_ResetPlayerCharacter();
 }
 
 void ResetMenuAndMonGlobals(void)
@@ -224,7 +233,7 @@ void NewGameInitData(void)
         RtcReset();
 
 #if IS_FRLG
-    StringCopy(rivalName, gSaveBlock1Ptr->rivalName);
+    StringCopy(rivalName, ADMG_RIVAL_NAME);
 #endif
     gDifferentSaveFile = TRUE;
     gSaveBlock2Ptr->encryptionKey = 0;
@@ -238,12 +247,15 @@ void NewGameInitData(void)
     gSaveBlock1Ptr->saveVersion = SAVE_VERSION;
     SetDefaultChallengeSettings();
     gSaveBlock3Ptr->challengeSettings = savedChallenge;
+    ADMG_ResetSafari();
     ClearAllMail();
     gSaveBlock2Ptr->specialSaveWarpFlags = 0;
     gSaveBlock2Ptr->gcnLinkFlags = 0;
     InitPlayerTrainerId();
     PlayTimeCounter_Reset();
     ClearPokedexFlags();
+    ADMG_ClearExtendedStores();
+    ADMG_FreeAllBelongings();
     InitEventData();
     ClearTVShowData();
     ResetGabbyAndTy();
@@ -282,7 +294,7 @@ void NewGameInitData(void)
     RunScriptImmediately(EventScript_ResetAllMapFlags);
 #endif
 #if IS_FRLG
-        StringCopy(gSaveBlock1Ptr->rivalName, rivalName);
+        StringCopy(ADMG_RIVAL_NAME, rivalName);
 #endif
     ResetMiniGamesRecords();
     InitUnionRoomChatRegisteredTexts();
@@ -298,6 +310,7 @@ void NewGameInitData(void)
     SetCurrentDifficultyLevel(DIFFICULTY_NORMAL);
     ResetItemFlags();
     ResetDexNav();
+    ResetApricornTrees();
     ClearFollowerNPCData();
 
     // Sync engine flags from restored challenge settings
@@ -322,15 +335,26 @@ static void ResetMiniGamesRecords(void)
 
 static void ResetItemFlags(void)
 {
-#if OW_SHOW_ITEM_DESCRIPTIONS == OW_ITEM_DESCRIPTIONS_FIRST_TIME
-    memset(&gSaveBlock3Ptr->itemFlags, 0, sizeof(gSaveBlock3Ptr->itemFlags));
-#endif
+    if (ADMG_GetFeatureStateBridgeVersion() != 1)
+        return;
+    ADMG_Word address = ADMG_GetFeatureState(ADMG_FEATURE_STATE_ITEMS_SEEN);
+    if (address != 0)
+        ADMG_InitializeFeatureState(ADMG_FEATURE_STATE_ITEMS_SEEN, address, ADMG_GetFeatureStateCount(ADMG_FEATURE_STATE_ITEMS_SEEN));
+}
+
+// Reset the apricorn picked-state record for a new game
+static void ResetApricornTrees(void)
+{
+    ADMG_ResetFeatureState(ADMG_FEATURE_STATE_APRICORN_TREES);
 }
 
 static void ResetDexNav(void)
 {
-#if USE_DEXNAV_SEARCH_LEVELS == TRUE
-    memset(gSaveBlock3Ptr->dexNavSearchLevels, 0, sizeof(gSaveBlock3Ptr->dexNavSearchLevels));
-#endif
+    ADMG_ResetFeatureState(ADMG_FEATURE_STATE_DEXNAV_SEARCH_LEVELS);
+    ADMG_ResetFeatureState(ADMG_FEATURE_STATE_DEXNAV_SELECTION);
+    u32 binding = ADMG_GetFeatureBinding(ADMG_BINDING_DN_VAR_SPECIES);
+    u32 *registered = binding != 0 && binding <= 0xFFFF ? GetVarPointer((u16)binding) : NULL;
+    if (registered != NULL)
+        VarSet((u16)binding, SPECIES_NONE);
     gSaveBlock3Ptr->dexNavChain = 0;
 }

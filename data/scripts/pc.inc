@@ -1,3 +1,5 @@
+#include "constants/admg_state_ids.h"
+
 EventScript_PC::
 	lockall
 #if IS_HNS
@@ -111,8 +113,18 @@ EventScript_AccessPlayersFakePC::
 
 EventScript_AccessPokemonStorage::
 	playse SE_PC_LOGIN
+	specialvar VAR_RESULT, ADMG_ScriptIsFrlgContext
+	goto_if_eq VAR_RESULT, TRUE, EventScript_AccessPokemonStorageFrlg
 	call_if_unset FLAG_SYS_PC_LANETTE, EventScript_AccessSomeonesPC
 	call_if_set FLAG_SYS_PC_LANETTE, EventScript_AccessLanettesPC
+	goto EventScript_AccessPokemonStorageOpen
+	end
+
+EventScript_AccessPokemonStorageFrlg:
+	call_if_unset ADMG_KANTO_FLAG_SYS_PC_LANETTE, EventScript_AccessSomeonesPC
+	call_if_set ADMG_KANTO_FLAG_SYS_PC_LANETTE, EventScript_AccessBillsPC
+
+EventScript_AccessPokemonStorageOpen:
 	msgbox gText_StorageSystemOpened, MSGBOX_DEFAULT
 	special ShowPokemonStorageSystemPC
 	goto EventScript_PCMainMenu
@@ -133,11 +145,15 @@ EventScript_AccessSomeonesPC::
 	return
 
 EventScript_AccessLanettesPC::
-#if IS_FRLG || IS_HNS
+#if IS_HNS
 	msgbox gText_AccessedBillsPC, MSGBOX_DEFAULT
 #else
 	msgbox gText_AccessedLanettesPC, MSGBOX_DEFAULT
 #endif
+	return
+
+EventScript_AccessBillsPC:
+	msgbox gText_AccessedBillsPC, MSGBOX_DEFAULT
 	return
 
 EventScript_TurnOffPC::
@@ -157,7 +173,16 @@ EventScript_TurnOffFakePC::
 	end
 
 EventScript_AccessHallOfFame::
+	specialvar VAR_RESULT, ADMG_ScriptIsFrlgContext
+	goto_if_eq VAR_RESULT, TRUE, EventScript_AccessHallOfFameFrlg
 	goto_if_unset FLAG_SYS_GAME_CLEAR, EventScript_TurnOffPC
+	goto EventScript_AccessHallOfFameOpen
+	end
+
+EventScript_AccessHallOfFameFrlg:
+	goto_if_unset ADMG_KANTO_FLAG_SYS_GAME_CLEAR, EventScript_TurnOffPC
+
+EventScript_AccessHallOfFameOpen:
 	playse SE_PC_LOGIN
 	special AccessHallOfFamePC
 	waitstate

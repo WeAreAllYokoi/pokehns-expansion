@@ -7,6 +7,7 @@
 #include "battle_gimmick.h"
 #include "battle_z_move.h"
 #include "event_data.h"
+#include "admg_state.h"
 #include "fieldmap.h"
 #include "item_menu.h"
 #include "main.h"
@@ -1491,7 +1492,7 @@ static void CheckIfMaxScoreEqualExpectMove(enum BattlerId battlerId, s32 target,
     u32 i;
     s32 *scores = gAiBattleData->finalScore[battlerId][target];
     s32 bestScore = 0, bestScoreId = 0;
-    u16 *moves = gBattleMons[battlerId].moves;
+    enum Move *moves = gBattleMons[battlerId].moves;
     for (i = 0; i < MAX_MON_MOVES; i++)
     {
         if (scores[i] > bestScore)
@@ -2353,6 +2354,7 @@ const struct TestRunner gBattleTestRunner =
 void SetFlagForTest(u32 sourceLine, u16 flagId)
 {
     INVALID_IF(DATA.flagId != 0, "FLAG can only be set once per test");
+    INVALID_IF(!ADMG_IsFlagIdValid(flagId), "Invalid or unavailable FLAG identifier: %u", flagId);
     DATA.flagId = flagId;
     FlagSet(flagId);
 }
@@ -2360,6 +2362,7 @@ void SetFlagForTest(u32 sourceLine, u16 flagId)
 void SetVarForTest(u32 sourceLine, u16 varId, u16 value)
 {
     INVALID_IF(DATA.varId != 0, "VAR can only be set once per test");
+    INVALID_IF(varId != 0 && GetVarPointer(varId) == NULL, "Invalid or unavailable VAR identifier: %u", varId);
     DATA.varId = varId;
     VarSet(varId, value);
 }
@@ -2390,6 +2393,11 @@ void ClearFlagAfterTest(void)
 {
     if (DATA.flagId != 0)
     {
+        if (!ADMG_IsFlagIdValid(DATA.flagId))
+        {
+            ADMG_StateAccessRejected(DATA.flagId, __func__);
+            return;
+        }
         FlagClear(DATA.flagId);
         DATA.flagId = 0;
     }
@@ -2399,6 +2407,11 @@ void ClearVarAfterTest(void)
 {
     if (DATA.varId != 0)
     {
+        if (GetVarPointer(DATA.varId) == NULL)
+        {
+            ADMG_StateAccessRejected(DATA.varId, __func__);
+            return;
+        }
         VarSet(DATA.varId, 0);
         DATA.varId = 0;
     }
@@ -2677,7 +2690,7 @@ void Item_(u32 sourceLine, u32 item)
     }
 }
 
-void Moves_(u32 sourceLine, u16 moves[MAX_MON_MOVES])
+void Moves_(u32 sourceLine, enum Move moves[MAX_MON_MOVES])
 {
     s32 i;
     INVALID_IF(!DATA.currentMon, "Moves outside of PLAYER/OPPONENT");

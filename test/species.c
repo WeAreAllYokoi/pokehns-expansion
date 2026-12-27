@@ -8,7 +8,7 @@
 TEST("Form species ID tables are shared between all forms")
 {
     enum Species species = SPECIES_NONE;
-    const u16 *formSpeciesIdTable;
+    const enum Species *formSpeciesIdTable;
 
     for (enum Species i = SPECIES_NONE; i < NUM_SPECIES; i++)
     {
@@ -30,7 +30,7 @@ TEST("Form species ID tables fit within RANDOM_MON_MAX_FORMS")
 {
     u32 formCount;
     enum Species species = SPECIES_NONE;
-    const u16 *formSpeciesIdTable;
+    const enum Species *formSpeciesIdTable;
 
     for (enum Species i = SPECIES_NONE; i < NUM_SPECIES; i++)
     {
@@ -49,7 +49,7 @@ TEST("Form change tables contain only forms in the form species ID table")
 {
     enum Species species = SPECIES_NONE;
     const struct FormChange *formChangeTable;
-    const u16 *formSpeciesIdTable;
+    const enum Species *formSpeciesIdTable;
 
     for (enum Species i = SPECIES_NONE; i < NUM_SPECIES; i++)
     {
@@ -159,12 +159,10 @@ TEST("Form change targets have the appropriate species flags")
     }
 }
 
-#if OW_POKEMON_OBJECT_EVENTS
+#if ADMG_DEFAULT_OW_POKEMON_OBJECT_EVENTS // the build's default; the option is chosen at run time
 
 TEST("Species' overworld sprites have correct number of frames for animTable")
 {
-    ASSUME(OW_GFX_COMPRESS == OGC_FAST || OW_GFX_COMPRESS == OGC_SMALL);
-
     enum Species species = 0;
 
     for (enum Species j = SPECIES_NONE; j < NUM_SPECIES; j++)
@@ -192,6 +190,10 @@ TEST("Species' overworld sprites have correct number of frames for animTable")
                 u32 imageSize = ((headerWord >> 4) & 0x3FFF) * 4;
                 frameCount = imageSize / overworldData->images->size;
             }
+            else
+            {
+                frameCount = overworldData->images->frameCount;
+            }
 
             if (speciesAnimTable == sAnimTable_Following)
                 EXPECT_EQ(6, frameCount);
@@ -202,7 +204,7 @@ TEST("Species' overworld sprites have correct number of frames for animTable")
         }
     }
 
-    #if P_GENDER_DIFFERENCES
+    #if ADMG_DEFAULT_P_GENDER_DIFFERENCES // the build's default; the option is chosen at run time
     {
         struct ObjectEventGraphicsInfo const * const overworldData = &gSpeciesInfo[species].overworldDataFemale;
         union AnimCmd const * const * const speciesAnimTable = overworldData->anims;
@@ -221,6 +223,10 @@ TEST("Species' overworld sprites have correct number of frames for animTable")
                 u32 headerWord = ((u32*) overworldData->images->data)[0];
                 u32 imageSize = ((headerWord >> 4) & 0x3FFF) * 4;
                 frameCount = imageSize / overworldData->images->size;
+            }
+            else
+            {
+                frameCount = overworldData->images->frameCount;
             }
 
             if (speciesAnimTable == sAnimTable_Following)

@@ -1,4 +1,5 @@
 #include "global.h"
+#include "admg_feature_bindings.h"
 #include "battle.h"
 #include "blit.h"
 #include "dynamic_placeholder_text_util.h"
@@ -298,14 +299,6 @@ static const u8 sTextSpeedFrameDelays[] =
     [OPTIONS_TEXT_SPEED_INSTANT] = 1,
 };
 
-static const u8 sTextSpeedModifiers[] =
-{
-    [OPTIONS_TEXT_SPEED_SLOW]    = TEXT_SPEED_SLOW_MODIFIER,
-    [OPTIONS_TEXT_SPEED_MID]     = TEXT_SPEED_MEDIUM_MODIFIER,
-    [OPTIONS_TEXT_SPEED_FAST]    = TEXT_SPEED_FAST_MODIFIER,
-    [OPTIONS_TEXT_SPEED_INSTANT] = TEXT_SPEED_INSTANT_MODIFIER,
-};
-
 static const u8 sTextScrollSpeeds[] =
 {
     [OPTIONS_TEXT_SPEED_SLOW]    = 1,
@@ -329,7 +322,7 @@ u32 GetPlayerTextSpeed(void)
     if (gSaveBlock2Ptr->optionsTextSpeed > OPTIONS_TEXT_SPEED_INSTANT)
         gSaveBlock2Ptr->optionsTextSpeed = OPTIONS_TEXT_SPEED_FAST;
 
-    if (FlagGet(FLAG_TEXT_SPEED_INSTANT) || TEXT_SPEED_INSTANT)
+    if (FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_FLAG_TEXT_SPEED_INSTANT)) || TEXT_SPEED_INSTANT)
         return OPTIONS_TEXT_SPEED_INSTANT;
 
     return gSaveBlock2Ptr->optionsTextSpeed;
@@ -342,7 +335,15 @@ u32 GetPlayerTextSpeedDelay(void)
 
 u32 GetPlayerTextSpeedModifier(void)
 {
-    return sTextSpeedModifiers[GetPlayerTextSpeed()];
+    u32 speed = GetPlayerTextSpeed();
+    // Read the modifier for the player's selected text speed
+    switch (speed)
+    {
+    case OPTIONS_TEXT_SPEED_SLOW: return TEXT_SPEED_SLOW_MODIFIER;
+    case OPTIONS_TEXT_SPEED_MID: return TEXT_SPEED_MEDIUM_MODIFIER;
+    case OPTIONS_TEXT_SPEED_FAST: return TEXT_SPEED_FAST_MODIFIER;
+    default: return TEXT_SPEED_INSTANT_MODIFIER;
+    }
 }
 
 u32 GetPlayerTextScrollSpeed(void)
@@ -1532,7 +1533,7 @@ static u16 RenderText(struct TextPrinter *textPrinter)
             case EXT_CTRL_CODE_SPEAKER:
                 {
                     enum SpeakerNames name = *textPrinter->printerTemplate.currentChar++;
-                    TrySpawnAndShowNamebox(gSpeakerNamesTable[name], NAME_BOX_BASE_TILE_NUM);
+                    TrySpawnAndShowNamebox(ADMG_GetSpeakerName(name), NAME_BOX_BASE_TILE_NUM);
 
                     return RENDER_REPEAT;
                 }

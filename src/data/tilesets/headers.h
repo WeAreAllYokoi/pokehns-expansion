@@ -28,6 +28,7 @@ const struct Tileset gTileset_SecretBaseRedCave =
 const struct Tileset *const gTilesetPointer_SecretBase = &gTileset_SecretBase;
 const struct Tileset *const gTilesetPointer_SecretBaseRedCave = &gTileset_SecretBaseRedCave;
 
+
 const struct Tileset gTileset_General =
 {
     .isCompressed = TRUE,
@@ -281,7 +282,7 @@ const struct Tileset gTileset_Lab_Frlg =
     .callback = NULL,
 };
 
-#if !IS_FRLG && !IS_HNS
+#if !IS_HNS
 
 const struct Tileset gTileset_Petalburg =
 {
@@ -844,7 +845,6 @@ const struct Tileset gTileset_UnionRoom =
     .callback = NULL,
 };
 
-#elif IS_FRLG
 
 // FRLG tilesets
 const struct Tileset gTileset_BuildingFrlg =
@@ -1540,7 +1540,9 @@ const struct Tileset gTileset_HallOfFame =
     .callback = NULL,
 };
 
-#elif IS_HNS
+#endif // !IS_HNS
+
+#if IS_HNS
 
 
 // HnS tilesets
@@ -2711,4 +2713,4 @@ const struct Tileset gTileset_MtEmber_Hns =
     .metatileAttributes = gMetatileAttributes_MtEmber_Hns,
     .callback = InitTilesetAnim_MtEmber_Hns,
 };
-#endif // IS_FRLG || IS_HNS
+#endif // IS_HNS

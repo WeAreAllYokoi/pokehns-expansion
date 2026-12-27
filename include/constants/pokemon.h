@@ -2,7 +2,7 @@
 #define GUARD_CONSTANTS_POKEMON_H
 
 // Pokémon types
-enum __attribute__((packed)) Type
+enum Type
 {
     TYPE_NONE = 0,
     TYPE_NORMAL = 1,
@@ -25,7 +25,9 @@ enum __attribute__((packed)) Type
     TYPE_DARK = 18,
     TYPE_FAIRY = 19,
     TYPE_STELLAR = 20,
-    NUMBER_OF_MON_TYPES
+    NUMBER_OF_MON_TYPES,
+    // Keep the enum 32-bit even while the built-in IDs fit in fewer bits
+    TYPE_ID_MAX = 0xFFFFFFFF,
 };
 
 // Pokémon egg groups
@@ -177,12 +179,12 @@ enum OtIdMethod
 #define PLAYER_HAS_ONE_MON             1
 #define PLAYER_HAS_ONE_USABLE_MON      2
 
-#define MON_ALREADY_KNOWS_MOVE  0xFFFE
-#define MON_HAS_MAX_MOVES       0xFFFF
+#define MON_ALREADY_KNOWS_MOVE  0xFFFFFFFE
+#define MON_HAS_MAX_MOVES       0xFFFFFFFF
 
 #define LEVEL_UP_MOVE_ID   0x01FF
 #define LEVEL_UP_MOVE_LV   0xFE00
-#define LEVEL_UP_MOVE_END  0xFFFF
+#define LEVEL_UP_MOVE_END  0xFFFFFFFF
 
 #define MON_MALE       0x00
 #define MON_FEMALE     0xFE
@@ -222,10 +224,9 @@ enum OtIdMethod
 #define AFFECTION_FOUR_HEARTS   4 // 220-254 friendship
 #define AFFECTION_FIVE_HEARTS   5 // Max friendship
 
-// Friendship value that the majority of species use.
-#define STANDARD_FRIENDSHIP ((P_UPDATED_FRIENDSHIP >= GEN_8) ? 50 : 70)
-
 #define MAX_FRIENDSHIP  255
+// IF_MIN_FRIENDSHIP uses this marker for the threshold selected by P_FRIENDSHIP_EVO_THRESHOLD
+#define ADMG_FRIENDSHIP_EVO_THRESHOLD_CONFIGURED 0xFFFFFFFF
 #define MAX_SHEEN       255
 #define MAX_CONDITION   255
 
@@ -233,6 +234,7 @@ enum OtIdMethod
 #define MAX_IV_MASK 31
 #define USE_RANDOM_IVS (MAX_PER_STAT_IVS + 1)
 #define MAX_PER_STAT_EVS ((P_EV_CAP >= GEN_6) ? 252 : 255)
+#define MAX_PER_STAT_EVS_ANY_CAP 255 // Use the larger EV cap so the storage check and debug range cover either runtime setting
 #define MAX_TOTAL_EVS 510
 #define EV_ITEM_RAISE_LIMIT ((I_VITAMIN_EV_CAP >= GEN_8) ? MAX_PER_STAT_EVS : 100)
 
@@ -422,11 +424,5 @@ enum GeneratedMonOrigin
 
 // Used as a signal for givemon to generate a default ability by personality.
 #define NUM_ABILITY_PERSONALITY 0xFF
-
-#if P_LEGENDARY_PERFECT_IVS >= GEN_6
-#define LEGENDARY_PERFECT_IV_COUNT 3
-#else
-#define LEGENDARY_PERFECT_IV_COUNT 0
-#endif
 
 #endif // GUARD_CONSTANTS_POKEMON_H

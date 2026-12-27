@@ -1,4 +1,6 @@
 #include "global.h"
+#include "admg_state.h"
+#include "admg_state.h"
 #include "battle_tent.h"
 #include "overworld.h"
 #include "event_data.h"
@@ -8,7 +10,6 @@
 #include "battle_tower.h"
 #include "random.h"
 #include "item.h"
-#include "battle_factory.h"
 #include "battle_factory_screen.h"
 #include "frontier_util.h"
 #include "string_util.h"
@@ -45,6 +46,7 @@ static void GiveSlateportTentPrize(void);
 static void SelectInitialRentalMons(void);
 static void SwapRentalMons(void);
 static void GenerateOpponentMons(void);
+static void GenerateInitialRentalMons(void);
 
 /*
  * Battle Tents are mini versions of particular Battle Frontier facilities
@@ -55,6 +57,8 @@ static void GenerateOpponentMons(void);
  * Slateport Battle Tent:  Battle Factory
  *
  */
+
+static u16 sRandMonId;
 
 void static (*const sVerdanturfTentFuncs[])(void) =
 {
@@ -94,7 +98,7 @@ void static (*const sSlateportTentFuncs[])(void) =
     [SLATEPORT_TENT_FUNC_SELECT_RENT_MONS]       = SelectInitialRentalMons,
     [SLATEPORT_TENT_FUNC_SWAP_RENT_MONS]         = SwapRentalMons,
     [SLATEPORT_TENT_FUNC_GENERATE_OPPONENT_MONS] = GenerateOpponentMons,
-    [SLATEPORT_TENT_FUNC_GENERATE_RENTAL_MONS]   = FactoryGenerateInitialRentalMons
+    [SLATEPORT_TENT_FUNC_GENERATE_RENTAL_MONS]   = GenerateInitialRentalMons
 };
 
 static const u16 sSlateportTentRewards[] = {ITEM_FULL_HEAL};
@@ -110,7 +114,7 @@ static void InitVerdanturfTentChallenge(void)
     gSaveBlock2Ptr->frontier.challengeStatus = 0;
     gSaveBlock2Ptr->frontier.curChallengeBattleNum = 0;
     gSaveBlock2Ptr->frontier.challengePaused = FALSE;
-    SetDynamicWarp(0, gSaveBlock1Ptr->location.mapGroup, gSaveBlock1Ptr->location.mapNum, WARP_ID_NONE);
+    SetDynamicWarp(0, gSaveBlock1Ptr->location.mapId, WARP_ID_NONE);
 }
 
 static void GetVerdanturfTentPrize(void)
@@ -132,7 +136,11 @@ static void SetVerdanturfTentTrainerGfx(void)
 static void BufferVerdanturfTentTrainerIntro(void)
 {
     if (TRAINER_BATTLE_PARAM.opponentA < FRONTIER_TRAINERS_COUNT)
-        FrontierSpeechToString(gFacilityTrainers[TRAINER_BATTLE_PARAM.opponentA].speechBefore);
+    {
+        const struct BattleFrontierTrainer *trainer;
+        if (!ADMG_TryGetActiveFacilityTrainerRow(TRAINER_BATTLE_PARAM.opponentA, &trainer)) return;
+        FrontierSpeechToString(trainer->speechBefore);
+    }
 }
 
 static void SaveVerdanturfTentChallenge(void)
@@ -173,7 +181,7 @@ static void InitFallarborTentChallenge(void)
     gSaveBlock2Ptr->frontier.challengeStatus = 0;
     gSaveBlock2Ptr->frontier.curChallengeBattleNum = 0;
     gSaveBlock2Ptr->frontier.challengePaused = FALSE;
-    SetDynamicWarp(0, gSaveBlock1Ptr->location.mapGroup, gSaveBlock1Ptr->location.mapNum, WARP_ID_NONE);
+    SetDynamicWarp(0, gSaveBlock1Ptr->location.mapId, WARP_ID_NONE);
 }
 
 static void GetFallarborTentPrize(void)
@@ -229,7 +237,7 @@ static void InitSlateportTentChallenge(void)
     gSaveBlock2Ptr->frontier.challengeStatus = 0;
     gSaveBlock2Ptr->frontier.curChallengeBattleNum = 0;
     gSaveBlock2Ptr->frontier.challengePaused = FALSE;
-    SetDynamicWarp(0, gSaveBlock1Ptr->location.mapGroup, gSaveBlock1Ptr->location.mapNum, WARP_ID_NONE);
+    SetDynamicWarp(0, gSaveBlock1Ptr->location.mapId, WARP_ID_NONE);
 }
 
 static void GetSlateportTentPrize(void)
@@ -287,27 +295,202 @@ bool8 InSlateportBattleTent(void)
            && (gMapHeader.mapLayoutId == LAYOUT_BATTLE_TENT_CORRIDOR || gMapHeader.mapLayoutId == LAYOUT_BATTLE_TENT_BATTLE_ROOM);
 }
 
+static bool8 ADMG_TryPrepareSlateportMons(struct SaveBlock2 **save,
+    const struct TrainerMon **mons, u32 *count)
+{
+    if (gSaveBlock2Ptr == NULL)
+    { ADMG_StateAccessRejected(0, __func__); return FALSE; }
+    if (!ADMG_TryGetFacilityMonTableCount(gSlateportBattleTentMons, count)) return FALSE;
+    if (*count < NUM_SLATEPORT_TENT_MONS || ARRAY_COUNT(gSaveBlock2Ptr->frontier.rentalMons) < PARTY_SIZE)
+    { ADMG_StateAccessRejected(*count, __func__); return FALSE; }
+    *save = gSaveBlock2Ptr;
+    *mons = gSlateportBattleTentMons;
+    return TRUE;
+}
+
+struct ADMG_TentMonChoices { const u16 *set; u32 count; };
+
+static bool8 ADMG_TryPrepareSlateportOpponent(struct SaveBlock2 *save,
+    const struct TrainerMon *mons, u32 monCount, struct ADMG_TentMonChoices *choices,
+    enum Species *rentalSpecies, enum TrainerId *history, u32 *historyCount)
+{
+    u32 count = save->frontier.curChallengeBattleNum;
+    if (count > ARRAY_COUNT(save->frontier.trainerIds))
+    { ADMG_StateAccessRejected(count, __func__); return FALSE; }
+    for (u32 i = 0; i < count; ++i) history[i] = save->frontier.trainerIds[i];
+    for (u32 i = 0; i < ARRAY_COUNT(save->frontier.rentalMons); ++i)
+    {
+        const struct TrainerMon *mon;
+        if (!ADMG_TryGetFacilityMonRowFromTable(mons, monCount, save->frontier.rentalMons[i].monId, &mon)) return FALSE;
+        rentalSpecies[i] = mon->species;
+    }
+    bool8 available = FALSE;
+    for (u32 trainer = 0; trainer < NUM_BATTLE_TENT_TRAINERS; ++trainer)
+    {
+        const struct TrainerMon *selectedMons;
+        if (!ADMG_TryGetFacilityTrainerMonSet(gSlateportBattleTentTrainers, trainer,
+            &selectedMons, &choices[trainer].set, &choices[trainer].count)) return FALSE;
+        if (selectedMons != mons)
+        { ADMG_StateAccessRejected(trainer, __func__); return FALSE; }
+        if (choices[trainer].count > 8)
+        {
+            u32 i;
+            for (i = 0; i < count; ++i) if (history[i] == trainer) break;
+            if (i == count) available = TRUE;
+        }
+    }
+    if (!available)
+    { ADMG_StateAccessRejected(count, __func__); return FALSE; }
+    *historyCount = count;
+    return TRUE;
+}
+
+static void GenerateInitialRentalMons(void)
+{
+    s32 i, j;
+    u8 firstMonId;
+    u16 monSetId;
+    enum Species currSpecies;
+    enum Species species[PARTY_SIZE];
+    u16 monIds[PARTY_SIZE];
+    enum Item heldItems[PARTY_SIZE];
+
+    struct SaveBlock2 *save;
+    const struct TrainerMon *mons;
+    u32 monCount;
+    if (!ADMG_TryPrepareSlateportMons(&save, &mons, &monCount)) return;
+    firstMonId = 0;
+    gFacilityTrainers = gSlateportBattleTentTrainers;
+    for (i = 0; i < PARTY_SIZE; i++)
+    {
+        species[i] = 0;
+        monIds[i] = 0;
+        heldItems[i] = 0;
+    }
+    gFacilityTrainerMons = gSlateportBattleTentMons;
+    currSpecies = SPECIES_NONE;
+    i = 0;
+    while (i != PARTY_SIZE)
+    {
+        // Cannot have two Pokémon of the same species.
+        monSetId = Random() % NUM_SLATEPORT_TENT_MONS;
+        for (j = firstMonId; j < firstMonId + i; j++)
+        {
+            if (monIds[j] == monSetId)
+                break;
+            if (species[j] == mons[monSetId].species)
+            {
+                if (currSpecies == SPECIES_NONE)
+                    currSpecies = mons[monSetId].species;
+                else
+                    break;
+            }
+        }
+        if (j != i + firstMonId)
+            continue;
+
+        // Cannot have two same held items.
+        for (j = firstMonId; j < i + firstMonId; j++)
+        {
+            if (heldItems[j] != 0 && heldItems[j] == mons[monSetId].heldItem)
+            {
+                if (mons[monSetId].species == currSpecies)
+                    currSpecies = SPECIES_NONE;
+                break;
+            }
+        }
+        if (j != i + firstMonId)
+            continue;
+
+        save->frontier.rentalMons[i].monId = monSetId;
+        species[i] = mons[monSetId].species;
+        heldItems[i] = mons[monSetId].heldItem;
+        monIds[i] = monSetId;
+        i++;
+    }
+}
+
 static void GenerateOpponentMons(void)
 {
     u16 trainerId;
-    s32 i;
+    s32 i, j, k;
+    const u16 *monSet;
+    enum Species species[FRONTIER_PARTY_SIZE];
+    enum Item heldItems[FRONTIER_PARTY_SIZE];
+    u32 numMons;
+    struct SaveBlock2 *save;
+    const struct TrainerMon *mons;
+    u32 monCount, historyCount;
+    struct ADMG_TentMonChoices choices[NUM_BATTLE_TENT_TRAINERS];
+    enum Species rentalSpecies[ARRAY_COUNT(((struct SaveBlock2 *)0)->frontier.rentalMons)];
+    enum TrainerId history[ARRAY_COUNT(((struct SaveBlock2 *)0)->frontier.trainerIds)];
+    u16 selectedParty[FRONTIER_PARTY_SIZE];
+    if (!ADMG_TryPrepareSlateportMons(&save, &mons, &monCount)
+     || !ADMG_TryPrepareSlateportOpponent(save, mons, monCount, choices, rentalSpecies, history, &historyCount)) return;
 
-    do
+    gFacilityTrainers = gSlateportBattleTentTrainers;
+    gFacilityTrainerMons = gSlateportBattleTentMons;
+
+    while (1)
     {
-        // Choose a random trainer, ensuring no repeats in this challenge
-        trainerId = Random() % NUM_BATTLE_TENT_TRAINERS;
-        for (i = 0; i < gSaveBlock2Ptr->frontier.curChallengeBattleNum; i++)
+        do
         {
-            if (gSaveBlock2Ptr->frontier.trainerIds[i] == trainerId)
+            // Choose a random trainer, ensuring no repeats in this challenge
+            trainerId = Random() % NUM_BATTLE_TENT_TRAINERS;
+            for (i = 0; i < historyCount; i++)
+            {
+                if (history[i] == trainerId)
+                    break;
+            }
+        } while (i != historyCount);
+
+        monSet = choices[trainerId].set;
+        numMons = choices[trainerId].count;
+        if (numMons > 8) break;
+    }
+
+    i = 0;
+    while (i != FRONTIER_PARTY_SIZE)
+    {
+        sRandMonId = monSet[Random() % numMons];
+
+        // Ensure none of the opponent's Pokémon are the same as the potential rental Pokémon for the player
+        for (j = 0; j < (int)ARRAY_COUNT(rentalSpecies); j++)
+        {
+            if (mons[sRandMonId].species == rentalSpecies[j])
                 break;
         }
-    } while (i != gSaveBlock2Ptr->frontier.curChallengeBattleNum);
+        if (j != (int)ARRAY_COUNT(rentalSpecies))
+            continue;
 
-    if (gSaveBlock2Ptr->frontier.curChallengeBattleNum < TENT_STAGES_PER_CHALLENGE - 1)
-        gSaveBlock2Ptr->frontier.trainerIds[gSaveBlock2Ptr->frontier.curChallengeBattleNum] = trainerId;
+        // Ensure this species hasn't already been chosen for the opponent
+        for (k = 0; k < i; k++)
+        {
+            if (species[k] == mons[sRandMonId].species)
+                break;
+        }
+        if (k != i)
+            continue;
+
+        // Ensure held items don't repeat on the opponent's team
+        for (k = 0; k < i; k++)
+        {
+            if (heldItems[k] != ITEM_NONE && heldItems[k] == mons[sRandMonId].heldItem)
+                break;
+        }
+        if (k != i)
+            continue;
+
+        // Successful selection
+        species[i] = mons[sRandMonId].species;
+        heldItems[i] = mons[sRandMonId].heldItem;
+        selectedParty[i] = sRandMonId;
+        i++;
+    }
+    if (gSaveBlock2Ptr != save || save->frontier.curChallengeBattleNum != historyCount)
+    { ADMG_StateAccessRejected(trainerId, __func__); return; }
     TRAINER_BATTLE_PARAM.opponentA = trainerId;
-
-    struct FacilityMonGenerator generator = GetFacilityMonGenerator(trainerId);
-    generator.partySize = FRONTIER_PARTY_SIZE;
-    PickRandomFacilityMons(&generator, trainerId, gFrontierTempParty);
+    if (historyCount < TENT_STAGES_PER_CHALLENGE - 1)
+        save->frontier.trainerIds[historyCount] = trainerId;
+    for (u32 slot = 0; slot < FRONTIER_PARTY_SIZE; ++slot) gFrontierTempParty[slot] = selectedParty[slot];
 }

@@ -1,4 +1,5 @@
 #include "global.h"
+#include "admg_feature_bindings.h"
 #include "item_use.h"
 #include "battle.h"
 #include "battle_anim.h"
@@ -11,6 +12,7 @@
 #include "coins.h"
 #include "data.h"
 #include "event_data.h"
+#include "admg_state.h"
 #include "event_object_lock.h"
 #include "event_object_movement.h"
 #include "event_scripts.h"
@@ -247,31 +249,34 @@ void ItemUseOutOfBattle_Mail(u8 taskId)
     Task_FadeAndCloseBagMenu(taskId);
 }
 
-STATIC_ASSERT(I_EXP_SHARE_ITEM < GEN_6 || I_EXP_SHARE_FLAG > TEMP_FLAGS_END, YouNeedToSetAFlagToUseGen6ExpShare);
+STATIC_ASSERT(ADMG_DEFAULT_I_EXP_SHARE_ITEM < GEN_6 || I_EXP_SHARE_FLAG > TEMP_FLAGS_END, YouNeedToSetAFlagToUseGen6ExpShare);
 
 void ItemUseOutOfBattle_ExpShare(u8 taskId)
 {
-#if I_EXP_SHARE_ITEM >= GEN_6
-    if (IsGen6ExpShareEnabled())
+    if (I_EXP_SHARE_ITEM >= GEN_6) // Choose the Gen 6+ Exp. Share behavior at runtime
     {
-        PlaySE(SE_PC_OFF);
-        if (!gTasks[taskId].data[2]) // to account for pressing select in the overworld
-            DisplayItemMessageOnField(taskId, gText_ExpShareOff, Task_CloseCantUseKeyItemMessage);
+        if (IsGen6ExpShareEnabled())
+        {
+            PlaySE(SE_PC_OFF);
+            if (!gTasks[taskId].data[2]) // to account for pressing select in the overworld
+                DisplayItemMessageOnField(taskId, gText_ExpShareOff, Task_CloseCantUseKeyItemMessage);
+            else
+                DisplayItemMessage(taskId, FONT_NORMAL, gText_ExpShareOff, CloseItemMessage);
+        }
         else
-            DisplayItemMessage(taskId, FONT_NORMAL, gText_ExpShareOff, CloseItemMessage);
+        {
+            PlaySE(SE_EXP_MAX);
+            if (!gTasks[taskId].data[2]) // to account for pressing select in the overworld
+                DisplayItemMessageOnField(taskId, gText_ExpShareOn, Task_CloseCantUseKeyItemMessage);
+            else
+                DisplayItemMessage(taskId, FONT_NORMAL, gText_ExpShareOn, CloseItemMessage);
+        }
+        FlagToggle(ADMG_GetFeatureBinding(ADMG_BINDING_I_EXP_SHARE_FLAG));
     }
     else
     {
-        PlaySE(SE_EXP_MAX);
-        if (!gTasks[taskId].data[2]) // to account for pressing select in the overworld
-            DisplayItemMessageOnField(taskId, gText_ExpShareOn, Task_CloseCantUseKeyItemMessage);
-        else
-            DisplayItemMessage(taskId, FONT_NORMAL, gText_ExpShareOn, CloseItemMessage);
+        DisplayDadsAdviceCannotUseItemMessage(taskId, gTasks[taskId].tUsingRegisteredKeyItem);
     }
-    FlagToggle(I_EXP_SHARE_FLAG);
-#else
-    DisplayDadsAdviceCannotUseItemMessage(taskId, gTasks[taskId].tUsingRegisteredKeyItem);
-#endif
 }
 
 void ItemUseOutOfBattle_Bike(u8 taskId)
@@ -370,7 +375,7 @@ void ItemUseOutOfBattle_Itemfinder(u8 var)
 
 static void ItemUseOnFieldCB_Itemfinder(u8 taskId)
 {
-    if (I_ORAS_DOWSING_FLAG != 0)
+    if (ADMG_GetFeatureBinding(ADMG_BINDING_I_ORAS_DOWSING_FLAG) != 0)
     {
         if (!TestPlayerAvatarFlags(PLAYER_AVATAR_FLAG_SURFING) && !TestPlayerAvatarFlags(PLAYER_AVATAR_FLAG_UNDERWATER))
             gTasks[taskId].func = Task_UseORASDowsingMachine;
@@ -442,8 +447,9 @@ static void Task_CloseItemfinderMessage(u8 taskId)
 bool8 ItemfinderCheckForHiddenItems(const struct MapEvents *events, u8 taskId)
 {
     s16 playerX, playerY, i, distanceX, distanceY;
+    bool8 collected;
     PlayerGetDestCoords(&playerX, &playerY);
-    if (I_ORAS_DOWSING_FLAG != 0)
+    if (ADMG_GetFeatureBinding(ADMG_BINDING_I_ORAS_DOWSING_FLAG) != 0)
         gSprites[gObjectEvents[gPlayerAvatar.objectEventId].fieldEffectSpriteId].tItemFound = FALSE;
     else
         gTasks[taskId].tItemFound = FALSE;
@@ -453,7 +459,7 @@ bool8 ItemfinderCheckForHiddenItems(const struct MapEvents *events, u8 taskId)
         // Check if there are any hidden items on the current map that haven't been picked up
         if (events->bgEvents[i].kind == BG_EVENT_HIDDEN_ITEM
             && (!IS_HNS || events->bgEvents[i].bgUnion.hiddenItem.hiddenItemId != 0)
-            && !FlagGet(events->bgEvents[i].bgUnion.hiddenItem.hiddenItemId + FLAG_HIDDEN_ITEMS_START))
+            && ADMG_ReadHiddenItemFlag(events->bgEvents[i].bgUnion.hiddenItem.hiddenItemId, &collected) && !collected)
         {
             distanceX = events->bgEvents[i].x + MAP_OFFSET - playerX;
             distanceY = events->bgEvents[i].y + MAP_OFFSET - playerY;
@@ -487,10 +493,8 @@ static bool8 IsHiddenItemPresentAtCoords(const struct MapEvents *events, s16 x, 
         {
             if (IS_HNS && bgEvent[i].bgUnion.hiddenItem.hiddenItemId == 0)
                 return FALSE;
-            if (!FlagGet(bgEvent[i].bgUnion.hiddenItem.hiddenItemId + FLAG_HIDDEN_ITEMS_START))
-                return TRUE;
-            else
-                return FALSE;
+            bool8 collected;
+            return ADMG_ReadHiddenItemFlag(bgEvent[i].bgUnion.hiddenItem.hiddenItemId, &collected) && !collected;
         }
     }
     return FALSE;
@@ -570,7 +574,7 @@ static void SetDistanceOfClosestHiddenItem(u8 taskId, s16 itemDistanceX, s16 ite
 {
     s16 *data = gTasks[taskId].data;
     s16 oldItemAbsX, oldItemAbsY, newItemAbsX, newItemAbsY;
-    if (I_ORAS_DOWSING_FLAG != 0)
+    if (ADMG_GetFeatureBinding(ADMG_BINDING_I_ORAS_DOWSING_FLAG) != 0)
         data = gSprites[gObjectEvents[gPlayerAvatar.objectEventId].fieldEffectSpriteId].data;
 
     if (tItemFound == FALSE)
@@ -671,15 +675,15 @@ enum Direction GetDirectionToHiddenItem(s16 itemDistanceX, s16 itemDistanceY)
 
 static void PlayerFaceHiddenItem(enum Direction direction)
 {
-    ObjectEventClearHeldMovementIfFinished(&gObjectEvents[GetObjectEventIdByLocalIdAndMap(LOCALID_PLAYER, 0, 0)]);
-    ObjectEventClearHeldMovement(&gObjectEvents[GetObjectEventIdByLocalIdAndMap(LOCALID_PLAYER, 0, 0)]);
-    UnfreezeObjectEvent(&gObjectEvents[GetObjectEventIdByLocalIdAndMap(LOCALID_PLAYER, 0, 0)]);
+    ObjectEventClearHeldMovementIfFinished(&gObjectEvents[GetObjectEventIdByLocalIdAndMap(LOCALID_PLAYER, 0)]);
+    ObjectEventClearHeldMovement(&gObjectEvents[GetObjectEventIdByLocalIdAndMap(LOCALID_PLAYER, 0)]);
+    UnfreezeObjectEvent(&gObjectEvents[GetObjectEventIdByLocalIdAndMap(LOCALID_PLAYER, 0)]);
     PlayerTurnInPlace(direction);
 }
 
 static void Task_HiddenItemNearby(u8 taskId)
 {
-    if (ObjectEventCheckHeldMovementStatus(&gObjectEvents[GetObjectEventIdByLocalIdAndMap(LOCALID_PLAYER, 0, 0)]) == TRUE)
+    if (ObjectEventCheckHeldMovementStatus(&gObjectEvents[GetObjectEventIdByLocalIdAndMap(LOCALID_PLAYER, 0)]) == TRUE)
         DisplayItemMessageOnField(taskId, sText_ItemFinderNearby, Task_CloseItemfinderMessage);
 }
 
@@ -687,7 +691,7 @@ static void Task_StandingOnHiddenItem(u8 taskId)
 {
     s16 *data = gTasks[taskId].data;
 
-    if (ObjectEventCheckHeldMovementStatus(&gObjectEvents[GetObjectEventIdByLocalIdAndMap(LOCALID_PLAYER, 0, 0)]) == TRUE
+    if (ObjectEventCheckHeldMovementStatus(&gObjectEvents[GetObjectEventIdByLocalIdAndMap(LOCALID_PLAYER, 0)]) == TRUE
     || tItemFound == FALSE)
     {
         // Spin player around on item
@@ -802,7 +806,7 @@ void ItemUseOutOfBattle_Berry(u8 taskId)
 
 static void ItemUseOnFieldCB_Berry(u8 taskId)
 {
-    RemoveBagItem(gSpecialVar_ItemId, 1);
+    // The planting script takes the berry from the bag through ADMG_PlantBerryFromBag
     LockPlayerFieldControls();
     ScriptContext_SetupScript(BerryTree_EventScript_ItemUsePlantBerry);
     DestroyTask(taskId);
@@ -974,6 +978,8 @@ static void RemoveUsedItem(void)
 
 void ItemUseOutOfBattle_Repel(u8 taskId)
 {
+    ADMG_REQUIRE_VAR_SPAN(VAR_REPEL_STEP_COUNT, 1);
+
     if (REPEL_STEP_COUNT == 0)
         gTasks[taskId].func = Task_StartUseRepel;
     else if (CurrentBattlePyramidLocation() == PYRAMID_LOCATION_NONE)
@@ -999,9 +1005,8 @@ static void Task_UseRepel(u8 taskId)
     if (!IsSEPlaying())
     {
         VarSet(VAR_REPEL_STEP_COUNT, GetItemHoldEffectParam(gSpecialVar_ItemId));
-    #if I_VAR_LAST_REPEL_LURE_USED != 0
-        VarSet(I_VAR_LAST_REPEL_LURE_USED, gSpecialVar_ItemId);
-    #endif
+        if (ADMG_GetFeatureBinding(ADMG_BINDING_VAR_LAST_REPEL_LURE_USED) != 0)
+            VarSet(ADMG_GetFeatureBinding(ADMG_BINDING_VAR_LAST_REPEL_LURE_USED), gSpecialVar_ItemId);
         RemoveUsedItem();
         if (CurrentBattlePyramidLocation() == PYRAMID_LOCATION_NONE)
             DisplayItemMessage(taskId, FONT_NORMAL, gStringVar4, CloseItemMessage);
@@ -1012,6 +1017,8 @@ static void Task_UseRepel(u8 taskId)
 
 void ItemUseOutOfBattle_Lure(u8 taskId)
 {
+    ADMG_REQUIRE_VAR_SPAN(VAR_REPEL_STEP_COUNT, 1);
+
     if (LURE_STEP_COUNT == 0)
         gTasks[taskId].func = Task_StartUseLure;
     else if (CurrentBattlePyramidLocation() == PYRAMID_LOCATION_NONE)
@@ -1037,9 +1044,8 @@ static void Task_UseLure(u8 taskId)
     if (!IsSEPlaying())
     {
         VarSet(VAR_REPEL_STEP_COUNT, GetItemHoldEffectParam(gSpecialVar_ItemId) | REPEL_LURE_MASK);
-    #if I_VAR_LAST_REPEL_LURE_USED != 0
-        VarSet(I_VAR_LAST_REPEL_LURE_USED, gSpecialVar_ItemId);
-    #endif
+        if (ADMG_GetFeatureBinding(ADMG_BINDING_VAR_LAST_REPEL_LURE_USED) != 0)
+            VarSet(ADMG_GetFeatureBinding(ADMG_BINDING_VAR_LAST_REPEL_LURE_USED), gSpecialVar_ItemId);
         RemoveUsedItem();
         if (CurrentBattlePyramidLocation() == PYRAMID_LOCATION_NONE)
             DisplayItemMessage(taskId, FONT_NORMAL, gStringVar4, CloseItemMessage);
@@ -1089,7 +1095,7 @@ void Task_UseDigEscapeRopeOnField(u8 taskId)
 static void ItemUseOnFieldCB_EscapeRope(u8 taskId)
 {
     Overworld_ResetStateAfterDigEscRope();
-    if (I_KEY_ESCAPE_ROPE < GEN_8)
+    if (I_KEY_ESCAPE_ROPE < GEN_8) // Consume Escape Rope only when I_KEY_ESCAPE_ROPE selects a generation before Gen 8
         RemoveBagItem(gSpecialVar_ItemId, 1);
 
     CopyItemName(gSpecialVar_ItemId, gStringVar2);
@@ -1145,7 +1151,7 @@ static u32 GetBallThrowableState(void)
         return BALL_THROW_UNABLE_NO_ROOM;
     else if (GetConfig(B_SEMI_INVULNERABLE_CATCH) >= GEN_4 &&  IsSemiInvulnerable(GetCatchingBattler(), CHECK_ALL))
         return BALL_THROW_UNABLE_SEMI_INVULNERABLE;
-    else if (FlagGet(WE_FLAG_NO_CATCHING) || !IsAllowedToUseBag())
+    else if (FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_WE_FLAG_NO_CATCHING)) || !IsAllowedToUseBag())
         return BALL_THROW_UNABLE_DISABLED_FLAG;
     else if (OneTypeChallengeCaptureBlocked)
         return BALL_THROW_UNABLE_ONE_TYPE;
@@ -1201,7 +1207,7 @@ void ItemUseInBattle_PartyMenuChooseMove(u8 taskId)
 static bool32 IteamHealsMonVolatile(enum BattlerId battler, enum Item itemId)
 {
     const u8 *effect = GetItemEffect(itemId);
-    if (effect[3] & ITEM3_STATUS_ALL)
+    if (effect[3] == ITEM3_STATUS_ALL)
         return (gBattleMons[battler].volatiles.infatuation || gBattleMons[battler].volatiles.confusionTimer > 0);
     else if (effect[0] & ITEM0_INFATUATION)
         return gBattleMons[battler].volatiles.infatuation;
@@ -1562,38 +1568,37 @@ void ItemUseOutOfBattle_GBPlayer(u8 taskId)
 
 static bool32 IsValidLocationForVsSeeker(void)
 {
-    u16 mapGroup = gSaveBlock1Ptr->location.mapGroup;
-    u16 mapNum = gSaveBlock1Ptr->location.mapNum;
+    u32 mapGroup = MAP_GROUP(gSaveBlock1Ptr->location.mapId);
+    u32 mapNum = MAP_NUM(gSaveBlock1Ptr->location.mapId);
     enum MapType mapType = gMapHeader.mapType;
 
     typedef struct {
-        u16 mapGroup;
-        u16 mapNum;
+        MapId mapId;
     } Location;
 
     u32 i;
     Location validIndoorLocations[] =
     {
-        { MAP_GROUP(MAP_MT_PYRE_SUMMIT),           MAP_NUM(MAP_MT_PYRE_SUMMIT) },
-        { MAP_GROUP(MAP_SAFARI_ZONE_NORTH),        MAP_NUM(MAP_SAFARI_ZONE_NORTH) },
-        { MAP_GROUP(MAP_SAFARI_ZONE_NORTHEAST),    MAP_NUM(MAP_SAFARI_ZONE_NORTHEAST) },
-        { MAP_GROUP(MAP_SAFARI_ZONE_NORTHWEST),    MAP_NUM(MAP_SAFARI_ZONE_NORTHWEST) },
-        { MAP_GROUP(MAP_SAFARI_ZONE_SOUTH),        MAP_NUM(MAP_SAFARI_ZONE_SOUTH) },
-        { MAP_GROUP(MAP_SAFARI_ZONE_SOUTHEAST),    MAP_NUM(MAP_SAFARI_ZONE_SOUTHEAST) },
-        { MAP_GROUP(MAP_SAFARI_ZONE_SOUTHWEST),    MAP_NUM(MAP_SAFARI_ZONE_SOUTHWEST) },
-        { MAP_GROUP(MAP_SKY_PILLAR_TOP),           MAP_NUM(MAP_SKY_PILLAR_TOP) },
-        { MAP_GROUP(MAP_SOUTHERN_ISLAND_EXTERIOR), MAP_NUM(MAP_SOUTHERN_ISLAND_EXTERIOR) },
-        { MAP_GROUP(MAP_SOUTHERN_ISLAND_INTERIOR), MAP_NUM(MAP_SOUTHERN_ISLAND_INTERIOR) },
-        { MAP_GROUP(MAP_RUSTBORO_CITY_GYM),        MAP_NUM(MAP_RUSTBORO_CITY_GYM) },
-        { MAP_GROUP(MAP_DEWFORD_TOWN_GYM),         MAP_NUM(MAP_DEWFORD_TOWN_GYM) },
-        { MAP_GROUP(MAP_MAUVILLE_CITY_GYM),        MAP_NUM(MAP_MAUVILLE_CITY_GYM) },
-        { MAP_GROUP(MAP_LAVARIDGE_TOWN_GYM_1F),    MAP_NUM(MAP_LAVARIDGE_TOWN_GYM_1F) },
-        { MAP_GROUP(MAP_LAVARIDGE_TOWN_GYM_B1F),   MAP_NUM(MAP_LAVARIDGE_TOWN_GYM_B1F) },
-        { MAP_GROUP(MAP_PETALBURG_CITY_GYM),       MAP_NUM(MAP_PETALBURG_CITY_GYM) },
-        { MAP_GROUP(MAP_FORTREE_CITY_GYM),         MAP_NUM(MAP_FORTREE_CITY_GYM) },
-        { MAP_GROUP(MAP_MOSSDEEP_CITY_GYM),        MAP_NUM(MAP_MOSSDEEP_CITY_GYM) },
-        { MAP_GROUP(MAP_SOOTOPOLIS_CITY_GYM_1F),   MAP_NUM(MAP_SOOTOPOLIS_CITY_GYM_1F) },
-        { MAP_GROUP(MAP_SOOTOPOLIS_CITY_GYM_B1F),  MAP_NUM(MAP_SOOTOPOLIS_CITY_GYM_B1F) },
+        { MAP_MT_PYRE_SUMMIT },
+        { MAP_SAFARI_ZONE_NORTH },
+        { MAP_SAFARI_ZONE_NORTHEAST },
+        { MAP_SAFARI_ZONE_NORTHWEST },
+        { MAP_SAFARI_ZONE_SOUTH },
+        { MAP_SAFARI_ZONE_SOUTHEAST },
+        { MAP_SAFARI_ZONE_SOUTHWEST },
+        { MAP_SKY_PILLAR_TOP },
+        { MAP_SOUTHERN_ISLAND_EXTERIOR },
+        { MAP_SOUTHERN_ISLAND_INTERIOR },
+        { MAP_RUSTBORO_CITY_GYM },
+        { MAP_DEWFORD_TOWN_GYM },
+        { MAP_MAUVILLE_CITY_GYM },
+        { MAP_LAVARIDGE_TOWN_GYM_1F },
+        { MAP_LAVARIDGE_TOWN_GYM_B1F },
+        { MAP_PETALBURG_CITY_GYM },
+        { MAP_FORTREE_CITY_GYM },
+        { MAP_MOSSDEEP_CITY_GYM },
+        { MAP_SOOTOPOLIS_CITY_GYM_1F },
+        { MAP_SOOTOPOLIS_CITY_GYM_B1F },
     };
 
     if (IsMapTypeOutdoors(mapType))
@@ -1601,11 +1606,17 @@ static bool32 IsValidLocationForVsSeeker(void)
 
     for (i = 0; i < ARRAY_COUNT(validIndoorLocations); i++)
     {
-        if (mapNum == validIndoorLocations[i].mapNum && mapGroup == validIndoorLocations[i].mapGroup)
+        if (mapNum == MAP_NUM(validIndoorLocations[i].mapId) && mapGroup == MAP_GROUP(validIndoorLocations[i].mapId))
             return TRUE;
     }
 
     return FALSE;
+}
+
+// Apply the item's location rules to requests from ADMG_StartVsSeekerUse
+bool32 ADMG_IsValidLocationForVsSeeker(void)
+{
+    return IsValidLocationForVsSeeker();
 }
 
 void FieldUseFunc_VsSeeker(u8 taskId)

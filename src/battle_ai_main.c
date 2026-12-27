@@ -1,4 +1,10 @@
 #include "global.h"
+#include "admg_region.h"
+#include "admg_feature_bindings.h"
+#include "admg_trainer_actor.h"
+#include "admg_state.h"
+#include "admg_battle_ai.h"
+#include "admg_retention.h"
 #include "main.h"
 #include "malloc.h"
 #include "battle.h"
@@ -50,7 +56,8 @@ static struct ChosenAction ChooseMoveOrAction(enum BattlerId battler);
 static struct ChosenAction ChooseMoveOrAction_Singles(enum BattlerId battler);
 static struct ChosenAction ChooseMoveOrAction_Doubles(enum BattlerId battlerAtk);
 static struct ChosenAction ChooseMoveOrAction_DoublesDeep(enum BattlerId battlerAtk);
-static inline void BattleAI_DoAIProcessing(struct AiThinkingStruct *aiThink, enum BattlerId battlerAtk, enum BattlerId battlerDef);
+static inline bool32 ShouldConsiderMoveForBattler(enum BattlerId battlerAi, enum BattlerId battlerDef, enum Move move);
+static inline void BattleAI_DoAIProcessing(struct AiThinkingStruct *aiThink, enum BattlerId battlerAtk, enum BattlerId battlerDef, u32 movesToConsider);
 static inline void BattleAI_DoAIProcessing_PredictedSwitchin(struct AiThinkingStruct *aiThink, struct AiLogicData *aiData, enum BattlerId battlerAtk, enum BattlerId battlerDef);
 static bool32 IsPinchBerryItemEffect(enum HoldEffect holdEffect);
 static bool32 DoesAbilityBenefitFromSunOrRain(enum BattlerId battler, enum Ability ability, u32 weather);
@@ -65,6 +72,7 @@ EWRAM_DATA AiMonChoiceFunc gDynamicAiMonChoiceFunc = NULL;
 
 // const rom data
 static s32 AI_CheckBadMove(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Move move, s32 score);
+ADMG_NATIVE_ENTRY s32 ADMG_ModAiFlagScore(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Move move, s32 score);
 static s32 AI_TryToFaint(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Move move, s32 score);
 static s32 AI_CheckViability(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Move move, s32 score);
 static s32 AI_ForceSetupFirstTurn(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Move move, s32 score);
@@ -123,28 +131,29 @@ static s32 (*const sBattleAiFuncTable[])(enum BattlerId, enum BattlerId, enum Mo
     [35] = NULL,                     // AI_FLAG_ITEM_OMNISCIENCE
     [36] = NULL,                     // AI_FLAG_MOVE_OMNISCIENCE
     [37] = NULL,                     // AI_FLAG_DEEP_PARTNER_THINKING
-    [38] = NULL,                     // Unused
-    [39] = NULL,                     // Unused
-    [40] = NULL,                     // Unused
-    [41] = NULL,                     // Unused
-    [42] = NULL,                     // Unused
-    [43] = NULL,                     // Unused
-    [44] = NULL,                     // Unused
-    [45] = NULL,                     // Unused
-    [46] = NULL,                     // Unused
-    [47] = NULL,                     // Unused
-    [48] = NULL,                     // Unused
-    [49] = NULL,                     // Unused
-    [50] = NULL,                     // Unused
-    [51] = NULL,                     // Unused
-    [52] = NULL,                     // Unused
-    [53] = NULL,                     // Unused
-    [54] = NULL,                     // Unused
-    [55] = NULL,                     // Unused
-    [56] = NULL,                     // Unused
-    [57] = NULL,                     // Unused
-    [58] = NULL,                     // Unused
-    [59] = NULL,                     // Unused
+    // Mod AI flags: ADMG_AI_FLAG_MOD_FIRST through ADMG_AI_FLAG_MOD_LAST
+    [38] = ADMG_ModAiFlagScore,
+    [39] = ADMG_ModAiFlagScore,
+    [40] = ADMG_ModAiFlagScore,
+    [41] = ADMG_ModAiFlagScore,
+    [42] = ADMG_ModAiFlagScore,
+    [43] = ADMG_ModAiFlagScore,
+    [44] = ADMG_ModAiFlagScore,
+    [45] = ADMG_ModAiFlagScore,
+    [46] = ADMG_ModAiFlagScore,
+    [47] = ADMG_ModAiFlagScore,
+    [48] = ADMG_ModAiFlagScore,
+    [49] = ADMG_ModAiFlagScore,
+    [50] = ADMG_ModAiFlagScore,
+    [51] = ADMG_ModAiFlagScore,
+    [52] = ADMG_ModAiFlagScore,
+    [53] = ADMG_ModAiFlagScore,
+    [54] = ADMG_ModAiFlagScore,
+    [55] = ADMG_ModAiFlagScore,
+    [56] = ADMG_ModAiFlagScore,
+    [57] = ADMG_ModAiFlagScore,
+    [58] = ADMG_ModAiFlagScore,
+    [59] = ADMG_ModAiFlagScore,
     [60] = AI_DynamicFunc,          // AI_FLAG_DYNAMIC_FUNC
     [61] = AI_Roaming,              // AI_FLAG_ROAMING
     [62] = AI_Safari,               // AI_FLAG_SAFARI
@@ -200,30 +209,41 @@ void BattleAI_SetupAIData(u8 defaultScoreMoves, enum BattlerId battler)
 
 void BattleAI_SetupItems(void)
 {
-    u8 *data = (u8 *)gBattleHistory;
-    u32 trainerId = TRAINER_BATTLE_PARAM.opponentA;
-    if (IsSpecialTrainer(trainerId))
-        trainerId = TRAINER_NONE;
-    const enum Item *items = GetTrainerItemsFromId(trainerId);
-
-    for (u32 i = 0; i < sizeof(struct BattleHistory); i++)
-        data[i] = 0;
-
-    // Items are allowed to use in ONLY trainer battles.
-    if (IsTrainerBattle()
-        && !HasAnyBattleFlags(BATTLE_TYPE_LINK | BATTLE_TYPE_SAFARI | BATTLE_TYPE_BATTLE_TOWER
-        | BATTLE_TYPE_EREADER_TRAINER | BATTLE_TYPE_SECRET_BASE | BATTLE_TYPE_FRONTIER
-        | BATTLE_TYPE_INGAME_PARTNER | BATTLE_TYPE_RECORDED_LINK))
+    if (gBattleHistory == NULL)
+    { ADMG_StateAccessRejected(0, __func__); return; }
+    if (!ADMG_TryValidateBattleTrainerActors(gBattleTypeFlags, TRAINER_BATTLE_PARAM.opponentA,
+            TRAINER_BATTLE_PARAM.opponentB, gPartnerTrainerId)) return;
+    struct BattleHistory *history = gBattleHistory;
+    u32 battleFlags = gBattleTypeFlags;
+    enum TrainerId opponentA = TRAINER_BATTLE_PARAM.opponentA, opponentB = TRAINER_BATTLE_PARAM.opponentB;
+    enum TrainerId partner = gPartnerTrainerId;
+    /* Preserve the original eligibility predicate. Excluded modes must not
+     * interpret opaque network/facility words as ordinary trainer rows. */
+    bool32 usesItems = (HasAnyBattleFlags(BATTLE_TYPE_TRAINER))
+        && !(gBattleTypeFlags & (BATTLE_TYPE_LINK | BATTLE_TYPE_SAFARI | BATTLE_TYPE_BATTLE_TOWER
+             | BATTLE_TYPE_EREADER_TRAINER | BATTLE_TYPE_SECRET_BASE | BATTLE_TYPE_FRONTIER
+             | BATTLE_TYPE_INGAME_PARTNER | BATTLE_TYPE_RECORDED_LINK));
+    enum Item admittedItems[MAX_TRAINER_ITEMS] = {0};
+    if (usesItems)
     {
-        for (u32 itemIndex = 0; itemIndex < MAX_TRAINER_ITEMS; itemIndex++)
-        {
-            if (items[itemIndex] != ITEM_NONE)
-            {
-                gBattleHistory->trainerItems[gBattleHistory->itemsNo] = items[itemIndex];
-                gBattleHistory->itemsNo++;
-            }
-        }
+        u64 generation = ADMG_BeginStateAccessCheck();
+        u32 trainerId = TRAINER_BATTLE_PARAM.opponentA;
+        if (IsSpecialTrainer(trainerId)) trainerId = TRAINER_NONE;
+        const enum Item *items = GetTrainerItemsFromId(trainerId);
+        if (items == NULL || !ADMG_EndStateAccessCheck(generation))
+        { if (items == NULL) ADMG_StateAccessRejected(trainerId, __func__); return; }
+        for (u32 item = 0; item < MAX_TRAINER_ITEMS; ++item) admittedItems[item] = items[item];
     }
+    if (gBattleHistory != history || gBattleTypeFlags != battleFlags
+     || TRAINER_BATTLE_PARAM.opponentA != opponentA || TRAINER_BATTLE_PARAM.opponentB != opponentB
+     || gPartnerTrainerId != partner)
+    { ADMG_StateAccessRejected(opponentA, __func__); return; }
+    u8 *data = (u8 *)history;
+    for (u32 byte = 0; byte < sizeof(struct BattleHistory); ++byte) data[byte] = 0;
+    if (usesItems)
+        for (u32 item = 0; item < MAX_TRAINER_ITEMS; ++item)
+            if (admittedItems[item] != ITEM_NONE)
+                gBattleHistory->trainerItems[gBattleHistory->itemsNo++] = admittedItems[item];
 }
 
 static u64 GetWildAiFlags(void)
@@ -242,22 +262,28 @@ static u64 GetWildAiFlags(void)
     if (avgLevel >= 80)
         flags |= AI_FLAG_HP_AWARE;
 
-    if (B_VAR_WILD_AI_FLAGS != 0 && VarGet(B_VAR_WILD_AI_FLAGS) != 0)
-        flags |= VarGet(B_VAR_WILD_AI_FLAGS);
+    if (ADMG_GetFeatureBinding(ADMG_BINDING_B_VAR_WILD_AI_FLAGS) != 0 && VarGet(ADMG_GetFeatureBinding(ADMG_BINDING_B_VAR_WILD_AI_FLAGS)) != 0)
+        flags |= VarGet(ADMG_GetFeatureBinding(ADMG_BINDING_B_VAR_WILD_AI_FLAGS));
 
     return flags;
 }
 
 static bool32 IsSmartBattle(void)
 {
+    if (gBattleTypeFlags & (BATTLE_TYPE_LINK | BATTLE_TYPE_RECORDED_LINK)
+     && !IsTowerLinkMulti()) return FALSE;
+
     if (IsSpecialTrainer(TRAINER_BATTLE_PARAM.opponentA))
         return FALSE; // Don't set flags for link battle unless Battle Tower link multi mode
 
     return BattleTypeHasAi() || IsWildMonSmart();
 }
 
-u64 GetAiFlags(u16 trainerId, enum BattlerId battler)
+u64 GetAiFlags(enum TrainerId trainerId, enum BattlerId battler)
 {
+    if ((u32)battler >= MAX_BATTLERS_COUNT)
+    { ADMG_StateAccessRejected((u32)battler, __func__); return 0; }
+
     u64 flags = 0;
 
     if (!IsSmartBattle())
@@ -309,59 +335,81 @@ u64 GetAiFlags(u16 trainerId, enum BattlerId battler)
 
 void BattleAI_SetupFlags(void)
 {
+    if (gAiThinkingStruct == NULL)
+    { ADMG_StateAccessRejected(0, __func__); return; }
+    if (!ADMG_TryValidateBattleTrainerActors(gBattleTypeFlags, TRAINER_BATTLE_PARAM.opponentA,
+            TRAINER_BATTLE_PARAM.opponentB, gPartnerTrainerId)) return;
+    struct AiThinkingStruct *thinking = gAiThinkingStruct;
+    u32 battleFlags = gBattleTypeFlags;
+    enum TrainerId opponentA = TRAINER_BATTLE_PARAM.opponentA, opponentB = TRAINER_BATTLE_PARAM.opponentB;
+    enum TrainerId partner = gPartnerTrainerId;
+    u64 generation = ADMG_BeginStateAccessCheck();
+    u64 admitted[MAX_BATTLERS_COUNT];
+    for (u32 battler = 0; battler < MAX_BATTLERS_COUNT; ++battler)
+        admitted[battler] = gAiThinkingStruct->aiFlags[battler];
+
     if (IsAiVsAiBattle())
-        gAiThinkingStruct->aiFlags[B_BATTLER_0] = GetAiFlags(gPartnerTrainerId, B_BATTLER_0);
+        admitted[B_BATTLER_0] = GetAiFlags(gPartnerTrainerId, B_BATTLER_0);
     else
-        gAiThinkingStruct->aiFlags[B_BATTLER_0] = 0; // player has no AI
+        admitted[B_BATTLER_0] = 0; // player has no AI
 
     if (DEBUG_OVERWORLD_MENU && gIsDebugBattle)
     {
-        gAiThinkingStruct->aiFlags[B_BATTLER_1] = gDebugAIFlags;
-        gAiThinkingStruct->aiFlags[B_BATTLER_3] = gDebugAIFlags;
-        return;
+        admitted[B_BATTLER_1] = gDebugAIFlags;
+        admitted[B_BATTLER_3] = gDebugAIFlags;
+        goto admg_publish;
     }
 
     if (IsWildMonSmart() && !HasAnyBattleFlags(BATTLE_TYPE_LINK | BATTLE_TYPE_TRAINER))
     {
         // smart wild AI
-        gAiThinkingStruct->aiFlags[B_BATTLER_1] = GetAiFlags(0xFFFF, B_BATTLER_1);
-        gAiThinkingStruct->aiFlags[B_BATTLER_3] = GetAiFlags(0xFFFF, B_BATTLER_3);
+        admitted[B_BATTLER_1] = GetAiFlags(0xFFFF, B_BATTLER_1);
+        admitted[B_BATTLER_3] = GetAiFlags(0xFFFF, B_BATTLER_3);
 
         // The check is here because wild natural enemies are not symmetrical.
-        if (WE_WILD_NATURAL_ENEMIES && IsDoubleBattle())
+        if (GetConfig(WE_WILD_NATURAL_ENEMIES) && IsDoubleBattle())
         {
             enum Species speciesLeft = GetMonData(&gParties[B_TRAINER_OPPONENT_A][0], MON_DATA_SPECIES);
             enum Species speciesRight = GetMonData(&gParties[B_TRAINER_OPPONENT_A][1], MON_DATA_SPECIES);
             if (IsNaturalEnemy(speciesLeft, speciesRight))
-                gAiThinkingStruct->aiFlags[B_BATTLER_1] |= AI_FLAG_ATTACKS_PARTNER;
+                admitted[B_BATTLER_1] |= AI_FLAG_ATTACKS_PARTNER;
             if (IsNaturalEnemy(speciesRight, speciesLeft))
-                gAiThinkingStruct->aiFlags[B_BATTLER_3] |= AI_FLAG_ATTACKS_PARTNER;
+                admitted[B_BATTLER_3] |= AI_FLAG_ATTACKS_PARTNER;
         }
     }
     else
     {
-        gAiThinkingStruct->aiFlags[B_BATTLER_1] = GetAiFlags(TRAINER_BATTLE_PARAM.opponentA, B_BATTLER_1);
+        admitted[B_BATTLER_1] = GetAiFlags(TRAINER_BATTLE_PARAM.opponentA, B_BATTLER_1);
         if ((TRAINER_BATTLE_PARAM.opponentB != 0) && (TRAINER_BATTLE_PARAM.opponentB != 0xFFFF))
-            gAiThinkingStruct->aiFlags[B_BATTLER_3] = GetAiFlags(TRAINER_BATTLE_PARAM.opponentB, B_BATTLER_3);
+            admitted[B_BATTLER_3] = GetAiFlags(TRAINER_BATTLE_PARAM.opponentB, B_BATTLER_3);
         else
-            gAiThinkingStruct->aiFlags[B_BATTLER_3] = gAiThinkingStruct->aiFlags[B_BATTLER_1];
+            admitted[B_BATTLER_3] = admitted[B_BATTLER_1];
     }
 
     if (HasAnyBattleFlags(BATTLE_TYPE_INGAME_PARTNER))
     {
-        gAiThinkingStruct->aiFlags[B_BATTLER_2] = GetAiFlags(gPartnerTrainerId, B_BATTLER_2);
+        admitted[B_BATTLER_2] = GetAiFlags(gPartnerTrainerId, B_BATTLER_2);
     }
     else if (IsDoubleBattle() && IsAiVsAiBattle())
     {
-        gAiThinkingStruct->aiFlags[B_BATTLER_2] = gAiThinkingStruct->aiFlags[B_BATTLER_0];
+        admitted[B_BATTLER_2] = admitted[B_BATTLER_0];
     }
     else // Assign ai flags for player for prediction
     {
         u64 aiFlags = GetAiFlags(TRAINER_BATTLE_PARAM.opponentA, B_BATTLER_1)
                     | GetAiFlags(TRAINER_BATTLE_PARAM.opponentB, B_BATTLER_3);
-        gAiThinkingStruct->aiFlags[B_BATTLER_2] = aiFlags;
-        gAiThinkingStruct->aiFlags[B_BATTLER_0] = aiFlags;
+        admitted[B_BATTLER_2] = aiFlags;
+        admitted[B_BATTLER_0] = aiFlags;
     }
+
+admg_publish:
+    if (!ADMG_EndStateAccessCheck(generation)) return;
+    if (gAiThinkingStruct != thinking || gBattleTypeFlags != battleFlags
+     || TRAINER_BATTLE_PARAM.opponentA != opponentA || TRAINER_BATTLE_PARAM.opponentB != opponentB
+     || gPartnerTrainerId != partner)
+    { ADMG_StateAccessRejected(opponentA, __func__); return; }
+    for (u32 battler = 0; battler < MAX_BATTLERS_COUNT; ++battler)
+        gAiThinkingStruct->aiFlags[battler] = admitted[battler];
 }
 
 bool32 BattlerChooseNonMoveAction(void)
@@ -925,6 +973,16 @@ static u32 PpStallReduction(enum Move move, enum BattlerId battlerAtk, enum Batt
 {
     if (move == MOVE_NONE)
         return 0;
+
+    bool32 hasStallMon = FALSE;
+    for (enum PartySlot partyIndex = PARTY_SLOT_0; partyIndex < PARTY_SIZE; partyIndex++)
+    {
+        if (gAiBattleData->playerStallMons[partyIndex] != 0)
+            hasStallMon = TRUE;
+    }
+    if (!hasStallMon)
+        return 0;
+
     u32 tempBattleMonIndex = 0;
     u32 totalStallValue = 0;
     u32 returnValue = 0;
@@ -974,6 +1032,15 @@ static void DoAIScoreProcessing(enum BattlerId battlerAtk, enum BattlerId battle
     else
         BattleAI_SetupAIData(0xF, battlerAtk);
 
+    // The answer is the same for every flag, so ask once per move
+    u32 movesToConsider = 0;
+    for (u32 moveIndex = 0; moveIndex < MAX_MON_MOVES; moveIndex++)
+    {
+        enum Move move = gBattleMons[battlerAtk].moves[moveIndex];
+        if (move != MOVE_NONE && ShouldConsiderMoveForBattler(battlerAtk, battlerDef, move))
+            movesToConsider |= 1u << moveIndex;
+    }
+
     while (flags != 0)
     {
         if (flags & 1)
@@ -981,7 +1048,7 @@ static void DoAIScoreProcessing(enum BattlerId battlerAtk, enum BattlerId battle
             if (IsBattlerPredictedToSwitch(battlerDef) && (gAiThinkingStruct->aiFlags[battlerAtk] & AI_FLAG_PREDICT_INCOMING_MON))
                 BattleAI_DoAIProcessing_PredictedSwitchin(gAiThinkingStruct, gAiLogicData, battlerAtk, battlerDef);
             else
-                BattleAI_DoAIProcessing(gAiThinkingStruct, battlerAtk, battlerDef);
+                BattleAI_DoAIProcessing(gAiThinkingStruct, battlerAtk, battlerDef, movesToConsider);
         }
         flags >>= (u64)1;
         gAiThinkingStruct->aiLogicId++;
@@ -1265,7 +1332,7 @@ static inline bool32 ShouldConsiderMoveForBattler(enum BattlerId battlerAi, enum
     return TRUE;
 }
 
-static inline void BattleAI_DoAIProcessing(struct AiThinkingStruct *aiThink, enum BattlerId battlerAtk, enum BattlerId battlerDef)
+static inline void BattleAI_DoAIProcessing(struct AiThinkingStruct *aiThink, enum BattlerId battlerAtk, enum BattlerId battlerDef, u32 movesToConsider)
 {
     do
     {
@@ -1277,7 +1344,7 @@ static inline void BattleAI_DoAIProcessing(struct AiThinkingStruct *aiThink, enu
         // There is no point in calculating scores for all 3 battlers(2 opponents + 1 ally) with certain moves.
         if (aiThink->moveConsidered != MOVE_NONE
           && aiThink->score[aiThink->movesetIndex] > 0
-          && ShouldConsiderMoveForBattler(battlerAtk, battlerDef, aiThink->moveConsidered))
+          && (movesToConsider & (1u << aiThink->movesetIndex)))
         {
             if (aiThink->aiLogicId < ARRAY_COUNT(sBattleAiFuncTable)
               && sBattleAiFuncTable[aiThink->aiLogicId] != NULL)
@@ -1495,7 +1562,7 @@ static s32 AI_CheckBadMove(enum BattlerId battlerAtk, enum BattlerId battlerDef,
 
     // Don't use moves that miss against already semi-invulnerable targets when we move first.
     if (!CanBreakThroughSemiInvulnerablity(battlerAtk, battlerDef, aiData->abilities[battlerAtk], aiData->abilities[battlerDef], move)
-     && moveEffect != EFFECT_SEMI_INVULNERABLE && AI_IsFaster(battlerAtk, battlerDef, move, predictedMove, CONSIDER_PRIORITY)
+     && !IsSemiInvulnerableTwoTurnEffect(moveEffect) && AI_IsFaster(battlerAtk, battlerDef, move, predictedMove, CONSIDER_PRIORITY)
      && abilityAtk != ABILITY_NO_GUARD && abilityDef != ABILITY_NO_GUARD)
     {
         RETURN_SCORE_MINUS(10);
@@ -1504,9 +1571,9 @@ static s32 AI_CheckBadMove(enum BattlerId battlerAtk, enum BattlerId battlerDef,
     // Don't use moves that miss if a faster foe is predicted to enter a semi-invulnerable state this turn.
     if (!IsSemiInvulnerable(battlerDef, CHECK_ALL)
      && IsMoveValid(predictedMove)
-     && (GetMoveEffect(predictedMove) == EFFECT_SEMI_INVULNERABLE || GetMoveEffect(predictedMove) == EFFECT_SKY_DROP)
+     && (IsSemiInvulnerableTwoTurnEffect(GetMoveEffect(predictedMove)) || GetMoveEffect(predictedMove) == EFFECT_SKY_DROP)
      && AI_IsSlower(battlerAtk, battlerDef, move, predictedMove, CONSIDER_PRIORITY)
-     && moveEffect != EFFECT_SEMI_INVULNERABLE
+     && !IsSemiInvulnerableTwoTurnEffect(moveEffect)
      && aiData->holdEffects[battlerDef] != HOLD_EFFECT_POWER_HERB)
     {
         if (!BreaksThroughSemiInvulnerableState(battlerAtk, battlerDef, abilityAtk, abilityDef, move, GetTwoTurnMoveSemiInvulnerability(predictedMove)))
@@ -1519,7 +1586,7 @@ static s32 AI_CheckBadMove(enum BattlerId battlerAtk, enum BattlerId battlerDef,
         if (IsTwoTurnNotSemiInvulnerableMove(battlerAtk, move))
             RETURN_SCORE_MINUS(10);
 
-        if (moveEffect == EFFECT_SEMI_INVULNERABLE && aiData->holdEffects[battlerAtk] != HOLD_EFFECT_POWER_HERB)
+        if (IsSemiInvulnerableTwoTurnEffect(moveEffect) && aiData->holdEffects[battlerAtk] != HOLD_EFFECT_POWER_HERB)
         {
             if (abilityAtk == ABILITY_NO_GUARD || abilityDef == ABILITY_NO_GUARD)
                 RETURN_SCORE_MINUS(10);
@@ -2093,7 +2160,7 @@ static s32 AI_CheckBadMove(enum BattlerId battlerAtk, enum BattlerId battlerDef,
         if (GetActiveGimmick(battlerDef) == GIMMICK_DYNAMAX)
             ADJUST_SCORE(-10);
         else if (gBattleMons[battlerDef].volatiles.disableTimer == 0
-            && (B_MENTAL_HERB < GEN_5 || aiData->holdEffects[battlerDef] != HOLD_EFFECT_MENTAL_HERB)
+            && (GetConfig(B_MENTAL_HERB) < GEN_5 || aiData->holdEffects[battlerDef] != HOLD_EFFECT_MENTAL_HERB)
             && !DoesPartnerHaveSameMoveEffect(GetPartnerBattler(battlerAtk), battlerDef, move, aiData->partnerMove))
         {
             if (AI_IsFaster(battlerAtk, battlerDef, move, predictedMove, CONSIDER_PRIORITY)) // Attacker should go first
@@ -2115,7 +2182,7 @@ static s32 AI_CheckBadMove(enum BattlerId battlerAtk, enum BattlerId battlerDef,
         if (GetActiveGimmick(battlerDef) == GIMMICK_DYNAMAX)
             ADJUST_SCORE(-10);
         else if (gBattleMons[battlerDef].volatiles.encoreTimer == 0
-            && (B_MENTAL_HERB < GEN_5 || aiData->holdEffects[battlerDef] != HOLD_EFFECT_MENTAL_HERB)
+            && (GetConfig(B_MENTAL_HERB) < GEN_5 || aiData->holdEffects[battlerDef] != HOLD_EFFECT_MENTAL_HERB)
             && !DoesPartnerHaveSameMoveEffect(GetPartnerBattler(battlerAtk), battlerDef, move, aiData->partnerMove))
         {
             if (AI_IsFaster(battlerAtk, battlerDef, move, predictedMove, CONSIDER_PRIORITY)) // Attacker should go first
@@ -2315,7 +2382,7 @@ static s32 AI_CheckBadMove(enum BattlerId battlerAtk, enum BattlerId battlerDef,
             ADJUST_SCORE(-10);
             break;
         }
-        if (B_MENTAL_HERB >= GEN_5 && aiData->holdEffects[battlerDef] == HOLD_EFFECT_MENTAL_HERB)
+        if (GetConfig(B_MENTAL_HERB) >= GEN_5 && aiData->holdEffects[battlerDef] == HOLD_EFFECT_MENTAL_HERB)
             ADJUST_SCORE(-6);
         break;
     case EFFECT_MEMENTO:
@@ -3443,8 +3510,8 @@ static s32 AI_DoubleBattle(enum BattlerId battlerAtk, enum BattlerId battlerDef,
     // ally data
     enum BattlerId battlerAtkPartner = GetPartnerBattler(battlerAtk);
     struct AiLogicData *aiData = gAiLogicData;
-    enum Ability atkPartnerAbility = aiData->abilities[GetPartnerBattler(battlerAtk)];
-    enum HoldEffect atkPartnerHoldEffect = aiData->holdEffects[GetPartnerBattler(battlerAtk)];
+    enum Ability atkPartnerAbility = aiData->abilities[battlerAtkPartner];
+    enum HoldEffect atkPartnerHoldEffect = aiData->holdEffects[battlerAtkPartner];
     enum BattleMoveEffects partnerEffect = GetMoveEffect(aiData->partnerMove);
     bool32 partnerProtecting = IsAllyProtectingFromMove(battlerAtk, move, aiData->partnerMove) && !MoveIgnoresProtect(move);
     bool32 partnerHasBadAbility = (gAbilitiesInfo[atkPartnerAbility].aiRating < 0);
@@ -4307,7 +4374,7 @@ static enum MoveComparisonResult CompareMoveSpeeds(enum BattlerId battlerAtk, en
     return MOVE_NEUTRAL_COMPARISON;
 }
 
-static enum MoveComparisonResult CompareGuaranteeFaintTarget(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum MoveSlot moveSlot1, enum MoveSlot moveSlot2, u16 *moves)
+static enum MoveComparisonResult CompareGuaranteeFaintTarget(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum MoveSlot moveSlot1, enum MoveSlot moveSlot2, enum Move *moves)
 {
     s32 dmg1, dmg2;
     bool32 guarantee1, guarantee2;
@@ -4656,9 +4723,9 @@ static s32 AI_CalcMoveEffectScore(enum BattlerId battlerAtk, enum BattlerId batt
         ADJUST_SCORE(10);
 
     // don't get baited into encore
-    if (gBattleMoveEffects[moveEffect].encourageEncore
+    if (GetBattleMoveEffectInfo(moveEffect)->encourageEncore
      && HasBattlerSideMoveWithEffect(battlerDef, EFFECT_ENCORE)
-     && (B_MENTAL_HERB < GEN_5 || aiData->holdEffects[battlerAtk] != HOLD_EFFECT_MENTAL_HERB))
+     && (GetConfig(B_MENTAL_HERB) < GEN_5 || aiData->holdEffects[battlerAtk] != HOLD_EFFECT_MENTAL_HERB))
      {
         enum BattlerId partnerDef = GetPartnerBattler(battlerDef);
         if (!AI_IsAbilityOnSide(battlerAtk, ABILITY_AROMA_VEIL)
@@ -5046,7 +5113,7 @@ static s32 AI_CalcMoveEffectScore(enum BattlerId battlerAtk, enum BattlerId batt
             break;
         else if (gBattleMons[battlerDef].volatiles.disableTimer == 0
         && (aiData->lastUsedMove[battlerDef] != MOVE_NONE)
-        && (B_MENTAL_HERB < GEN_5 || aiData->holdEffects[battlerDef] != HOLD_EFFECT_MENTAL_HERB)
+        && (GetConfig(B_MENTAL_HERB) < GEN_5 || aiData->holdEffects[battlerDef] != HOLD_EFFECT_MENTAL_HERB)
         && (AI_IsFaster(battlerAtk, battlerDef, move, predictedMove, CONSIDER_PRIORITY)))
         {
             if (CanTargetMoveFaintAi(aiData->lastUsedMove[battlerDef], battlerDef, battlerAtk, 1))
@@ -5058,7 +5125,7 @@ static s32 AI_CalcMoveEffectScore(enum BattlerId battlerAtk, enum BattlerId batt
         if (GetActiveGimmick(battlerDef) == GIMMICK_DYNAMAX)
             break;
 
-        bool32 encourage = gBattleMoveEffects[GetMoveEffect(aiData->lastUsedMove[battlerDef])].encourageEncore;
+        bool32 encourage = GetBattleMoveEffectInfo(GetMoveEffect(aiData->lastUsedMove[battlerDef]))->encourageEncore;
 
         switch (GetMoveNonVolatileStatus(aiData->lastUsedMove[battlerDef]))
         {
@@ -5070,7 +5137,7 @@ static s32 AI_CalcMoveEffectScore(enum BattlerId battlerAtk, enum BattlerId batt
             break;
         }
         if (gBattleMons[battlerDef].volatiles.encoreTimer == 0
-         && (B_MENTAL_HERB < GEN_5 || aiData->holdEffects[battlerDef] != HOLD_EFFECT_MENTAL_HERB)
+         && (GetConfig(B_MENTAL_HERB) < GEN_5 || aiData->holdEffects[battlerDef] != HOLD_EFFECT_MENTAL_HERB)
          && (encourage))
             ADJUST_SCORE(BEST_EFFECT);
         break;
@@ -5258,7 +5325,7 @@ static s32 AI_CalcMoveEffectScore(enum BattlerId battlerAtk, enum BattlerId batt
             if ((AI_IsFaster(battlerAtk, battlerDef, move, predictedMove, CONSIDER_PRIORITY))
              && (IsExplosionMove(incomingMove) || predictedEffect == EFFECT_PROTECT))
                 ADJUST_SCORE(GOOD_EFFECT);
-            else if (predictedEffect == EFFECT_SEMI_INVULNERABLE && !IsSemiInvulnerable(battlerDef, CHECK_ALL))
+            else if (IsSemiInvulnerableTwoTurnEffect(predictedEffect) && !IsSemiInvulnerable(battlerDef, CHECK_ALL))
                 ADJUST_SCORE(GOOD_EFFECT);
         }
         break;
@@ -5994,7 +6061,7 @@ static s32 AI_CalcMoveEffectScore(enum BattlerId battlerAtk, enum BattlerId batt
         {
             bool32 canSteal = FALSE;
 
-            if (B_TRAINERS_KNOCK_OFF_ITEMS == TRUE)
+            if (GetConfig(B_TRAINERS_KNOCK_OFF_ITEMS) == TRUE)
                 canSteal = TRUE;
 
             if (HasAnyBattleFlags(BATTLE_TYPE_FRONTIER) || IsOnPlayerSide(battlerAtk))
@@ -6058,6 +6125,9 @@ static s32 AI_CalcAdditionalEffectScore(enum BattlerId battlerAtk, enum BattlerI
     enum Move incomingMove = GetIncomingMove(battlerAtk, battlerDef, aiData);
     u32 additionalEffectCount = GetMoveAdditionalEffectCount(move);
     enum Move defBestMoves[MAX_MON_MOVES] = {MOVE_NONE};
+
+    if (additionalEffectCount == 0)
+        return score;
 
     // Set battlerDef best dmg moves
     GetBestDmgMovesFromBattler(battlerDef, battlerAtk, AI_DEFENDING, defBestMoves);
@@ -7093,7 +7163,7 @@ static s32 AI_Safari(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum 
 // First battle logic
 static s32 AI_FirstBattle(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Move move, s32 score)
 {
-    if (!IS_FRLG && GetHealthPercentage(battlerDef) <= 20)
+    if (!ADMG_IsFrlgContext() && GetHealthPercentage(battlerDef) <= 20)
         AI_Flee();
 
     return score;
@@ -7131,6 +7201,11 @@ static s32 AI_DynamicFunc(enum BattlerId battlerAtk, enum BattlerId battlerDef, 
     return score;
 }
 
+ADMG_NATIVE_ENTRY s32 ADMG_ModAiFlagScore(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Move move, s32 score)
+{
+    return score;
+}
+
 void ScriptSetDynamicAiFunc(struct ScriptContext *ctx)
 {
     Script_RequestEffects(SCREFF_V1);
@@ -7161,3 +7236,36 @@ void ResetDynamicAiFunctions(void)
     gDynamicAiSwitchFunc = NULL;
     gDynamicAiMonChoiceFunc = NULL;
 }
+
+ADMG_NATIVE_ENTRY ADMG_Word ADMG_SetDynamicAiScoreFunc(ADMG_Word func)
+{
+    if (gMain.inBattle || (func != 0 && (func & 1) == 0))
+        return FALSE;
+    sDynamicAiFunc = (AiScoreFunc)func;
+    return TRUE;
+}
+
+ADMG_NATIVE_ENTRY ADMG_Word ADMG_SetDynamicAiSwitchFunc(ADMG_Word func)
+{
+    if (gMain.inBattle || (func != 0 && (func & 1) == 0))
+        return FALSE;
+    gDynamicAiSwitchFunc = (AiSwitchFunc)func;
+    return TRUE;
+}
+
+ADMG_NATIVE_ENTRY ADMG_Word ADMG_GetDynamicAiScoreFunc(void)
+{
+    return (ADMG_Word)sDynamicAiFunc;
+}
+
+ADMG_NATIVE_ENTRY ADMG_Word ADMG_GetDynamicAiSwitchFunc(void)
+{
+    return (ADMG_Word)gDynamicAiSwitchFunc;
+}
+
+ADMG_RETAIN_FUNCTION(ADMG_SetDynamicAiScoreFunc);
+ADMG_RETAIN_FUNCTION(ADMG_SetDynamicAiSwitchFunc);
+ADMG_RETAIN_FUNCTION(ADMG_GetDynamicAiScoreFunc);
+ADMG_RETAIN_FUNCTION(ADMG_GetDynamicAiSwitchFunc);
+ADMG_RETAIN_FUNCTION(ResetDynamicAiFunctions);
+ADMG_RETAIN_FUNCTION(ADMG_ModAiFlagScore);

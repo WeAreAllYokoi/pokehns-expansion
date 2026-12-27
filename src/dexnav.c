@@ -1,4 +1,10 @@
 #include "global.h"
+#include "admg_feature_policies.h"
+#include "admg_feature_state.h"
+#include "admg_registry.h"
+#include "admg_retention.h"
+#include "admg_feature_bindings.h"
+#include "type_icon_anim.h"
 #include "battle_main.h"
 #include "battle_setup.h"
 #include "bg.h"
@@ -7,6 +13,7 @@
 #include "decompress.h"
 #include "dexnav.h"
 #include "event_data.h"
+#include "admg_state.h"
 #include "event_object_movement.h"
 #include "event_scripts.h"
 #include "field_effect.h"
@@ -118,6 +125,7 @@ struct DexNavSearch
 struct DexNavGUI
 {
     MainCallback savedCallback;
+    bool8 admgOwnedReturn;
     u8 state;
     u8 cursorSpriteId;
     enum Species landSpecies[NUM_LAND_MONS_ENCOUNTER_SLOTS];
@@ -137,6 +145,10 @@ EWRAM_DATA static struct DexNavSearch *sDexNavSearchDataPtr = NULL;
 EWRAM_DATA static struct DexNavGUI *sDexNavUiDataPtr = NULL;
 EWRAM_DATA static u8 *sBg1TilemapBuffer = NULL;
 EWRAM_DATA enum Species gDexNavSpecies = SPECIES_NONE;
+EWRAM_DATA static u32 sADMG_DexNavSearchResult = ADMG_DEXNAV_SEARCH_IDLE;
+EWRAM_DATA static u32 sADMG_DexNavGuiResult = ADMG_DEXNAV_GUI_PENDING;
+EWRAM_DATA static u32 sADMG_DexNavGuiExitSpecies = SPECIES_NONE;
+EWRAM_DATA static u32 sADMG_DexNavGuiExitEnvironment = ENCOUNTER_TYPE_LAND;
 
 //// Function Declarations
 //GUI
@@ -145,7 +157,7 @@ static void Task_DexNavMain(u8 taskId);
 static void PrintCurrentSpeciesInfo(void);
 // SEARCH
 static bool8 TryStartHiddenMonFieldEffect(enum EncounterType environment, u8 xSize, u8 ySize, bool8 smallScan);
-static void DexNavGenerateMoveset(enum Species species, u8 searchLevel, u8 encounterLevel, u16 *moveDst);
+static void DexNavGenerateMoveset(enum Species species, u8 searchLevel, u8 encounterLevel, enum Move *moveDst);
 static enum Item DexNavGenerateHeldItem(enum Species species, u8 searchLevel);
 static u8 DexNavGetAbilityNum(enum Species species, u8 searchLevel);
 static u8 DexNavGeneratePotential(u8 searchLevel);
@@ -780,13 +792,7 @@ static void LoadSearchIconData(void)
 
 static u8 GetSearchLevel(enum Species species)
 {
-    u8 searchLevel;
-#if USE_DEXNAV_SEARCH_LEVELS == TRUE
-    searchLevel = gSaveBlock3Ptr->dexNavSearchLevels[species];
-#else
-    searchLevel = 0;
-#endif
-    return searchLevel;
+    return ADMG_GetEffectiveDexNavSearchLevel(species);
 }
 
 static void SetUpDexNavSearch(void)
@@ -831,20 +837,23 @@ static void SetUpDexNavSearch(void)
 static void DexNavSearchBail(const u8 *script)
 {
     TRY_FREE_AND_SET_NULL(sDexNavSearchDataPtr);
-    FlagClear(DN_FLAG_SEARCHING);
+    FlagClear(ADMG_GetFeatureBinding(ADMG_BINDING_DN_FLAG_SEARCHING));
     FreeMonIconPalettes();
     ScriptContext_SetupScript(script);
 }
 
-static bool8 InitDexNavSearch(enum Species species, u32 environment)
+static __attribute__((noipa)) bool8 InitDexNavSearch(enum Species species, u32 environment)
 {
+    if (!ADMG_DexNavEnabled())
+        return FALSE;
     sDexNavSearchDataPtr = AllocZeroed(sizeof(struct DexNavSearch));
     if (sDexNavSearchDataPtr == NULL)
     {
+        sADMG_DexNavSearchResult = ADMG_DEXNAV_SEARCH_ALLOCATION_FAILED;
         DexNavSearchBail(EventScript_NotFoundNearby);
         return TRUE;
     }
-    FlagSet(DN_FLAG_SEARCHING);
+    FlagSet(ADMG_GetFeatureBinding(ADMG_BINDING_DN_FLAG_SEARCHING));
 
     // assign non-objects to struct
     sDexNavSearchDataPtr->species = species;
@@ -854,12 +863,14 @@ static bool8 InitDexNavSearch(enum Species species, u32 environment)
 
     if (GetFlashLevel() > 0)
     {
+        sADMG_DexNavSearchResult = ADMG_DEXNAV_SEARCH_TOO_DARK;
         DexNavSearchBail(EventScript_TooDark);
         return TRUE;
     }
 
     if (sDexNavSearchDataPtr->monLevel == MON_LEVEL_NONEXISTENT || !TryStartHiddenMonFieldEffect(sDexNavSearchDataPtr->environment, 12, 12, FALSE))
     {
+        sADMG_DexNavSearchResult = ADMG_DEXNAV_SEARCH_NOT_FOUND;
         DexNavSearchBail(EventScript_NotFoundNearby);
         return TRUE;
     }
@@ -948,38 +959,44 @@ static void RevealHiddenSearch(void)
 
 bool32 TryStartDexNavSearch(void)
 {
-    u16 val = VarGet(DN_VAR_SPECIES);
+    if (!ADMG_DexNavEnabled())
+        return FALSE;
+    u32 species = ADMG_GetDexNavRegisteredSpecies();
+    u32 environment = ADMG_GetDexNavRegisteredEnvironment();
 
-    if (FlagGet(DN_FLAG_SEARCHING) && sDexNavSearchDataPtr->hiddenSearch)
+    if (FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_DN_FLAG_SEARCHING)) && sDexNavSearchDataPtr != NULL && sDexNavSearchDataPtr->hiddenSearch)
     {
         RevealHiddenSearch();
         return FALSE;
     }
 
-    if (FlagGet(DN_FLAG_SEARCHING) || (val & DEXNAV_MASK_SPECIES) == SPECIES_NONE)
+    if (FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_DN_FLAG_SEARCHING)) || species == SPECIES_NONE
+     || !IsSpeciesIdValid(species) || environment > ENCOUNTER_TYPE_HIDDEN)
         return FALSE;
 
     HideMapNamePopUpWindow();
     ChangeBgY_ScreenOff(0, 0, 0);
     PlaySE(SE_DEX_SEARCH);
-    return InitDexNavSearch(val & DEXNAV_MASK_SPECIES, val >> 14);
+    return InitDexNavSearch(species, environment);
 }
 
 void EndDexNavSearch(void)
 {
-    if (!FlagGet(DN_FLAG_SEARCHING) || sDexNavSearchDataPtr == NULL)
+    if (!FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_DN_FLAG_SEARCHING)) || sDexNavSearchDataPtr == NULL)
         return;
     RemoveDexNavWindowAndGfx();
     FieldEffectStop(&gSprites[sDexNavSearchDataPtr->fldEffSpriteId], sDexNavSearchDataPtr->fldEffId);
     FREE_AND_SET_NULL(sDexNavSearchDataPtr);
-    FlagClear(DN_FLAG_SEARCHING);
+    FlagClear(ADMG_GetFeatureBinding(ADMG_BINDING_DN_FLAG_SEARCHING));
+    sADMG_DexNavSearchResult = ADMG_DEXNAV_SEARCH_CANCELLED;
 }
 
-static void EndDexNavSearchSetupScript(const u8 *script)
+static void EndDexNavSearchSetupScript(const u8 *script, u32 result)
 {
     gSaveBlock3Ptr->dexNavChain = 0;   //reset chain
     EndDexNavSearch();
     ScriptContext_SetupScript(script);
+    sADMG_DexNavSearchResult = result;
 }
 
 static u8 GetMovementProximityBySearchLevel(void)
@@ -1036,7 +1053,16 @@ static void RevealHiddenMon(void)
 
 bool32 OnStep_DexNavSearch(void)
 {
-    if (!FlagGet(DN_FLAG_SEARCHING) || sDexNavSearchDataPtr == NULL)
+    if (!ADMG_DexNavEnabled())
+    {
+        if (sDexNavSearchDataPtr != NULL)
+        {
+            EndDexNavSearch();
+            sADMG_DexNavSearchResult = ADMG_DEXNAV_SEARCH_DISABLED;
+        }
+        return FALSE;
+    }
+    if (!FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_DN_FLAG_SEARCHING)) || sDexNavSearchDataPtr == NULL)
         return FALSE;
 
     u32 frameCount = gMain.vblankCounter1 - sDexNavSearchDataPtr->startingTime;
@@ -1049,11 +1075,12 @@ bool32 OnStep_DexNavSearch(void)
         if (sDexNavSearchDataPtr->hiddenSearch)
         {
             EndDexNavSearch();
+            sADMG_DexNavSearchResult = ADMG_DEXNAV_SEARCH_LOST_SIGNAL;
             return FALSE;
         }
         else
         {
-            EndDexNavSearchSetupScript(EventScript_LostSignal);
+            EndDexNavSearchSetupScript(EventScript_LostSignal, ADMG_DEXNAV_SEARCH_LOST_SIGNAL);
             return TRUE;
         }
     }
@@ -1063,11 +1090,12 @@ bool32 OnStep_DexNavSearch(void)
         if (sDexNavSearchDataPtr->hiddenSearch)
         {
             EndDexNavSearch();
+            sADMG_DexNavSearchResult = ADMG_DEXNAV_SEARCH_MOVED_TOO_FAST;
             return FALSE;
         }
         else
         {
-            EndDexNavSearchSetupScript(EventScript_MovedTooFast);
+            EndDexNavSearchSetupScript(EventScript_MovedTooFast, ADMG_DEXNAV_SEARCH_MOVED_TOO_FAST);
             return TRUE;
         }
     }
@@ -1075,7 +1103,7 @@ bool32 OnStep_DexNavSearch(void)
     if (sDexNavSearchDataPtr->proximity <= SNEAKING_PROXIMITY && TestPlayerAvatarFlags(PLAYER_AVATAR_FLAG_DASH | PLAYER_AVATAR_FLAG_BIKE))
     { // running/biking too close
         //always do event script, even if player hasn't revealed a hidden mon. It's assumed they would be creeping towards it
-        EndDexNavSearchSetupScript(EventScript_MovedTooFast);
+        EndDexNavSearchSetupScript(EventScript_MovedTooFast, ADMG_DEXNAV_SEARCH_MOVED_TOO_FAST);
         return TRUE;
     }
 
@@ -1084,11 +1112,12 @@ bool32 OnStep_DexNavSearch(void)
         if (sDexNavSearchDataPtr->hiddenSearch)
         {
             EndDexNavSearch();
+            sADMG_DexNavSearchResult = ADMG_DEXNAV_SEARCH_TIMED_OUT;
             return FALSE;
         }
         else
         {
-            EndDexNavSearchSetupScript(EventScript_PokemonGotAway);
+            EndDexNavSearchSetupScript(EventScript_PokemonGotAway, ADMG_DEXNAV_SEARCH_TIMED_OUT);
             return TRUE;
         }
         return FALSE;
@@ -1100,9 +1129,9 @@ bool32 OnStep_DexNavSearch(void)
         CreateDexNavWildMon(sDexNavSearchDataPtr->species, sDexNavSearchDataPtr->potential, sDexNavSearchDataPtr->monLevel,
                             sDexNavSearchDataPtr->abilityNum, sDexNavSearchDataPtr->heldItem, sDexNavSearchDataPtr->moves);
 
+        EndDexNavSearch();
         ScriptContext_SetupScript(EventScript_StartDexNavBattle);
-        FREE_AND_SET_NULL(sDexNavSearchDataPtr);
-        FlagClear(DN_FLAG_SEARCHING);
+        sADMG_DexNavSearchResult = ADMG_DEXNAV_SEARCH_ENCOUNTER_READY;
         return TRUE;
     }
 
@@ -1121,7 +1150,7 @@ bool32 OnStep_DexNavSearch(void)
 
         if (!TryStartHiddenMonFieldEffect(sDexNavSearchDataPtr->environment, 10, 10, TRUE))
         {
-            EndDexNavSearchSetupScript(EventScript_PokemonGotAway);
+            EndDexNavSearchSetupScript(EventScript_PokemonGotAway, ADMG_DEXNAV_SEARCH_NOT_FOUND);
             return TRUE;
         }
 
@@ -1223,15 +1252,15 @@ static u8 DexNavTryGenerateMonLevel(enum Species species, enum EncounterType env
 static enum Move GetRandomEggMove(enum Species species)
 {
     u32 numEggMoves = 0;
-    const u16 *eggMoveLearnset = GetSpeciesEggMoves(species);
+    const enum Move *eggMoveLearnset = GetSpeciesEggMoves(species);
     for (u32 i = 0; eggMoveLearnset[i] != MOVE_UNAVAILABLE; i++)
         numEggMoves++;
 
-    enum Move result = *(const u16 *)(RandomElementArray(RNG_DEXNAV_RANDOM_EGG_MOVE, eggMoveLearnset, sizeof(u16), numEggMoves));
+    enum Move result = *(const enum Move *)(RandomElementArray(RNG_DEXNAV_RANDOM_EGG_MOVE, eggMoveLearnset, sizeof(*eggMoveLearnset), numEggMoves));
     return result;
 }
 
-static void DexNavGenerateMoveset(enum Species species, u8 searchLevel, u8 encounterLevel, u16 *moveDst)
+static void DexNavGenerateMoveset(enum Species species, u8 searchLevel, u8 encounterLevel, enum Move *moveDst)
 {
     bool8 genMove = FALSE;
     u16 randVal = Random() % 100;
@@ -1281,12 +1310,38 @@ static void DexNavGenerateMoveset(enum Species species, u8 searchLevel, u8 encou
         moveDst[0] = GetRandomEggMove(GetEggSpecies(species));
 }
 
+static u32 GetHeldItemChance(u8 searchLevel)
+{
+    if (searchLevel < 5)
+        return SEARCHLEVEL0_ITEM;
+    if (searchLevel < 10)
+        return SEARCHLEVEL5_ITEM;
+    if (searchLevel < 25)
+        return SEARCHLEVEL10_ITEM;
+    if (searchLevel < 50)
+        return SEARCHLEVEL25_ITEM;
+    if (searchLevel < 100)
+        return SEARCHLEVEL50_ITEM;
+    return SEARCHLEVEL100_ITEM;
+}
+
 static enum Item DexNavGenerateHeldItem(enum Species species, u8 searchLevel)
 {
+    u32 chance = GetHeldItemChance(searchLevel);
     u16 randVal = Random() % 100;
     u8 searchLevelInfluence = searchLevel >> 1;
     enum Item item1 = gSpeciesInfo[species].itemCommon;
     enum Item item2 = gSpeciesInfo[species].itemRare;
+
+    if (chance != DEXNAV_ITEM_CHANCE_ORIGINAL)
+    {
+        if (randVal >= chance)
+            return ITEM_NONE;
+        if (item1 == ITEM_NONE || item2 == ITEM_NONE)
+            return item1 != ITEM_NONE ? item1 : item2;
+        // With two items, the rare one is the same share of the items held as in the rule below
+        return (Random() % min(100, 50 + searchLevelInfluence + 5 + searchLevel) > 5 + searchLevelInfluence) ? item1 : item2;
+    }
 
     // if both are the same, 100% to hold
     if (item1 == item2)
@@ -1309,6 +1364,8 @@ static enum Item DexNavGenerateHeldItem(enum Species species, u8 searchLevel)
     return ITEM_NONE;
 }
 
+// Read the SEARCHLEVEL*_ABILITYCHANCE percentages at runtime
+// A zero chance already fails the random check, so it needs no separate compile-time branch
 static u8 DexNavGetAbilityNum(enum Species species, u8 searchLevel)
 {
     bool8 genAbility = FALSE;
@@ -1317,45 +1374,33 @@ static u8 DexNavGetAbilityNum(enum Species species, u8 searchLevel)
 
     if (searchLevel < 5)
     {
-        #if (SEARCHLEVEL0_ABILITYCHANCE != 0)
         if (randVal < SEARCHLEVEL0_ABILITYCHANCE)
             genAbility = TRUE;
-        #endif
     }
     else if (searchLevel < 10)
     {
-        #if (SEARCHLEVEL5_ABILITYCHANCE != 0)
         if (randVal < SEARCHLEVEL5_ABILITYCHANCE)
             genAbility = TRUE;
-        #endif
     }
     else if (searchLevel < 25)
     {
-        #if (SEARCHLEVEL10_ABILITYCHANCE != 0)
         if (randVal < SEARCHLEVEL10_ABILITYCHANCE)
             genAbility = TRUE;
-        #endif
     }
     else if (searchLevel < 50)
     {
-        #if (SEARCHLEVEL25_ABILITYCHANCE != 0)
         if (randVal < SEARCHLEVEL25_ABILITYCHANCE)
             genAbility = TRUE;
-        #endif
     }
     else if (searchLevel < 100)
     {
-        #if (SEARCHLEVEL50_ABILITYCHANCE != 0)
         if (randVal < SEARCHLEVEL50_ABILITYCHANCE)
             genAbility = TRUE;
-        #endif
     }
     else
     {
-        #if (SEARCHLEVEL100_ABILITYCHANCE != 0)
         if (randVal < SEARCHLEVEL100_ABILITYCHANCE)
             genAbility = TRUE;
-        #endif
     }
 
     if (genAbility
@@ -1814,8 +1859,8 @@ static void DexNav_InitWindows(void)
 
 static void DexNavGuiFreeResources(void)
 {
-    Free(sDexNavUiDataPtr);
-    Free(sBg1TilemapBuffer);
+    FREE_AND_SET_NULL(sDexNavUiDataPtr);
+    FREE_AND_SET_NULL(sBg1TilemapBuffer);
     FreeAllWindowBuffers();
 }
 
@@ -1835,20 +1880,27 @@ static void CB1_DexNavSearchCallback(void)
 
 static void Task_DexNavExitAndSearch(u8 taskId)
 {
+    MainCallback returnCallback = sDexNavUiDataPtr->admgOwnedReturn ? sDexNavUiDataPtr->savedCallback : CB2_ReturnToField;
+    sADMG_DexNavGuiResult = ADMG_DEXNAV_GUI_SEARCH_SELECTED;
+    sADMG_DexNavGuiExitSpecies = gSpecialVar_0x8000;
+    sADMG_DexNavGuiExitEnvironment = gSpecialVar_0x8001;
     DespawnAllOverworldWildEncounters(OWE_GENERATED, 0);
     DexNavGuiFreeResources();
     DestroyTask(taskId);
     SetMainCallback1(CB1_DexNavSearchCallback);
-    SetMainCallback2(CB2_ReturnToField);
+    SetMainCallback2(returnCallback);
 }
 
 static void Task_DexNavFadeAndExit(u8 taskId)
 {
     if (!gPaletteFade.active)
     {
-        SetMainCallback2(sDexNavUiDataPtr->savedCallback);
+        MainCallback returnCallback = sDexNavUiDataPtr->savedCallback;
+        if (sADMG_DexNavGuiResult == ADMG_DEXNAV_GUI_PENDING)
+            sADMG_DexNavGuiResult = ADMG_DEXNAV_GUI_CLOSED;
         DexNavGuiFreeResources();
         DestroyTask(taskId);
+        SetMainCallback2(returnCallback);
     }
 }
 
@@ -1957,7 +2009,7 @@ static void DexNavLoadEncounterData(void)
 
 static void TryDrawIconInSlot(enum Species species, s16 x, s16 y)
 {
-    if (species == SPECIES_NONE || species > NUM_SPECIES)
+    if (species == SPECIES_NONE || !IsSpeciesIdValid(species))
         CreateNoDataIcon(x, y);   //'X' in slot
     else if (!GetSetPokedexFlag(SpeciesToNationalPokedexNum(species), FLAG_GET_SEEN))
         CreateMonIcon(SPECIES_NONE, SpriteCB_MonIcon, x, y, 0, 0xFFFFFFFF); //question mark
@@ -1993,9 +2045,9 @@ static void DrawSpeciesIcons(void)
         species = sDexNavUiDataPtr->hiddenSpecies[i];
         x = ROW_HIDDEN_ICON_X + 24 * i;
         y = ROW_HIDDEN_ICON_Y;
-        if (FlagGet(DN_FLAG_DETECTOR_MODE))
+        if (FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_DN_FLAG_DETECTOR_MODE)))
             TryDrawIconInSlot(species, x, y);
-       else if (species == SPECIES_NONE || species > NUM_SPECIES)
+       else if (species == SPECIES_NONE || !IsSpeciesIdValid(species))
             CreateNoDataIcon(x, y);
         else
             CreateMonIcon(SPECIES_NONE, SpriteCB_MonIcon, x, y, 0, 0xFFFFFFFF); //question mark if detector mode inactive
@@ -2018,7 +2070,7 @@ static enum Species DexNavGetSpecies(void)
         species = sDexNavUiDataPtr->landSpecies[sDexNavUiDataPtr->cursorCol + COL_LAND_COUNT];
         break;
     case ROW_HIDDEN:
-        if (!FlagGet(DN_FLAG_DETECTOR_MODE))
+        if (!FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_DN_FLAG_DETECTOR_MODE)))
             species = SPECIES_NONE;
         else
             species = sDexNavUiDataPtr->hiddenSpecies[sDexNavUiDataPtr->cursorCol];
@@ -2064,13 +2116,13 @@ static const u8 sMoveTypeToOamPaletteNum[NUMBER_OF_MON_TYPES] =
     [TYPE_DARK] = TYPE_ICON_PAL_NUM_0,
     [TYPE_FAIRY] = TYPE_ICON_PAL_NUM_1,
 };
-static void SetTypeIconPosAndPal(u8 typeId, u8 x, u8 y, u8 spriteArrayId)
+static void SetTypeIconPosAndPal(enum Type typeId, u8 x, u8 y, u8 spriteArrayId)
 {
     struct Sprite *sprite;
 
     sprite = &gSprites[sDexNavUiDataPtr->typeIconSpriteIds[spriteArrayId]];
-    StartSpriteAnim(sprite, typeId);
-    sprite->oam.paletteNum = sMoveTypeToOamPaletteNum[typeId];
+    SetTypeIconSpriteAnim(sprite, typeId);
+    sprite->oam.paletteNum = sMoveTypeToOamPaletteNum[typeId < NUMBER_OF_MON_TYPES ? typeId : TYPE_MYSTERY];
     sprite->x = x + 16;
     sprite->y = y + 8;
     SetSpriteInvisibility(spriteArrayId, FALSE);
@@ -2189,7 +2241,7 @@ static void CreateTypeIconSprites(void)
     }
 }
 
-#define tSpecies            data[2]
+#define tSpecies            contentIds[0]
 #define tEnvironment        data[3]
 
 static bool8 DexNav_DoGfxSetup(void)
@@ -2225,6 +2277,7 @@ static bool8 DexNav_DoGfxSetup(void)
         }
         else
         {
+            sADMG_DexNavGuiResult = ADMG_DEXNAV_GUI_SETUP_FAILED;
             DexNavFadeAndExit();
             return TRUE;
         }
@@ -2241,7 +2294,10 @@ static bool8 DexNav_DoGfxSetup(void)
         gMain.state++;
         break;
     case 7:
-        PrintSearchableSpecies(VarGet(DN_VAR_SPECIES) & DEXNAV_MASK_SPECIES);
+        {
+            u32 registered = ADMG_GetDexNavRegisteredSpecies();
+            PrintSearchableSpecies(IsSpeciesIdValid(registered) ? registered : SPECIES_NONE);
+        }
         DexNavLoadEncounterData();
         gMain.state++;
         break;
@@ -2287,31 +2343,70 @@ static void DexNav_RunSetup(void)
 }
 
 // Entry point for the dexnav GUI
-static void DexNavGuiInit(MainCallback callback)
+static u32 DexNavGuiInit(MainCallback callback, bool32 ownedReturn)
 {
-    assertf(DEXNAV_ENABLED, "DexNav was opened when DEXNAV_ENABLED config was disabled.\nCheck include/config/dexnav.h")
-    {
-        SetMainCallback2(callback);
-        return;
-    }
-
+    if (callback == NULL)
+        return ADMG_DEXNAV_GUI_INVALID_CALLBACK;
+    if (!ADMG_GetFeaturePolicy(ADMG_POLICY_DEXNAV))
+        return ADMG_DEXNAV_GUI_DISABLED;
+    if (ADMG_GetFeatureBinding(ADMG_BINDING_DN_FLAG_SEARCHING) == 0
+     || ADMG_GetFeatureBinding(ADMG_BINDING_DN_FLAG_DETECTOR_MODE) == 0
+     || ADMG_GetFeatureBinding(ADMG_BINDING_DN_VAR_SPECIES) == 0
+     || ADMG_GetFeatureBinding(ADMG_BINDING_DN_VAR_STEP_COUNTER) == 0)
+        return ADMG_DEXNAV_GUI_MISSING_BINDINGS;
+    if (!ADMG_DexNavSelectionAvailable())
+        return ADMG_DEXNAV_GUI_MISSING_STATE;
+    if (sDexNavUiDataPtr != NULL)
+        return ADMG_DEXNAV_GUI_FIELD_BUSY;
     if ((sDexNavUiDataPtr = AllocZeroed(sizeof(struct DexNavGUI))) == NULL)
-    {
-        SetMainCallback2(callback);
-        return;
-    }
+        return ADMG_DEXNAV_GUI_ALLOCATION_FAILED;
 
     sDexNavUiDataPtr->state = 0;
     sDexNavUiDataPtr->savedCallback = callback;
+    sDexNavUiDataPtr->admgOwnedReturn = ownedReturn;
+    sADMG_DexNavGuiResult = ADMG_DEXNAV_GUI_PENDING;
+    sADMG_DexNavGuiExitSpecies = SPECIES_NONE;
+    sADMG_DexNavGuiExitEnvironment = ENCOUNTER_TYPE_LAND;
+    CleanupOverworldWindowsAndTilemaps();
     SetMainCallback2(DexNav_RunSetup);
+    return ADMG_DEXNAV_GUI_STARTED;
+}
+
+ADMG_NATIVE_ENTRY u32 ADMG_TryOpenDexNavGui(void (*returnCallback)(void))
+{
+    if (returnCallback == NULL)
+        return ADMG_DEXNAV_GUI_INVALID_CALLBACK;
+    if (gMain.callback2 != CB2_Overworld || gMain.inBattle || ScriptContext_IsEnabled()
+     || ArePlayerFieldControlsLocked() || gPaletteFade.active || sDexNavSearchDataPtr != NULL)
+        return ADMG_DEXNAV_GUI_FIELD_BUSY;
+    return DexNavGuiInit(returnCallback, TRUE);
+}
+
+ADMG_NATIVE_ENTRY u32 ADMG_GetDexNavGuiResult(void)
+{
+    return sADMG_DexNavGuiResult;
+}
+ADMG_NATIVE_ENTRY u32 ADMG_GetDexNavGuiExitSpecies(void)
+{
+    return sADMG_DexNavGuiExitSpecies;
+}
+ADMG_NATIVE_ENTRY u32 ADMG_GetDexNavGuiExitEnvironment(void)
+{
+    return sADMG_DexNavGuiExitEnvironment;
 }
 
 void Task_OpenDexNavFromStartMenu(u8 taskId)
 {
+    if (!ADMG_DexNavEnabled())
+    {
+        DestroyTask(taskId);
+        return;
+    }
     if (!gPaletteFade.active)
     {
-        CleanupOverworldWindowsAndTilemaps();
-        DexNavGuiInit(CB2_ReturnToFieldWithOpenMenu);
+        u32 result = DexNavGuiInit(CB2_ReturnToFieldWithOpenMenu, FALSE);
+        if (result != ADMG_DEXNAV_GUI_STARTED && result != ADMG_DEXNAV_GUI_FIELD_BUSY)
+            SetMainCallback2(CB2_ReturnToFieldWithOpenMenu);
         DestroyTask(taskId);
     }
 }
@@ -2433,14 +2528,11 @@ static void Task_DexNavMain(u8 taskId)
         // check selection is valid. Play sound if invalid
         species = DexNavGetSpecies();
 
-        if (species != SPECIES_NONE)
+        if (species != SPECIES_NONE && ADMG_SetDexNavSelection(species, sDexNavUiDataPtr->environment))
         {
             PrintSearchableSpecies(species);
             //PlaySE(SE_DEX_SEARCH);
             PlayCry_Script(species, 0);
-
-            // create value to store in a var
-            VarSet(DN_VAR_SPECIES, ((sDexNavUiDataPtr->environment << 14) | species));
         }
         else
         {
@@ -2471,16 +2563,44 @@ static void Task_DexNavMain(u8 taskId)
 /////////////////////////
 bool32 TryFindHiddenPokemon(void)
 {
-    u16 *stepPtr = GetVarPointer(DN_VAR_STEP_COUNTER);
+    ADMG_REQUIRE_VAR_SPAN(VAR_REPEL_STEP_COUNT, 1, FALSE);
 
-    if (DEXNAV_ENABLED == 0
-            || sDexNavSearchDataPtr == NULL
-            || !FlagGet(DN_FLAG_DETECTOR_MODE)
-            || FlagGet(DN_FLAG_SEARCHING)
-            || GetFlashLevel() > 0)
+    u32 stepId = ADMG_GetFeatureBinding(ADMG_BINDING_DN_VAR_STEP_COUNTER);
+    u32 *stepPtr = stepId <= 0xFFFF ? GetVarPointer((u16)stepId) : NULL;
+    bool8 detectorMode, searching;
+    // Zero remains an unbound default. Nonzero IDs must own counter storage.
+    if (stepId != 0 && stepPtr == NULL)
+    {
+        ADMG_StateAccessRejected(stepId, __func__);
+        return FALSE;
+    }
+
+    if (!ADMG_DexNavEnabled())
     {
         if (stepPtr != NULL)
             (*stepPtr) = 0;
+        return FALSE;
+    }
+    if (!ADMG_TryReadFlag(ADMG_GetFeatureBinding(ADMG_BINDING_DN_FLAG_DETECTOR_MODE), &detectorMode))
+        return FALSE;
+    if (!detectorMode)
+    {
+        if (stepPtr != NULL)
+            (*stepPtr) = 0;
+        return FALSE;
+    }
+    if (!ADMG_TryReadFlag(ADMG_GetFeatureBinding(ADMG_BINDING_DN_FLAG_SEARCHING), &searching))
+        return FALSE;
+    if (searching || GetFlashLevel() > 0)
+    {
+        if (stepPtr != NULL)
+            (*stepPtr) = 0;
+        return FALSE;
+    }
+
+    if (stepPtr == NULL)
+    {
+        ADMG_StateAccessRejected(ADMG_GetFeatureBinding(ADMG_BINDING_DN_VAR_STEP_COUNTER), __func__);
         return FALSE;
     }
 
@@ -2523,7 +2643,10 @@ bool32 TryFindHiddenPokemon(void)
             }
             else
             {
-                species = gWildMonHeaders[headerId].encounterTypes[timeOfDay].landMonsInfo->wildPokemon[ChooseWildMonIndex_Land()].species;
+                const struct WildPokemonInfo *land = ADMG_GetEffectiveEncounterInfo(headerId, WILD_AREA_LAND);
+                if (land == NULL)
+                    return FALSE;
+                species = land->wildPokemon[ChooseWildMonIndex_Land()].species;
                 environment = ENCOUNTER_TYPE_LAND;
             }
             break;
@@ -2541,7 +2664,10 @@ bool32 TryFindHiddenPokemon(void)
                 }
                 else
                 {
-                    species = gWildMonHeaders[headerId].encounterTypes[timeOfDay].waterMonsInfo->wildPokemon[ChooseWildMonIndex_Water()].species;
+                    const struct WildPokemonInfo *water = ADMG_GetEffectiveEncounterInfo(headerId, WILD_AREA_WATER);
+                    if (water == NULL)
+                        return FALSE;
+                    species = water->wildPokemon[ChooseWildMonIndex_Water()].species;
                     environment = ENCOUNTER_TYPE_WATER;
 
                 }
@@ -2560,7 +2686,9 @@ bool32 TryFindHiddenPokemon(void)
             return FALSE;
 
         sDexNavSearchDataPtr = AllocZeroed(sizeof(struct DexNavSearch));
-        FlagSet(DN_FLAG_SEARCHING);
+        if (sDexNavSearchDataPtr == NULL)
+            return FALSE;
+        FlagSet(ADMG_GetFeatureBinding(ADMG_BINDING_DN_FLAG_SEARCHING));
         // init search data
         sDexNavSearchDataPtr->isHiddenMon = isHiddenMon;
         sDexNavSearchDataPtr->species = species;
@@ -2570,7 +2698,7 @@ bool32 TryFindHiddenPokemon(void)
         if (sDexNavSearchDataPtr->monLevel == MON_LEVEL_NONEXISTENT)
         {
             FREE_AND_SET_NULL(sDexNavSearchDataPtr);
-            FlagClear(DN_FLAG_SEARCHING);
+            FlagClear(ADMG_GetFeatureBinding(ADMG_BINDING_DN_FLAG_SEARCHING));
             return FALSE;
         }
 
@@ -2578,7 +2706,7 @@ bool32 TryFindHiddenPokemon(void)
         if (!TryStartHiddenMonFieldEffect(sDexNavSearchDataPtr->environment, 8, 8, TRUE))
         {
             FREE_AND_SET_NULL(sDexNavSearchDataPtr);
-            FlagClear(DN_FLAG_SEARCHING);
+            FlagClear(ADMG_GetFeatureBinding(ADMG_BINDING_DN_FLAG_SEARCHING));
             return FALSE;
         }
 
@@ -2587,7 +2715,7 @@ bool32 TryFindHiddenPokemon(void)
         gFieldEffectArguments[1] = gSaveBlock1Ptr->pos.y;
         gFieldEffectArguments[2] = gSprites[gPlayerAvatar.spriteId].subpriority - 1;
         gFieldEffectArguments[3] = 2;
-        ObjectEventGetLocalIdAndMap(&gObjectEvents[gPlayerAvatar.objectEventId], &gFieldEffectArguments[0], &gFieldEffectArguments[1], &gFieldEffectArguments[2]);
+        ObjectEventGetLocalIdAndMap(&gObjectEvents[gPlayerAvatar.objectEventId], &gFieldEffectArguments[0], &gFieldEffectArguments[1]);
         FieldEffectStart(FLDEFF_EXCLAMATION_MARK_ICON);
 
         PlayCry_Script(species, 0);
@@ -2652,20 +2780,22 @@ u32 CalculateDexNavShinyRolls(void)
     return chainBonus + rndBonus;
 }
 
-void TryIncrementSpeciesSearchLevel()
+void TryIncrementSpeciesSearchLevel(void)
 {
-#if USE_DEXNAV_SEARCH_LEVELS == TRUE
-    if (gMapHeader.regionMapSectionId != MAPSEC_BATTLE_FRONTIER && gSaveBlock3Ptr->dexNavSearchLevels[gDexNavSpecies] < 255)
-        gSaveBlock3Ptr->dexNavSearchLevels[gDexNavSpecies]++;
-#endif
+    if (ADMG_GetFeaturePolicy(ADMG_POLICY_DEXNAV_SEARCH_LEVELS)
+     && gMapHeader.regionMapSectionId != MAPSEC_BATTLE_FRONTIER)
+        ADMG_IncrementDexNavSearchLevel(gDexNavSpecies);
 }
 
 void ResetDexNavSearch(void)
 {
     gSaveBlock3Ptr->dexNavChain = 0;    //reset dex nav chaining on new map
-    VarSet(DN_VAR_STEP_COUNTER, 0); //reset hidden Pokémon step counter
-    if (FlagGet(DN_FLAG_SEARCHING))
+    VarSet(ADMG_GetFeatureBinding(ADMG_BINDING_DN_VAR_STEP_COUNTER), 0); // Reset the hidden Pokémon step counter when entering a new map.
+    if (FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_DN_FLAG_SEARCHING)))
+    {
         EndDexNavSearch();   //moving to new map ends dexnav search
+        sADMG_DexNavSearchResult = ADMG_DEXNAV_SEARCH_MAP_CHANGED;
+    }
 }
 
 void IncrementDexNavChain(void)
@@ -2673,3 +2803,263 @@ void IncrementDexNavChain(void)
     if (gSaveBlock3Ptr->dexNavChain < DEXNAV_CHAIN_MAX)
         gSaveBlock3Ptr->dexNavChain++;
 }
+
+/* Request host-owned search history after species composition is complete.
+ * The host allocates it on first use and saves it with feature state.
+ * Its lifetime is independent of the DexNav GUI. */
+static struct ADMG_DexNavSearchLevel *ADMG_DexNavLevels(void)
+{
+    if (ADMG_GetFeatureStateBridgeVersion() != 1)
+        return NULL;
+    return (struct ADMG_DexNavSearchLevel *)ADMG_GetFeatureState(ADMG_FEATURE_STATE_DEXNAV_SEARCH_LEVELS);
+}
+
+ADMG_NATIVE_ENTRY bool32 ADMG_DexNavEnabled(void)
+{
+    return ADMG_GetFeaturePolicy(ADMG_POLICY_DEXNAV)
+        && ADMG_GetFeatureBinding(ADMG_BINDING_DN_FLAG_SEARCHING) != 0
+        && ADMG_GetFeatureBinding(ADMG_BINDING_DN_FLAG_DETECTOR_MODE) != 0
+        && ADMG_GetFeatureBinding(ADMG_BINDING_DN_VAR_SPECIES) != 0
+        && ADMG_GetFeatureBinding(ADMG_BINDING_DN_VAR_STEP_COUNTER) != 0
+        && ADMG_DexNavSelectionAvailable();
+}
+
+ADMG_NATIVE_ENTRY bool32 ADMG_DexNavSearchLevelsAvailable(void)
+{
+    return ADMG_DexNavLevels() != NULL;
+}
+
+ADMG_NATIVE_ENTRY u32 ADMG_GetDexNavSearchLevel(u32 species)
+{
+    struct ADMG_DexNavSearchLevel *levels;
+    if (!IsSpeciesIdValid(species) || species == SPECIES_NONE)
+        return 0xFFFFFFFF;
+    levels = ADMG_DexNavLevels();
+    return levels == NULL ? 0xFFFFFFFF : levels[species].level;
+}
+
+ADMG_NATIVE_ENTRY bool32 ADMG_SetDexNavSearchLevel(u32 species, u32 level)
+{
+    struct ADMG_DexNavSearchLevel *levels;
+    if (!IsSpeciesIdValid(species) || species == SPECIES_NONE || level > 255)
+        return FALSE;
+    levels = ADMG_DexNavLevels();
+    if (levels == NULL)
+        return FALSE;
+    levels[species].level = level;
+    return TRUE;
+}
+
+ADMG_NATIVE_ENTRY bool32 ADMG_IncrementDexNavSearchLevel(u32 species)
+{
+    u32 level = ADMG_GetDexNavSearchLevel(species);
+    if (level > 255)
+        return FALSE;
+    return level == 255 || ADMG_SetDexNavSearchLevel(species, level + 1);
+}
+
+ADMG_NATIVE_ENTRY u32 ADMG_GetEffectiveDexNavSearchLevel(u32 species)
+{
+    u32 level;
+    if (!ADMG_GetFeaturePolicy(ADMG_POLICY_DEXNAV_SEARCH_LEVELS))
+        return 0;
+    level = ADMG_GetDexNavSearchLevel(species);
+    return level <= 255 ? level : 0;
+}
+
+ADMG_RETAIN_FUNCTION(ADMG_DexNavEnabled);
+ADMG_RETAIN_FUNCTION(ADMG_DexNavSearchLevelsAvailable);
+ADMG_RETAIN_FUNCTION(ADMG_GetDexNavSearchLevel);
+ADMG_RETAIN_FUNCTION(ADMG_SetDexNavSearchLevel);
+ADMG_RETAIN_FUNCTION(ADMG_IncrementDexNavSearchLevel);
+ADMG_RETAIN_FUNCTION(ADMG_GetEffectiveDexNavSearchLevel);
+ADMG_RETAIN_FUNCTION(TryIncrementSpeciesSearchLevel);
+ADMG_RETAIN_FUNCTION(Task_OpenDexNavFromStartMenu);
+ADMG_RETAIN_FUNCTION(TryStartDexNavSearch);
+
+/* Keep all 32 bits of the bound variable for the species ID.
+ * Do not pack the encounter environment into it. */
+static u32 *ADMG_DexNavRegisteredSpeciesPointer(void)
+{
+    u32 binding = ADMG_GetFeatureBinding(ADMG_BINDING_DN_VAR_SPECIES);
+    return binding != 0 && binding <= 0xFFFF ? GetVarPointer((u16)binding) : NULL;
+}
+
+static struct ADMG_DexNavSelection *ADMG_DexNavSelectionState(void)
+{
+    if (ADMG_GetFeatureStateBridgeVersion() != 1)
+        return NULL;
+    return (struct ADMG_DexNavSelection *)ADMG_GetFeatureState(ADMG_FEATURE_STATE_DEXNAV_SELECTION);
+}
+
+ADMG_NATIVE_ENTRY bool32 ADMG_DexNavSelectionAvailable(void)
+{
+    return ADMG_DexNavRegisteredSpeciesPointer() != NULL && ADMG_DexNavSelectionState() != NULL;
+}
+
+ADMG_NATIVE_ENTRY u32 ADMG_GetDexNavRegisteredSpecies(void)
+{
+    u32 species;
+    if (ADMG_DexNavRegisteredSpeciesPointer() == NULL || ADMG_DexNavSelectionState() == NULL)
+        return 0xFFFFFFFF;
+    species = VarGet((u16)ADMG_GetFeatureBinding(ADMG_BINDING_DN_VAR_SPECIES));
+    return IsSpeciesIdValid(species) ? species : 0xFFFFFFFF;
+}
+
+ADMG_NATIVE_ENTRY u32 ADMG_GetDexNavRegisteredEnvironment(void)
+{
+    struct ADMG_DexNavSelection *selection;
+    if (ADMG_DexNavRegisteredSpeciesPointer() == NULL)
+        return 0xFFFFFFFF;
+    selection = ADMG_DexNavSelectionState();
+    return selection == NULL || selection->environment > ENCOUNTER_TYPE_HIDDEN ? 0xFFFFFFFF : selection->environment;
+}
+
+ADMG_NATIVE_ENTRY bool32 ADMG_SetDexNavSelection(u32 species, u32 environment)
+{
+    u32 *registered;
+    struct ADMG_DexNavSelection *selection;
+    if (!IsSpeciesIdValid(species) || environment > ENCOUNTER_TYPE_HIDDEN)
+        return FALSE;
+    registered = ADMG_DexNavRegisteredSpeciesPointer();
+    if (registered == NULL)
+        return FALSE;
+    selection = ADMG_DexNavSelectionState();
+    if (selection == NULL)
+        return FALSE;
+    /* Check the species, environment and required state before changing either value. */
+    if (!VarSet((u16)ADMG_GetFeatureBinding(ADMG_BINDING_DN_VAR_SPECIES), species))
+        return FALSE;
+    selection->environment = environment;
+    return TRUE;
+}
+
+ADMG_RETAIN_FUNCTION(ADMG_DexNavSelectionAvailable);
+ADMG_RETAIN_FUNCTION(ADMG_GetDexNavRegisteredSpecies);
+ADMG_RETAIN_FUNCTION(ADMG_GetDexNavRegisteredEnvironment);
+ADMG_RETAIN_FUNCTION(ADMG_SetDexNavSelection);
+
+ADMG_RETAIN_FUNCTION(ADMG_TryOpenDexNavGui);
+ADMG_RETAIN_FUNCTION(ADMG_GetDexNavGuiResult);
+ADMG_RETAIN_FUNCTION(ADMG_GetDexNavGuiExitSpecies);
+ADMG_RETAIN_FUNCTION(ADMG_GetDexNavGuiExitEnvironment);
+
+static bool32 ADMG_DexNavFieldIdle(void)
+{
+    return gMain.callback2 == CB2_Overworld && !gMain.inBattle && !ScriptContext_IsEnabled()
+        && !ArePlayerFieldControlsLocked() && !gPaletteFade.active && sDexNavUiDataPtr == NULL;
+}
+
+ADMG_NATIVE_ENTRY u32 ADMG_TryStartDexNavSearch(u32 species, u32 environment)
+{
+    if (!ADMG_DexNavFieldIdle())
+        return ADMG_DEXNAV_START_FIELD_BUSY;
+    if (!ADMG_GetFeaturePolicy(ADMG_POLICY_DEXNAV))
+        return ADMG_DEXNAV_START_DISABLED;
+    if (ADMG_GetFeatureBinding(ADMG_BINDING_DN_FLAG_SEARCHING) == 0
+     || ADMG_GetFeatureBinding(ADMG_BINDING_DN_FLAG_DETECTOR_MODE) == 0
+     || ADMG_GetFeatureBinding(ADMG_BINDING_DN_VAR_SPECIES) == 0
+     || ADMG_GetFeatureBinding(ADMG_BINDING_DN_VAR_STEP_COUNTER) == 0)
+        return ADMG_DEXNAV_START_MISSING_BINDINGS;
+    if (!ADMG_DexNavSelectionAvailable())
+        return ADMG_DEXNAV_START_MISSING_STATE;
+    if (sDexNavSearchDataPtr != NULL || FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_DN_FLAG_SEARCHING)))
+        return ADMG_DEXNAV_START_ALREADY_SEARCHING;
+    if (species == SPECIES_NONE || !IsSpeciesIdValid(species))
+        return ADMG_DEXNAV_START_INVALID_SPECIES;
+    if (environment > ENCOUNTER_TYPE_HIDDEN)
+        return ADMG_DEXNAV_START_INVALID_ENVIRONMENT;
+    HideMapNamePopUpWindow();
+    ChangeBgY_ScreenOff(0, 0, 0);
+    PlaySE(SE_DEX_SEARCH);
+    InitDexNavSearch(species, environment);
+    if (sDexNavSearchDataPtr != NULL)
+        return ADMG_DEXNAV_START_STARTED;
+    switch (sADMG_DexNavSearchResult)
+    {
+    case ADMG_DEXNAV_SEARCH_ALLOCATION_FAILED: return ADMG_DEXNAV_START_ALLOCATION_FAILED;
+    case ADMG_DEXNAV_SEARCH_TOO_DARK: return ADMG_DEXNAV_START_TOO_DARK;
+    default: return ADMG_DEXNAV_START_NOT_FOUND;
+    }
+}
+
+ADMG_NATIVE_ENTRY bool32 ADMG_ReadDexNavSearch(struct ADMG_DexNavSearchSnapshot *snapshot)
+{
+    if (snapshot == NULL)
+        return FALSE;
+    memset(snapshot, 0, sizeof(*snapshot));
+    snapshot->state = sADMG_DexNavSearchResult;
+    if (sDexNavSearchDataPtr != NULL)
+    {
+        snapshot->state = sDexNavSearchDataPtr->hiddenSearch ? ADMG_DEXNAV_SEARCH_HIDDEN : ADMG_DEXNAV_SEARCH_TRACKING;
+        snapshot->species = sDexNavSearchDataPtr->species;
+        snapshot->environment = sDexNavSearchDataPtr->environment;
+        snapshot->proximity = sDexNavSearchDataPtr->proximity;
+        snapshot->tileX = sDexNavSearchDataPtr->tileX;
+        snapshot->tileY = sDexNavSearchDataPtr->tileY;
+        snapshot->elapsedFrames = gMain.vblankCounter1 - sDexNavSearchDataPtr->startingTime;
+        snapshot->searchLevel = sDexNavSearchDataPtr->searchLevel;
+        snapshot->hiddenSearch = sDexNavSearchDataPtr->hiddenSearch;
+        snapshot->movementCount = sDexNavSearchDataPtr->movementCount;
+    }
+    return TRUE;
+}
+
+ADMG_NATIVE_ENTRY bool32 ADMG_CancelDexNavSearch(void)
+{
+    if (!ADMG_DexNavFieldIdle() || sDexNavSearchDataPtr == NULL)
+        return FALSE;
+    EndDexNavSearch();
+    return TRUE;
+}
+
+ADMG_NATIVE_ENTRY u32 ADMG_GetDexNavDetectorEnabled(void)
+{
+    bool8 value;
+    u32 binding = ADMG_GetFeatureBinding(ADMG_BINDING_DN_FLAG_DETECTOR_MODE);
+    return binding != 0 && ADMG_TryReadFlag(binding, &value) ? value : 0xFFFFFFFF;
+}
+
+ADMG_NATIVE_ENTRY bool32 ADMG_SetDexNavDetectorEnabled(bool32 enabled)
+{
+    u32 binding = ADMG_GetFeatureBinding(ADMG_BINDING_DN_FLAG_DETECTOR_MODE);
+    if (enabled > 1 || ADMG_GetDexNavDetectorEnabled() == 0xFFFFFFFF)
+        return FALSE;
+    if (enabled)
+        FlagSet(binding);
+    else
+        FlagClear(binding);
+    return TRUE;
+}
+
+ADMG_NATIVE_ENTRY u32 ADMG_GetDexNavDetectorSteps(void)
+{
+    u32 binding = ADMG_GetFeatureBinding(ADMG_BINDING_DN_VAR_STEP_COUNTER);
+    u32 *steps = binding != 0 && binding <= 0xFFFF ? GetVarPointer(binding) : NULL;
+    return steps != NULL ? *steps : 0xFFFFFFFF;
+}
+
+ADMG_NATIVE_ENTRY bool32 ADMG_AdvanceDexNavSearchStep(void)
+{
+    return ADMG_DexNavFieldIdle() ? OnStep_DexNavSearch() : FALSE;
+}
+
+ADMG_NATIVE_ENTRY bool32 ADMG_AdvanceDexNavDetectorStep(void)
+{
+    return ADMG_DexNavFieldIdle() ? TryFindHiddenPokemon() : FALSE;
+}
+
+ADMG_RETAIN_FUNCTION(ADMG_TryStartDexNavSearch);
+ADMG_RETAIN_FUNCTION(ADMG_ReadDexNavSearch);
+ADMG_RETAIN_FUNCTION(ADMG_CancelDexNavSearch);
+ADMG_RETAIN_FUNCTION(ADMG_GetDexNavDetectorEnabled);
+ADMG_RETAIN_FUNCTION(ADMG_SetDexNavDetectorEnabled);
+ADMG_RETAIN_FUNCTION(ADMG_GetDexNavDetectorSteps);
+ADMG_RETAIN_FUNCTION(ADMG_AdvanceDexNavSearchStep);
+ADMG_RETAIN_FUNCTION(ADMG_AdvanceDexNavDetectorStep);
+
+ADMG_NATIVE_ENTRY u32 ADMG_TryStartRegisteredDexNavSearch(void)
+{
+    return ADMG_TryStartDexNavSearch(ADMG_GetDexNavRegisteredSpecies(), ADMG_GetDexNavRegisteredEnvironment());
+}
+ADMG_RETAIN_FUNCTION(ADMG_TryStartRegisteredDexNavSearch);

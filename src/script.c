@@ -1,6 +1,7 @@
 #include "global.h"
 #include "script.h"
 #include "event_data.h"
+#include "admg_script.h"
 #include "field_screen_effect.h"
 #include "mystery_gift.h"
 #include "random.h"
@@ -15,6 +16,7 @@
 #include "rtc.h"
 
 #include "dexnav.h"
+#include "admg_trainer_script.h"
 
 #define RAM_SCRIPT_MAGIC 51
 
@@ -90,6 +92,15 @@ void StopScript(struct ScriptContext *ctx)
     assertf(!shouldAssert, "Leaving script while a warp is in progress: try adding a waitstate");
     ctx->mode = SCRIPT_MODE_STOPPED;
     ctx->scriptPtr = NULL;
+}
+
+void ADMG_StopInvalidStateCommand(struct ScriptContext *ctx)
+{
+    if (ctx != NULL)
+    {
+        ctx->mode = SCRIPT_MODE_STOPPED;
+        ctx->scriptPtr = NULL;
+    }
 }
 
 bool8 RunScriptCommand(struct ScriptContext *ctx)
@@ -229,6 +240,11 @@ u16 ScriptPeekHalfword(struct ScriptContext *ctx)
     return value;
 }
 
+MapId ScriptReadMapId(struct ScriptContext *ctx)
+{
+    return ScriptReadWord(ctx);
+}
+
 u32 ScriptReadWord(struct ScriptContext *ctx)
 {
     u32 value0 = *(ctx->scriptPtr++);
@@ -361,6 +377,11 @@ void ScriptContext_SetupGlobalContextFromStack(struct ScriptStack *stk)
     ScriptContext_SetupContextFromStack(stk, &sGlobalScriptContext);
 }
 
+u8 ADMG_GetGlobalScriptStackDepth(void)
+{
+    return sGlobalScriptContext.stackDepth;
+}
+
 // Sets up and runs a script in its own context immediately. The script will be
 // finished when this function returns. Used mainly by all of the map header
 // scripts (except the frame table scripts).
@@ -409,6 +430,7 @@ const u8 *MapHeaderCheckScriptTable(u8 tag)
     {
         u16 varIndex1;
         u16 varIndex2;
+        u32 value1, value2;
 
         // Read first var (or .2byte terminal value)
         varIndex1 = T1_READ_16(ptr);
@@ -421,7 +443,10 @@ const u8 *MapHeaderCheckScriptTable(u8 tag)
         ptr += 2;
 
         // Run map script if vars are equal
-        if (VarGet(varIndex1) == VarGet(varIndex2))
+        if (!ADMG_TryReadVar(varIndex1, &value1, TRUE)
+         || !ADMG_TryReadVar(varIndex2, &value2, TRUE))
+            return NULL;
+        if (value1 == value2)
             return T2_READ_PTR(ptr);
 
         ptr += 4;
@@ -487,7 +512,7 @@ void ClearRamScript(void)
 #endif //FREE_MYSTERY_EVENT_BUFFERS
 }
 
-bool8 InitRamScript(const u8 *script, u16 scriptSize, u8 mapGroup, u8 mapNum, u8 localId)
+bool8 InitRamScript(const u8 *script, u16 scriptSize, MapId mapId, u8 localId)
 {
 #if FREE_MYSTERY_EVENT_BUFFERS == FALSE
     struct RamScriptData *scriptData = &gSaveBlock1Ptr->ramScript.data;
@@ -498,8 +523,7 @@ bool8 InitRamScript(const u8 *script, u16 scriptSize, u8 mapGroup, u8 mapNum, u8
         return FALSE;
 
     scriptData->magic = RAM_SCRIPT_MAGIC;
-    scriptData->mapGroup = mapGroup;
-    scriptData->mapNum = mapNum;
+    scriptData->mapId = mapId;
     scriptData->localId = localId;
     memcpy(scriptData->script, script, scriptSize);
     gSaveBlock1Ptr->ramScript.checksum = CalculateRamScriptChecksum();
@@ -516,9 +540,9 @@ const u8 *GetRamScript(u8 localId, const u8 *script)
     gRamScriptRetAddr = NULL;
     if (scriptData->magic != RAM_SCRIPT_MAGIC)
         return script;
-    if (scriptData->mapGroup != gSaveBlock1Ptr->location.mapGroup)
+    if (MAP_GROUP(scriptData->mapId) != MAP_GROUP(gSaveBlock1Ptr->location.mapId))
         return script;
-    if (scriptData->mapNum != gSaveBlock1Ptr->location.mapNum)
+    if (MAP_NUM(scriptData->mapId) != MAP_NUM(gSaveBlock1Ptr->location.mapId))
         return script;
     if (scriptData->localId != localId)
         return script;
@@ -545,9 +569,9 @@ bool32 ValidateSavedRamScript(void)
     struct RamScriptData *scriptData = &gSaveBlock1Ptr->ramScript.data;
     if (scriptData->magic != RAM_SCRIPT_MAGIC)
         return FALSE;
-    if (scriptData->mapGroup != MAP_GROUP(MAP_UNDEFINED))
+    if (MAP_GROUP(scriptData->mapId) != MAP_GROUP(MAP_UNDEFINED))
         return FALSE;
-    if (scriptData->mapNum != MAP_NUM(MAP_UNDEFINED))
+    if (MAP_NUM(scriptData->mapId) != MAP_NUM(MAP_UNDEFINED))
         return FALSE;
     if (scriptData->localId != NO_OBJECT)
         return FALSE;
@@ -567,9 +591,9 @@ u8 *GetSavedRamScriptIfValid(void)
         return NULL;
     if (scriptData->magic != RAM_SCRIPT_MAGIC)
         return NULL;
-    if (scriptData->mapGroup != MAP_GROUP(MAP_UNDEFINED))
+    if (MAP_GROUP(scriptData->mapId) != MAP_GROUP(MAP_UNDEFINED))
         return NULL;
-    if (scriptData->mapNum != MAP_NUM(MAP_UNDEFINED))
+    if (MAP_NUM(scriptData->mapId) != MAP_NUM(MAP_UNDEFINED))
         return NULL;
     if (scriptData->localId != NO_OBJECT)
         return NULL;
@@ -592,7 +616,7 @@ void InitRamScript_NoObjectEvent(u8 *script, u16 scriptSize)
 #if FREE_MYSTERY_EVENT_BUFFERS == FALSE
     if (scriptSize > sizeof(gSaveBlock1Ptr->ramScript.data.script))
         scriptSize = sizeof(gSaveBlock1Ptr->ramScript.data.script);
-    InitRamScript(script, scriptSize, MAP_GROUP(MAP_UNDEFINED), MAP_NUM(MAP_UNDEFINED), NO_OBJECT);
+    InitRamScript(script, scriptSize, MAP_UNDEFINED, NO_OBJECT);
 #endif //FREE_MYSTERY_EVENT_BUFFERS
 }
 
@@ -706,7 +730,8 @@ void Script_RequestWriteVar_Internal(u32 varId)
         return;
 
     if ((!gMapHeader.writeSpecialVarIsEffect)
-     && (SPECIAL_VARS_START <= varId && varId <= SPECIAL_VARS_END))
+     && ((SPECIAL_VARS_START <= varId && varId <= SPECIAL_VARS_END)
+      || (ADMG_STATE_TEXT_COLOR_SCRATCH_FIRST <= varId && varId <= ADMG_STATE_TEXT_COLOR_SCRATCH_LAST)))
         return;
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE);
 }

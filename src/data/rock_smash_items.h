@@ -1,5 +1,5 @@
 // these are used in fldeff_rocksmash.c
-#if OW_ROCK_SMASH_ITEMS >= GEN_6
+// Both generations' tables are built, and OW_ROCK_SMASH_ITEMS picks one at run time
 
 static const enum Item sGen6DefaultSmashTable[] = {
     ITEM_STAR_PIECE,
@@ -32,14 +32,14 @@ static const enum Item sGen6FossilSmashTable[] = {
     .weightsSum = 0                            \
 }
 
-static const struct RockSmashItemTable sRockSmashTables[ROCK_SMASH_ITEM_TABLE_COUNT] = {
+static const struct RockSmashItemTable sGen6RockSmashTables[ROCK_SMASH_ITEM_TABLE_COUNT] = {
     [ROCK_SMASH_ITEM_TABLE_DEFAULT] = ROCK_SMASH_TABLE_STRUCT(sGen6DefaultSmashTable),
     [ROCK_SMASH_ITEM_TABLE_CLIFF] = ROCK_SMASH_TABLE_STRUCT(sGen6DefaultSmashTable),
     [ROCK_SMASH_ITEM_TABLE_RUINS] = ROCK_SMASH_TABLE_STRUCT(sGen6DefaultSmashTable),
     [ROCK_SMASH_ITEM_TABLE_FOSSIL] = ROCK_SMASH_TABLE_STRUCT(sGen6FossilSmashTable),
 };
 
-#elif OW_ROCK_SMASH_ITEMS >= GEN_4
+#undef ROCK_SMASH_TABLE_STRUCT
 
 static const enum Item sGen4DefaultSmashTable[] = {
     ITEM_MAX_ETHER,     //25
@@ -92,15 +92,11 @@ static const u16 sGen4ItemTableWeights[] = {
     .weightsSum = 100                          \
 }
 
-static const struct RockSmashItemTable sRockSmashTables[ROCK_SMASH_ITEM_TABLE_COUNT] = {
+static const struct RockSmashItemTable sGen4RockSmashTables[ROCK_SMASH_ITEM_TABLE_COUNT] = {
     [ROCK_SMASH_ITEM_TABLE_DEFAULT] = ROCK_SMASH_TABLE_STRUCT(sGen4DefaultSmashTable),
     [ROCK_SMASH_ITEM_TABLE_CLIFF] = ROCK_SMASH_TABLE_STRUCT(sGen4CliffCaveSmashTable),
     [ROCK_SMASH_ITEM_TABLE_RUINS] = ROCK_SMASH_TABLE_STRUCT(sGen4RuinsOfAlphSmashTable),
     [ROCK_SMASH_ITEM_TABLE_FOSSIL] = ROCK_SMASH_TABLE_STRUCT(sGen4DefaultSmashTable),
 };
 
-#else
-
-static const struct RockSmashItemTable sRockSmashTables[] = {};
-
-#endif
+#undef ROCK_SMASH_TABLE_STRUCT

@@ -1,10 +1,14 @@
 #include "global.h"
+#include "admg_feature_settings.h"
+#include "admg_region.h"
 #include "battle.h"
 #include "event_data.h"
+#include "admg_state.h"
 #include "event_scripts.h"
 #include "random.h"
 #include "string_util.h"
 #include "strings.h"
+#include "config/overworld.h"
 #include "constants/characters.h"
 #include "constants/trainer_fan_club.h"
 
@@ -15,7 +19,31 @@ struct TrainerFanClub
     u8 fanFlags;
 };
 
-#define TRAINER_FAN_CLUB ((struct TrainerFanClub *)GetVarPointer(VAR_FANCLUB_FAN_COUNTER))
+_Static_assert(offsetof(struct TrainerFanClub, fanFlags) == 1, "Fan Club field payload must remain unchanged");
+_Static_assert(sizeof(struct TrainerFanClub) <= 2 * VAR_BYTES, "Fan Club declared extent exceeds existing adjacent backing");
+
+// Saffron keeps its own fan state unless the Kanto fan club is configured to share
+// Lilycove's counter. Only the Kanto context can reach the separate variables.
+static bool32 UseSeparateKantoFanClubState(void)
+{
+    return ADMG_IsFrlgContext()
+        && ADMG_GetFeatureSetting(ADMG_SETTING_KANTO_FAN_CLUB) != KANTO_FAN_CLUB_SHARED;
+}
+
+static u16 FanClubCounterVar(void)
+{
+    return UseSeparateKantoFanClubState() ? ADMG_KANTO_VAR_FANCLUB_FAN_COUNTER_FRLG : VAR_FANCLUB_FAN_COUNTER;
+}
+
+static u16 FanClubLoseFanTimerVar(void)
+{
+    return UseSeparateKantoFanClubState() ? ADMG_KANTO_VAR_FANCLUB_LOSE_FAN_TIMER_FRLG : VAR_FANCLUB_LOSE_FAN_TIMER;
+}
+
+static struct TrainerFanClub *GetTrainerFanClub(void)
+{
+    return (struct TrainerFanClub *)ADMG_GetVarSpan(FanClubCounterVar(), (sizeof(struct TrainerFanClub) + VAR_BYTES - 1) / VAR_BYTES);
+}
 
 #define GET_TRAINER_FAN_CLUB_FLAG(flag) (fanClub->fanFlags >> (flag) & 1)
 #define SET_TRAINER_FAN_CLUB_FLAG(flag) (fanClub->fanFlags |= 1 << (flag))
@@ -29,39 +57,51 @@ static void TryLoseFansFromPlayTime(struct TrainerFanClub *);
 static bool16 IsFanClubMemberFanOfPlayer(struct TrainerFanClub *);
 static void SetInitialFansOfPlayer(struct TrainerFanClub *);
 #if FREE_LINK_BATTLE_RECORDS == FALSE
-static void BufferFanClubTrainerName(struct LinkBattleRecords *, u8, u8);
+static void BufferKantoFanClubTrainerName(struct LinkBattleRecords *, u8, u8);
 #else
-static void BufferFanClubTrainerName(u8 whichLinkTrainer, u8 whichNPCTrainer);
+static void BufferKantoFanClubTrainerName(u8 whichLinkTrainer, u8 whichNPCTrainer);
 #endif //FREE_LINK_BATTLE_RECORDS
 static bool8 DidPlayerGetFirstFans(struct TrainerFanClub * );
 static void SetPlayerGotFirstFans(struct TrainerFanClub *);
 
 void Script_TryLoseFansFromPlayTimeAfterLinkBattle(void)
 {
-    TryLoseFansFromPlayTimeAfterLinkBattle(TRAINER_FAN_CLUB);
+    TryLoseFansFromPlayTimeAfterLinkBattle(GetTrainerFanClub());
 }
 
 static void TryLoseFansFromPlayTimeAfterLinkBattle(struct TrainerFanClub *fanClub)
 {
+    if (fanClub == NULL || gSaveBlock2Ptr == NULL)
+    {
+        ADMG_StateAccessRejected(FanClubCounterVar(), __func__);
+        return;
+    }
+
     if (DidPlayerGetFirstFans(fanClub))
     {
         TryLoseFansFromPlayTime(fanClub);
-        VarSet(VAR_FANCLUB_LOSE_FAN_TIMER, gSaveBlock2Ptr->playTimeHours);
+        VarSet(FanClubLoseFanTimerVar(), gSaveBlock2Ptr->playTimeHours);
     }
 }
 
 void Script_UpdateTrainerFanClubGameClear(void)
 {
-    UpdateTrainerFanClubGameClear(TRAINER_FAN_CLUB);
+    UpdateTrainerFanClubGameClear(GetTrainerFanClub());
 }
 
 static void UpdateTrainerFanClubGameClear(struct TrainerFanClub *fanClub)
 {
+    if (fanClub == NULL || gSaveBlock2Ptr == NULL)
+    {
+        ADMG_StateAccessRejected(FanClubCounterVar(), __func__);
+        return;
+    }
+
     if (!fanClub->gotInitialFans)
     {
         SetPlayerGotFirstFans(fanClub);
         SetInitialFansOfPlayer(fanClub);
-        VarSet(VAR_FANCLUB_LOSE_FAN_TIMER, gSaveBlock2Ptr->playTimeHours);
+        VarSet(FanClubLoseFanTimerVar(), gSaveBlock2Ptr->playTimeHours);
         FlagClear(FLAG_HIDE_SAFFRON_FAN_CLUB_BLACKBELT);
         FlagClear(FLAG_HIDE_SAFFRON_FAN_CLUB_ROCKER);
         FlagClear(FLAG_HIDE_SAFFRON_FAN_CLUB_WOMAN);
@@ -74,6 +114,14 @@ ALIGNED(4) const u8 sCounterIncrements[] = {2, 1, 2, 1};
 
 static u8 TryGainNewFanFromCounter(struct TrainerFanClub *fanClub, u8 a1)
 {
+    if (fanClub == NULL)
+    {
+        ADMG_StateAccessRejected(FanClubCounterVar(), __func__);
+        return 0;
+    }
+
+    if (a1 >= ARRAY_COUNT(sCounterIncrements))
+        return 0;
     if (VarGet(VAR_MAP_SCENE_SAFFRON_CITY_POKEMON_TRAINER_FAN_CLUB) == 2)
     {
         if (fanClub->timer + sCounterIncrements[a1] >= 20)
@@ -96,6 +144,12 @@ static u8 TryGainNewFanFromCounter(struct TrainerFanClub *fanClub, u8 a1)
 
 static u8 PlayerGainRandomTrainerFan(struct TrainerFanClub *fanClub)
 {
+    if (fanClub == NULL)
+    {
+        ADMG_StateAccessRejected(FanClubCounterVar(), __func__);
+        return 0;
+    }
+
     static const u8 sFanClubMemberIds[] = {
             FANCLUB_MEMBER2,
             FANCLUB_MEMBER4,
@@ -129,6 +183,12 @@ static u8 PlayerGainRandomTrainerFan(struct TrainerFanClub *fanClub)
 
 static u8 PlayerLoseRandomTrainerFan(struct TrainerFanClub *fanClub)
 {
+    if (fanClub == NULL)
+    {
+        ADMG_StateAccessRejected(FanClubCounterVar(), __func__);
+        return 0;
+    }
+
     static const u8 sFanClubMemberIds[] =
         {
             FANCLUB_MEMBER6,
@@ -168,11 +228,17 @@ static u8 PlayerLoseRandomTrainerFan(struct TrainerFanClub *fanClub)
 
 u16 Script_GetNumFansOfPlayerInTrainerFanClub(void)
 {
-    return GetNumFansOfPlayerInTrainerFanClub(TRAINER_FAN_CLUB);
+    return GetNumFansOfPlayerInTrainerFanClub(GetTrainerFanClub());
 }
 
 static u16 GetNumFansOfPlayerInTrainerFanClub(struct TrainerFanClub *fanClub)
 {
+    if (fanClub == NULL)
+    {
+        ADMG_StateAccessRejected(FanClubCounterVar(), __func__);
+        return 0;
+    }
+
     u8 count = 0;
     u8 i;
 
@@ -187,11 +253,17 @@ static u16 GetNumFansOfPlayerInTrainerFanClub(struct TrainerFanClub *fanClub)
 
 void Script_TryLoseFansFromPlayTime(void)
 {
-    TryLoseFansFromPlayTime(TRAINER_FAN_CLUB);
+    TryLoseFansFromPlayTime(GetTrainerFanClub());
 }
 
 static void TryLoseFansFromPlayTime(struct TrainerFanClub *fanClub)
 {
+    if (fanClub == NULL || gSaveBlock2Ptr == NULL)
+    {
+        ADMG_StateAccessRejected(FanClubCounterVar(), __func__);
+        return;
+    }
+
     u8 i = 0;
     u16 timer;
 
@@ -201,19 +273,19 @@ static void TryLoseFansFromPlayTime(struct TrainerFanClub *fanClub)
         {
             if (GetNumFansOfPlayerInTrainerFanClub(fanClub) < 5)
             {
-                VarSet(VAR_FANCLUB_LOSE_FAN_TIMER, gSaveBlock2Ptr->playTimeHours);
+                VarSet(FanClubLoseFanTimerVar(), gSaveBlock2Ptr->playTimeHours);
                 break;
             }
             if (i == NUM_TRAINER_FAN_CLUB_MEMBERS)
                 break;
 
-            timer = VarGet(VAR_FANCLUB_LOSE_FAN_TIMER);
+            timer = VarGet(FanClubLoseFanTimerVar());
             if (gSaveBlock2Ptr->playTimeHours - timer < 12)
                 break;
 
             PlayerLoseRandomTrainerFan(fanClub);
-            timer = VarGet(VAR_FANCLUB_LOSE_FAN_TIMER);
-            VarSet(VAR_FANCLUB_LOSE_FAN_TIMER, timer + 12);
+            timer = VarGet(FanClubLoseFanTimerVar());
+            VarSet(FanClubLoseFanTimerVar(), timer + 12);
             i++;
         }
     }
@@ -221,16 +293,30 @@ static void TryLoseFansFromPlayTime(struct TrainerFanClub *fanClub)
 
 bool16 Script_IsFanClubMemberFanOfPlayer(void)
 {
-    return IsFanClubMemberFanOfPlayer(TRAINER_FAN_CLUB);
+    return IsFanClubMemberFanOfPlayer(GetTrainerFanClub());
 }
 
 static bool16 IsFanClubMemberFanOfPlayer(struct TrainerFanClub *fanClub)
 {
+    if (fanClub == NULL)
+    {
+        ADMG_StateAccessRejected(FanClubCounterVar(), __func__);
+        return 0;
+    }
+
+    if (gSpecialVar_0x8004 >= NUM_TRAINER_FAN_CLUB_MEMBERS)
+        return FALSE;
     return GET_TRAINER_FAN_CLUB_FLAG(gSpecialVar_0x8004);
 }
 
 static void SetInitialFansOfPlayer(struct TrainerFanClub *fanClub)
 {
+    if (fanClub == NULL)
+    {
+        ADMG_StateAccessRejected(FanClubCounterVar(), __func__);
+        return;
+    }
+
     SET_TRAINER_FAN_CLUB_FLAG(FANCLUB_MEMBER1);
     SET_TRAINER_FAN_CLUB_FLAG(FANCLUB_MEMBER2);
     SET_TRAINER_FAN_CLUB_FLAG(FANCLUB_MEMBER3);
@@ -266,17 +352,27 @@ void Script_BufferFanClubTrainerName(void)
         break;
     }
 #if FREE_LINK_BATTLE_RECORDS == FALSE
-    BufferFanClubTrainerName(&gSaveBlock1Ptr->linkBattleRecords, whichLinkTrainer, whichNPCTrainer);
+    BufferKantoFanClubTrainerName(&gSaveBlock1Ptr->linkBattleRecords, whichLinkTrainer, whichNPCTrainer);
 #else
-    BufferFanClubTrainerName(whichLinkTrainer, whichNPCTrainer);
+    BufferKantoFanClubTrainerName(whichLinkTrainer, whichNPCTrainer);
 #endif //FREE_LINK_BATTLE_RECORDS
 }
 
 static const u8 sText_LtSurge[] = _("LT. SURGE");
 static const u8 sText_Koga[] = _("KOGA");
 
+static void BufferRivalName(void)
+{
+    if (ADMG_IsFrlgContext() && ADMG_RIVAL_NAME[0] != EOS)
+        StringCopy(gStringVar1, ADMG_RIVAL_NAME);
+    else if (gSaveBlock2Ptr->playerGender == MALE)
+        StringCopy(gStringVar1, ADMG_IsFrlgContext() ? gText_ExpandedPlaceholder_Green : gText_ExpandedPlaceholder_May);
+    else
+        StringCopy(gStringVar1, ADMG_IsFrlgContext() ? gText_ExpandedPlaceholder_Red : gText_ExpandedPlaceholder_Brendan);
+}
+
 #if FREE_LINK_BATTLE_RECORDS == FALSE
-static void BufferFanClubTrainerName(struct LinkBattleRecords *linkRecords, u8 whichLinkTrainer, u8 whichNPCTrainer)
+static void BufferKantoFanClubTrainerName(struct LinkBattleRecords *linkRecords, u8 whichLinkTrainer, u8 whichNPCTrainer)
 {
     u8 *str;
     const u8 *linkTrainerName = linkRecords->entries[whichLinkTrainer].name;
@@ -285,14 +381,7 @@ static void BufferFanClubTrainerName(struct LinkBattleRecords *linkRecords, u8 w
         switch (whichNPCTrainer)
         {
         case 0:
-#if IS_FRLG
-            StringCopy(gStringVar1, gSaveBlock1Ptr->rivalName);
-#else
-            if (gSaveBlock2Ptr->playerGender == MALE)
-                StringCopy(gStringVar1, gText_ExpandedPlaceholder_May);
-            else
-                StringCopy(gStringVar1, gText_ExpandedPlaceholder_Brendan);
-#endif
+            BufferRivalName();
             break;
         case 1:
             StringCopy(gStringVar1, sText_LtSurge);
@@ -301,14 +390,7 @@ static void BufferFanClubTrainerName(struct LinkBattleRecords *linkRecords, u8 w
             StringCopy(gStringVar1, sText_Koga);
             break;
         default:
-#if IS_FRLG
-                StringCopy(gStringVar1, gSaveBlock1Ptr->rivalName);
-#else
-            if (gSaveBlock2Ptr->playerGender == MALE)
-                StringCopy(gStringVar1, gText_ExpandedPlaceholder_May);
-            else
-                StringCopy(gStringVar1, gText_ExpandedPlaceholder_Brendan);
-#endif
+            BufferRivalName();
             break;
         }
     }
@@ -330,21 +412,22 @@ static void BufferFanClubTrainerName(struct LinkBattleRecords *linkRecords, u8 w
     }
 }
 #else
-static void BufferFanClubTrainerName(u8 whichLinkTrainer, u8 whichNPCTrainer)
+static void BufferKantoFanClubTrainerName(u8 whichLinkTrainer, u8 whichNPCTrainer)
 {
     switch (whichNPCTrainer)
     {
-    case 0:
-    default:
-#if IS_FRLG
-        StringCopy(gStringVar1, gSaveBlock1Ptr->rivalName);
-        break;
-#endif
     case 1:
         StringCopy(gStringVar1, sText_LtSurge);
         break;
     case 2:
         StringCopy(gStringVar1, sText_Koga);
+        break;
+    case 0:
+    default:
+        if (ADMG_IsFrlgContext())
+            BufferRivalName();
+        else
+            StringCopy(gStringVar1, sText_LtSurge);
         break;
     }
 }
@@ -352,20 +435,32 @@ static void BufferFanClubTrainerName(u8 whichLinkTrainer, u8 whichNPCTrainer)
 
 static bool8 DidPlayerGetFirstFans(struct TrainerFanClub *fanClub)
 {
+    if (fanClub == NULL)
+    {
+        ADMG_StateAccessRejected(FanClubCounterVar(), __func__);
+        return 0;
+    }
+
     return fanClub->gotInitialFans;
 }
 
 void Script_SetPlayerGotFirstFans(void)
 {
-    SetPlayerGotFirstFans(TRAINER_FAN_CLUB);
+    SetPlayerGotFirstFans(GetTrainerFanClub());
 }
 
 static void SetPlayerGotFirstFans(struct TrainerFanClub *fanClub)
 {
+    if (fanClub == NULL)
+    {
+        ADMG_StateAccessRejected(FanClubCounterVar(), __func__);
+        return;
+    }
+
     fanClub->gotInitialFans = TRUE;
 }
 
 u8 Script_TryGainNewFanFromCounterFrlg(void)
 {
-    return TryGainNewFanFromCounter(TRAINER_FAN_CLUB, gSpecialVar_0x8004);
+    return TryGainNewFanFromCounter(GetTrainerFanClub(), gSpecialVar_0x8004);
 }

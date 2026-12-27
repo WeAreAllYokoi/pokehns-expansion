@@ -74,7 +74,6 @@
 #define B_MEGA_EVO_TURN_ORDER       GEN_LATEST // In Gen7, a Pokémon's Speed after Mega Evolution is used to determine turn order, rather than its previous Speed.
 #define B_RECALC_TURN_AFTER_ACTIONS GEN_LATEST // In Gen8+, switching or using a move affects the current turn's order of actions, better known as dynamic Speed.
 #define B_FAINT_SWITCH_IN           GEN_LATEST // In Gen4+, sending out a new Pokémon after the previous one fainted happens at the end of the turn. Previously, it would happen after each action.
-#define B_MEGA_EVO_SPEED_SWAP       GEN_LATEST // In Champions, Mega Evolution does not overwrite the speed stat swapped via Speed Swap.
 #define B_FREEZE_TURNS              GEN_LATEST // Prior to Champions, freeze has a 20% chance of being thawed out.
                                                // As of Champions, freeze has a 25% chance of being thawed out with a hard cap of 3 turns.
 
@@ -91,7 +90,9 @@
 #define B_EXTRAPOLATED_MOVE_FLAGS   TRUE       // Adds flags to moves that they don't officially have, but would likely have if they were in the latest core series game.
 #define B_HIDDEN_POWER_COUNTER      GEN_LATEST // In Gen3 and earlier, Counter and Mirror Coat treat Hidden Power as physical regardless of type.
 #define B_MODERN_TRICK_CHOICE_LOCK  GEN_LATEST // In Gen5+, if a choice item is swapped for another choice item, the Trick/Switcheroo user can choose another move before being locked into it.
-#define B_PROTECT_FAILURE_RATE      GEN_LATEST // In Gen5+, protection moves fail 1/3 of the time instead of 1/2.
+#define ADMG_DEFAULT_B_PROTECT_FAILURE_RATE      GEN_LATEST // Consecutive uses succeed at 1, 1/3, 1/9 and 1/27 for GEN_5+,
+// or 1, 1/2, 1/4 and 1/8 for earlier settings; further uses keep the last chance
+#define B_PROTECT_FAILURE_RATE ADMG_CONFIG_EXTRA(B_PROTECT_FAILURE_RATE)
 
 // Ability data settings
 #define B_UPDATED_ABILITY_DATA      GEN_LATEST // Affects flags.
@@ -168,7 +169,8 @@
                                                    // If OW_TIMES_OF_DAY is set to GEN_3, Morning Sun is boosted during the day instead of the morning. If it is set to GEN_4 or higher, Moonlight is also boosted in the evening.
 #define B_DREAM_EATER_LIQUID_OOZE       GEN_LATEST // In Gen5+, Dream Eater is affected by Liquid Ooze.
 #define B_DREAM_EATER_SUBSTITUTE        GEN_LATEST // In Gen5+, Dream Eater can successfully hit and drain from a Substitute.
-#define B_SNATCH                        GEN_LATEST // In Gen5+, Snatch no longer steals moves that were already stolen by another Pokémon's Snatch on the same turn.
+#define ADMG_DEFAULT_B_SNATCH                        GEN_LATEST // In Gen5+, Snatch no longer steals moves that were already stolen by another Pokémon's Snatch on the same turn.
+#define B_SNATCH ADMG_CONFIG_EXTRA(B_SNATCH)
 #define B_FOCUS_PUNCH_FAILURE           GEN_LATEST // To determine if focus is lost: In Gen7+, check if the current move and the selected move are Focus Punch. In Gens5-6, check if the selected move is Focus Punch. In Gen4 and earlier, check if the current move is Focus Punch.
                                                    // In Gen5+, the check for Focus Punch fail will occur before effects like PP consumption and flinching. In Gen4 and earlier, it was after.
 #define B_COUNTER_MIRROR_COAT_ALLY      GEN_LATEST // In Gen5+, an ally's attack does not count for uses of Counter/Mirror Coat/Metal Burst. In Gen4 and earlier, if the last attack taken was from an ally, Counter/Mirror Coat/Metal Burst would fail.
@@ -234,29 +236,47 @@
 #define B_POWDER_OVERCOAT               GEN_LATEST // In Gen6+, Overcoat blocks powder and spore moves.
 #define B_INFILTRATOR_SUBSTITUTE        GEN_LATEST // In Gen6+, Infiltrator bypasses Substitute when using a move, excluding Transform and Sky Drop.
 #define B_DANCER_ORDER                  GEN_7      // In Gen8+, Dancer activations are based on Speed order including modifiers. In Gen7, Dancer activates from the slowest to fastest battler based on the battler's unmodified Speed stat.
+#define B_HEALER                        GEN_LATEST // In Champions, Healer has a 50% chance of activating. In other gens, it has a 30% chance.
 #define B_UNSEEN_FIST_PIERCING_DRILL    GEN_LATEST // In Gen8-9, Unseen Fist/Piercing Drill deals 100% of the damage dealt to protected targets while also bypassing the contact effects of protect moves.
                                                    // In Champions, Unseen Fist/Piercing Drill nerfs damage dealt against protected targets to 25%. It also no longer bypasses the contact effects of protect moves.
 #define B_RUN_AWAY                      GEN_LATEST // In Champions, Run Away allows the user to ignore trapping effects like Shadow Tag.
 #define B_EMERGENCY_EXIT                GEN_LATEST // In Champions, multiple instances of Emergency Exit can activate in a single move instance rather than one.
 
 // Various volatile timers
-#define B_CONFUSION_TURNS    5
-#define B_UPROAR_TURN_COUNT  5
-#define B_RAMPAGE_TURNS      3
-#define B_DISABLE_TIMER      4
-#define B_ENCORE_TIMER       4
-#define B_PERISH_SONG_TIMER  3
-#define B_TAUNT_TIMER        5
-#define B_SLOW_START_TIMER   5
-#define B_EMBARGO_TIMER      5
-#define B_MAGNET_RISE_TIMER  5
-#define B_TELEKINESIS_TIMER  3
-#define B_HEAL_BLOCK_TIMER   5
-#define B_LASER_FOCUS_TIMER  2
-#define B_THROAT_CHOP_TIMER  2
-#define B_WRAP_TURNS         7 // Max number of turns with a Grip Claw.
-#define B_SYRUP_BOMB_TIMER   3
-#define B_TORMENT_TIMER      3
+#define ADMG_DEFAULT_B_CONFUSION_TURNS    5
+#define B_CONFUSION_TURNS ADMG_CONFIG_EXTRA(B_CONFUSION_TURNS)
+#define ADMG_DEFAULT_B_UPROAR_TURN_COUNT  5
+#define B_UPROAR_TURN_COUNT ADMG_CONFIG_EXTRA(B_UPROAR_TURN_COUNT)
+#define ADMG_DEFAULT_B_RAMPAGE_TURNS      3
+#define B_RAMPAGE_TURNS ADMG_CONFIG_EXTRA(B_RAMPAGE_TURNS)
+#define ADMG_DEFAULT_B_DISABLE_TIMER      4
+#define B_DISABLE_TIMER ADMG_CONFIG_EXTRA(B_DISABLE_TIMER)
+#define ADMG_DEFAULT_B_ENCORE_TIMER       4
+#define B_ENCORE_TIMER ADMG_CONFIG_EXTRA(B_ENCORE_TIMER)
+#define ADMG_DEFAULT_B_PERISH_SONG_TIMER  3
+#define B_PERISH_SONG_TIMER ADMG_CONFIG_EXTRA(B_PERISH_SONG_TIMER)
+#define ADMG_DEFAULT_B_TAUNT_TIMER        5
+#define B_TAUNT_TIMER ADMG_CONFIG_EXTRA(B_TAUNT_TIMER)
+#define ADMG_DEFAULT_B_SLOW_START_TIMER   5
+#define B_SLOW_START_TIMER ADMG_CONFIG_EXTRA(B_SLOW_START_TIMER)
+#define ADMG_DEFAULT_B_EMBARGO_TIMER      5
+#define B_EMBARGO_TIMER ADMG_CONFIG_EXTRA(B_EMBARGO_TIMER)
+#define ADMG_DEFAULT_B_MAGNET_RISE_TIMER  5
+#define B_MAGNET_RISE_TIMER ADMG_CONFIG_EXTRA(B_MAGNET_RISE_TIMER)
+#define ADMG_DEFAULT_B_TELEKINESIS_TIMER  3
+#define B_TELEKINESIS_TIMER ADMG_CONFIG_EXTRA(B_TELEKINESIS_TIMER)
+#define ADMG_DEFAULT_B_HEAL_BLOCK_TIMER   5
+#define B_HEAL_BLOCK_TIMER ADMG_CONFIG_EXTRA(B_HEAL_BLOCK_TIMER)
+#define ADMG_DEFAULT_B_LASER_FOCUS_TIMER  2
+#define B_LASER_FOCUS_TIMER ADMG_CONFIG_EXTRA(B_LASER_FOCUS_TIMER)
+#define ADMG_DEFAULT_B_THROAT_CHOP_TIMER  2
+#define B_THROAT_CHOP_TIMER ADMG_CONFIG_EXTRA(B_THROAT_CHOP_TIMER)
+#define ADMG_DEFAULT_B_WRAP_TURNS         7 // Max number of turns with a Grip Claw.
+#define B_WRAP_TURNS ADMG_CONFIG_EXTRA(B_WRAP_TURNS)
+#define ADMG_DEFAULT_B_SYRUP_BOMB_TIMER   3
+#define B_SYRUP_BOMB_TIMER ADMG_CONFIG_EXTRA(B_SYRUP_BOMB_TIMER)
+#define ADMG_DEFAULT_B_TORMENT_TIMER      3 // Turns for G-Max Meltdown's Torment. At 0, it doesn't wear off by itself.
+#define B_TORMENT_TIMER ADMG_CONFIG_EXTRA(B_TORMENT_TIMER)
 
 // Item settings
 #define B_CONFUSE_BERRIES_HEAL      GEN_3      // In Gen8+, Figy and similar Berries heal 1/3 of max HP and activate at 25% HP. In Gen7, they restore half HP and activate at 25% HP. In Gen6 and earlier, they restore 1/8 of max HP and activate at half HP.
@@ -331,13 +351,16 @@
 #define B_SKY_BATTLE_STRICT_ELIGIBILITY   FALSE // If TRUE, Sky Battles will use the eligibility from X and Y. If FALSE, all Flying-types and Pokémon with Levitate are allowed.
 
 // Flag and Var settings
-#define B_RESET_FLAGS_VARS_AFTER_WHITEOUT TRUE // If TRUE, Overworld_ResetBattleFlagsAndVars will reset battle-related flags and vars when the player whites out.
+#define ADMG_DEFAULT_B_RESET_FLAGS_VARS_AFTER_WHITEOUT TRUE // If TRUE, Overworld_ResetBattleFlagsAndVars will reset battle-related flags and vars when the player whites out.
+#define B_RESET_FLAGS_VARS_AFTER_WHITEOUT ADMG_CONFIG_EXTRA(B_RESET_FLAGS_VARS_AFTER_WHITEOUT)
 
 // Ingame partner flag
-#define B_SHOW_PARTNER_TARGET             FALSE // Shows the battler partner will target.
+#define ADMG_DEFAULT_B_SHOW_PARTNER_TARGET             FALSE // Shows the battler partner will target.
+#define B_SHOW_PARTNER_TARGET ADMG_CONFIG_EXTRA(B_SHOW_PARTNER_TARGET)
 
 // Move description menu
-#define B_SHOW_MOVE_DESCRIPTION     TRUE       // Shows move information in battler
+#define ADMG_DEFAULT_B_SHOW_MOVE_DESCRIPTION     TRUE       // Shows move information in battler
+#define B_SHOW_MOVE_DESCRIPTION ADMG_CONFIG_EXTRA(B_SHOW_MOVE_DESCRIPTION)
 
 // Weather settings
 // Search for 'rain', 'sunny day', and 'hail' for move-specific or species-specific weather interactions.
@@ -353,71 +376,110 @@
 #define B_SNOW_WARNING                  GEN_LATEST // In Gen9+, Snow Warning will summon snow instead of hail.
 #define B_PREFERRED_ICE_WEATHER         B_ICE_WEATHER_BOTH // Toggles hail move effects to snow and vice versa.
 #define B_OVERWORLD_WEATHER_OVERRIDE    GEN_8      // In Gen9+, overworld weather cannot be overridden.
-#define B_SHOW_WEATHER_INDICATOR        FALSE      // If TRUE, shows an indicator for current weather during player move selection.
-#define B_INSTANT_WEATHER_INDICATORS    FALSE      // If TRUE, weather indicators don't slide in.
+#define ADMG_DEFAULT_B_SHOW_WEATHER_INDICATOR        FALSE      // If TRUE, shows an indicator for current weather during player move selection.
+#define B_SHOW_WEATHER_INDICATOR ADMG_CONFIG_EXTRA(B_SHOW_WEATHER_INDICATOR)
+#define ADMG_DEFAULT_B_INSTANT_WEATHER_INDICATORS    FALSE      // If TRUE, weather indicators don't slide in.
+#define B_INSTANT_WEATHER_INDICATORS ADMG_CONFIG_EXTRA(B_INSTANT_WEATHER_INDICATORS)
 
 // Terrain settings
-#define B_TERRAIN_BG_CHANGE         TRUE       // If set to TRUE, terrain moves permanently change the default battle background until the effect fades.
-#define B_THUNDERSTORM_TERRAIN      FALSE      // If set to TRUE, overworld Thunderstorm summons rain and Electric Terrain as in Gen8.
+#define ADMG_DEFAULT_B_TERRAIN_BG_CHANGE         TRUE       // If set to TRUE, terrain moves permanently change the default battle background until the effect fades.
+#define B_TERRAIN_BG_CHANGE ADMG_CONFIG_EXTRA(B_TERRAIN_BG_CHANGE)
+#define ADMG_DEFAULT_B_THUNDERSTORM_TERRAIN      FALSE      // If set to TRUE, overworld Thunderstorm summons rain and Electric Terrain as in Gen8.
+#define B_THUNDERSTORM_TERRAIN ADMG_CONFIG_EXTRA(B_THUNDERSTORM_TERRAIN)
 #define B_TERRAIN_TYPE_BOOST        GEN_LATEST // In Gen8+, terrain increases the power of same-type moves by 30% instead of 50%.
 #define B_SECRET_POWER_EFFECT       GEN_LATEST // Secret Power's effects change depending on the terrain and generation. See MOVE_EFFECT_SECRET_POWER's case in `SetMoveEffect`.
 #define B_SECRET_POWER_ANIMATION    GEN_LATEST // Secret Power's animations change depending on the terrain and generation.
 #define B_NATURE_POWER_MOVES        GEN_LATEST // Nature Power calls different moves depending on the terrain and generation. See gBattleEnvironmentInfo.
 #define B_CAMOUFLAGE_TYPES          GEN_LATEST // Camouflage changes the user to different types depending on the terrain and generation. See sTerrainToType.
-#define B_NEW_TERRAIN_BACKGROUNDS   FALSE      // If set to TRUE, uses new terrain backgrounds for Electric, Misty, Grassy and Psychic Terrain.
+#define ADMG_DEFAULT_B_NEW_TERRAIN_BACKGROUNDS   FALSE      // If set to TRUE, uses new terrain backgrounds for Electric, Misty, Grassy and Psychic Terrain.
+#define B_NEW_TERRAIN_BACKGROUNDS ADMG_CONFIG_EXTRA(B_NEW_TERRAIN_BACKGROUNDS)
 
 // Interface settings
-#define B_FAST_INTRO_PKMN_TEXT              TRUE       // If set to TRUE, battle intro text prints at the same time as the animation of Pokémon, as opposing to waiting for the animation to end.
-#define B_FAST_INTRO_NO_SLIDE               FALSE      // If set to TRUE, the slide animation that happens at the beginning of battles is skipped.
-#define B_FAST_HP_DRAIN                     TRUE       // If set to TRUE, HP bars will move faster.
-#define B_FAST_EXP_GROW                     TRUE       // If set to TRUE, EXP bars will move faster.
-#define B_SHOW_TARGETS                      TRUE       // If set to TRUE, all available targets will be shown before selecting a move in Double Battles.
-#define B_SHOW_CATEGORY_ICON                TRUE       // If set to TRUE, an icon in the summary and move relearner will show a move's category.
-#define B_HIDE_HEALTHBOX_IN_ANIMS           TRUE       // If set to TRUE, healthboxes will be hidden during move animations.
-#define B_WAIT_TIME_MULTIPLIER              16         // This determines how long text pauses for in battle. Vanilla is 16. Lower values result in faster battles.
-#define B_QUICK_MOVE_CURSOR_TO_RUN          FALSE      // If set to TRUE, pushing B in the battle menu in a wild encounter will move the cursor to the Run option.
-#define B_RUN_TRAINER_BATTLE                TRUE       // If set to TRUE, players can run from Trainer battles as in Gen9+. This is treated as a white out.
-#define B_BATTLE_INFO_BUTTON                L_BUTTON   // Button that opens the battle status menu on the main command screen.
-#define B_MOVE_DESCRIPTION_BUTTON           START_BUTTON // If set to a button other than B_LAST_USED_BALL_BUTTON, pressing this button will open the move description menu.
-#define B_SHOW_USELESS_Z_MOVE_INFO          FALSE      // If set to TRUE, Z-Moves without additional effects, like newer generation status moves, will say "No additional effect."
-#define B_ANIMATE_MON_AFTER_KO              TRUE       // If set to TRUE, if a Pokémon on the opposing side faints, the non-fainted Pokémon will play their animations.
-#define B_ANIMATE_MON_AFTER_FAILED_POKEBALL TRUE       // If set to TRUE, a wild Pokémon that breaks of a thrown Poké Ball will play its animation.
-#define B_SHOW_DYNAMAX_MESSAGE              FALSE      // If set to TRUE, an additional battle message is shown after Dynamaxing or Gigantamaxing.
-#define B_HPBAR_COLOR_THRESHOLD             GEN_LATEST // In Gen5+, HP bar color thresholds were changed to be based on the actual HP values instead of the pixel length of the HP bar, leading to more accurate HP bar colors.
+#define ADMG_DEFAULT_B_FAST_INTRO_PKMN_TEXT              TRUE       // If set to TRUE, battle intro text prints at the same time as the animation of Pokémon, as opposing to waiting for the animation to end.
+#define B_FAST_INTRO_PKMN_TEXT ADMG_CONFIG_EXTRA(B_FAST_INTRO_PKMN_TEXT)
+#define ADMG_DEFAULT_B_FAST_INTRO_NO_SLIDE               FALSE      // If set to TRUE, the slide animation that happens at the beginning of battles is skipped.
+#define B_FAST_INTRO_NO_SLIDE ADMG_CONFIG_EXTRA(B_FAST_INTRO_NO_SLIDE)
+#define ADMG_DEFAULT_B_FAST_HP_DRAIN                     TRUE       // If set to TRUE, HP bars will move faster.
+#define B_FAST_HP_DRAIN ADMG_CONFIG_EXTRA(B_FAST_HP_DRAIN)
+#define ADMG_DEFAULT_B_FAST_EXP_GROW                     TRUE       // If set to TRUE, EXP bars will move faster.
+#define B_FAST_EXP_GROW ADMG_CONFIG_EXTRA(B_FAST_EXP_GROW)
+#define ADMG_DEFAULT_B_SHOW_TARGETS                      TRUE       // If set to TRUE, all available targets will be shown before selecting a move in Double Battles.
+#define B_SHOW_TARGETS ADMG_CONFIG_EXTRA(B_SHOW_TARGETS)
+#define ADMG_DEFAULT_B_SHOW_CATEGORY_ICON                TRUE       // If set to TRUE, an icon in the summary and move relearner will show a move's category.
+#define B_SHOW_CATEGORY_ICON ADMG_CONFIG_EXTRA(B_SHOW_CATEGORY_ICON)
+#define ADMG_DEFAULT_B_HIDE_HEALTHBOX_IN_ANIMS           TRUE       // If set to TRUE, healthboxes will be hidden during move animations.
+#define B_HIDE_HEALTHBOX_IN_ANIMS ADMG_CONFIG_EXTRA(B_HIDE_HEALTHBOX_IN_ANIMS)
+#define ADMG_DEFAULT_B_WAIT_TIME_MULTIPLIER              16         // Frames per B_WAIT_TIME unit; defaults to 16, with lower values shortening these waits
+#define B_WAIT_TIME_MULTIPLIER ADMG_CONFIG_EXTRA(B_WAIT_TIME_MULTIPLIER)
+#define ADMG_DEFAULT_B_QUICK_MOVE_CURSOR_TO_RUN          FALSE      // If set to TRUE, pushing B in the battle menu in a wild encounter will move the cursor to the Run option.
+#define B_QUICK_MOVE_CURSOR_TO_RUN ADMG_CONFIG_EXTRA(B_QUICK_MOVE_CURSOR_TO_RUN)
+#define ADMG_DEFAULT_B_RUN_TRAINER_BATTLE                TRUE       // If set to TRUE, players can run from Trainer battles as in Gen9+. This is treated as a white out.
+#define B_RUN_TRAINER_BATTLE ADMG_CONFIG_EXTRA(B_RUN_TRAINER_BATTLE)
+#define ADMG_DEFAULT_B_BATTLE_INFO_BUTTON                L_BUTTON   // Button that opens the battle status menu on the main command screen.
+#define B_BATTLE_INFO_BUTTON ADMG_CONFIG_EXTRA(B_BATTLE_INFO_BUTTON)
+#define ADMG_DEFAULT_B_MOVE_DESCRIPTION_BUTTON           START_BUTTON // If set to a button other than B_LAST_USED_BALL_BUTTON, pressing this button will open the move description menu.
+#define B_MOVE_DESCRIPTION_BUTTON ADMG_CONFIG_EXTRA(B_MOVE_DESCRIPTION_BUTTON)
+#define ADMG_DEFAULT_B_SHOW_USELESS_Z_MOVE_INFO          FALSE      // If set to TRUE, Z-Moves without additional effects, like newer generation status moves, will say "No additional effect."
+#define B_SHOW_USELESS_Z_MOVE_INFO ADMG_CONFIG_EXTRA(B_SHOW_USELESS_Z_MOVE_INFO)
+#define ADMG_DEFAULT_B_ANIMATE_MON_AFTER_KO              TRUE       // If set to TRUE, if a Pokémon on the opposing side faints, the non-fainted Pokémon will play their animations.
+#define B_ANIMATE_MON_AFTER_KO ADMG_CONFIG_EXTRA(B_ANIMATE_MON_AFTER_KO)
+#define ADMG_DEFAULT_B_ANIMATE_MON_AFTER_FAILED_POKEBALL TRUE       // If set to TRUE, a wild Pokémon that breaks of a thrown Poké Ball will play its animation.
+#define B_ANIMATE_MON_AFTER_FAILED_POKEBALL ADMG_CONFIG_EXTRA(B_ANIMATE_MON_AFTER_FAILED_POKEBALL)
+#define ADMG_DEFAULT_B_SHOW_DYNAMAX_MESSAGE              FALSE      // If set to TRUE, an additional battle message is shown after Dynamaxing or Gigantamaxing.
+#define B_SHOW_DYNAMAX_MESSAGE ADMG_CONFIG_EXTRA(B_SHOW_DYNAMAX_MESSAGE)
+#define ADMG_DEFAULT_B_HPBAR_COLOR_THRESHOLD             GEN_LATEST // In Gen5+, HP bar color thresholds were changed to be based on the actual HP values instead of the pixel length of the HP bar, leading to more accurate HP bar colors.
+#define B_HPBAR_COLOR_THRESHOLD ADMG_CONFIG_EXTRA(B_HPBAR_COLOR_THRESHOLD)
 #define B_HP_PERCENTAGE_DISPLAY             FALSE      // If set to TRUE, Pokémon on the opposing side's HP will be displayed in percentage alongside the HP bar. In single battles, this extends the healthbox to add the percentage below the HP bar. In double battles, the same input used to toggle your side's HP values will also toggle the opposing side's percentage display.
 
 // Catching settings
 #define B_SEMI_INVULNERABLE_CATCH       GEN_LATEST // In Gen4+, you cannot throw a ball against a Pokémon that is in a semi-invulnerable state (Dig/Fly/etc).
-#define B_CATCHING_CHARM_BOOST          100        // % increase in critical capture odds if the player has the Catching Charm.
+#define ADMG_DEFAULT_B_CATCHING_CHARM_BOOST          100        // % increase in critical capture odds if the player has the Catching Charm.
+#define B_CATCHING_CHARM_BOOST ADMG_CONFIG_EXTRA(B_CATCHING_CHARM_BOOST)
 #define B_INCAPACITATED_CATCH_BONUS     GEN_LATEST // In Gen5+, the catch rate bonus for a sleeping or frozen Pokémon is 2.5x instead of 2x.
 #define B_LOW_LEVEL_CATCH_BONUS         GEN_LATEST // In Gen9+, a bonus is added to the catch rate when catching a Pokémon lower than level 13. In Gen8, the bonus is applied to Pokémon lower than level 20.
 #define B_MISSING_BADGE_CATCH_MALUS     GEN_LATEST // In Gen9+, a penalty is added to the catch rate when trying to catch a Pokémon 5 levels above the current obedience level, based on the number of Badges obtained.
-#define B_CRITICAL_CAPTURE              FALSE      // If set to TRUE, Critical Captures will be enabled.
-#define B_CRITICAL_CAPTURE_LOCAL_DEX    TRUE       // If set to FALSE, the Critical Capture chance is based off of the National Pokédex, estimated by enabled generations.
+#define ADMG_DEFAULT_B_CRITICAL_CAPTURE              FALSE      // If set to TRUE, Critical Captures will be enabled.
+#define B_CRITICAL_CAPTURE ADMG_CONFIG_EXTRA(B_CRITICAL_CAPTURE)
+#define ADMG_DEFAULT_B_CRITICAL_CAPTURE_LOCAL_DEX    TRUE       // If set to FALSE, the Critical Capture chance is based off of the National Pokédex, estimated by enabled generations.
+#define B_CRITICAL_CAPTURE_LOCAL_DEX ADMG_CONFIG_EXTRA(B_CRITICAL_CAPTURE_LOCAL_DEX)
 #define B_CRITICAL_CAPTURE_IF_OWNED     GEN_LATEST // In Gen9+, a capture will appear critical if the Pokémon you're trying to catch is of a species that you have already caught.
 #define B_FLAG_VICTORY_CATCH_RANDOM     0          // If set, you will be prompted to throw a ball after the encounter has been defeated, catch rate is random. You can't capture the encounter in any other way.
 #define B_FLAG_VICTORY_CATCH_GUARANTEED 0          // If set, you will be prompted to throw a ball after the encounter has been defeated, guaranteed to catch. You can't capture the encounter in any other way.
 
-#define B_LAST_USED_BALL            TRUE       // If set to TRUE, the "last used Ball" feature from Gen7+ will be implemented
-#define B_LAST_USED_BALL_BUTTON     R_BUTTON   // If last used Ball is implemented, this button (or button combination) will trigger throwing the last used Ball.
-#define B_LAST_USED_BALL_CYCLE      TRUE       // If set to TRUE, then holding B_LAST_USED_BALL_BUTTON while pressing the D-Pad cycles through the Balls.
-#define B_CATCH_SWAP_INTO_PARTY     GEN_LATEST // In Gen7+, the option to swap caught Pokémon into the party will appear, allowing you to send a different Pokémon to the Box.
-#define B_CATCH_SWAP_CHECK_HMS      TRUE       // If set to TRUE, the catch swap feature above will prevent returning Pokémon to the Box if they know HMs.
+#define ADMG_DEFAULT_B_LAST_USED_BALL            TRUE       // If set to TRUE, the "last used Ball" feature from Gen7+ will be implemented
+#define B_LAST_USED_BALL ADMG_CONFIG_EXTRA(B_LAST_USED_BALL)
+#define ADMG_DEFAULT_B_LAST_USED_BALL_BUTTON     R_BUTTON   // If last used Ball is implemented, this button (or button combination) will trigger throwing the last used Ball.
+#define B_LAST_USED_BALL_BUTTON ADMG_CONFIG_EXTRA(B_LAST_USED_BALL_BUTTON)
+#define ADMG_DEFAULT_B_LAST_USED_BALL_CYCLE      TRUE       // If set to TRUE, then holding B_LAST_USED_BALL_BUTTON while pressing the D-Pad cycles through the Balls.
+#define B_LAST_USED_BALL_CYCLE ADMG_CONFIG_EXTRA(B_LAST_USED_BALL_CYCLE)
+#define ADMG_DEFAULT_B_CATCH_SWAP_INTO_PARTY     GEN_LATEST // In Gen7+, the option to swap caught Pokémon into the party will appear, allowing you to send a different Pokémon to the Box.
+#define B_CATCH_SWAP_INTO_PARTY ADMG_CONFIG_EXTRA(B_CATCH_SWAP_INTO_PARTY)
+#define ADMG_DEFAULT_B_CATCH_SWAP_CHECK_HMS      TRUE       // If set to TRUE, the catch swap feature above will prevent returning Pokémon to the Box if they know HMs.
+#define B_CATCH_SWAP_CHECK_HMS ADMG_CONFIG_EXTRA(B_CATCH_SWAP_CHECK_HMS)
 
 // Other settings
 #define B_MULTI_BATTLE_WHITEOUT         GEN_LATEST // In Gen4+, Multi Battles end when the player as well as their partner don't have any Pokémon left.
-#define B_EVOLUTION_AFTER_WHITEOUT      GEN_LATEST // In Gen6+, Pokémon that qualify for evolution after battle will evolve even if the player loses.
+#define ADMG_DEFAULT_B_EVOLUTION_AFTER_WHITEOUT      GEN_LATEST // In Gen6+, Pokémon that qualify for evolution after battle will evolve even if the player loses.
+#define B_EVOLUTION_AFTER_WHITEOUT ADMG_CONFIG_EXTRA(B_EVOLUTION_AFTER_WHITEOUT)
 #define B_AFFECTION_MECHANICS           FALSE      // In Gen6+, there's a stat called affection that can trigger different effects in battle. From LGPE onwards, these effects use friendship instead.
-#define B_TRAINER_CLASS_POKE_BALLS      GEN_LATEST // In Gen7+, Trainers will use certain kinds of Poké Balls depending on their Trainer class.
-#define B_TRAINER_MON_RANDOM_ABILITY    0          // If this is set to 0, trainers mons with no set ability only use the first ability of a mon. If set to 1 it will roll a random non-hidden ability. If set to 2, it will roll any ability (including hidden ability) with equal chance
+#define ADMG_DEFAULT_B_TRAINER_CLASS_POKE_BALLS      GEN_LATEST // In Gen7+, Trainers will use certain kinds of Poké Balls depending on their Trainer class.
+#define B_TRAINER_CLASS_POKE_BALLS ADMG_CONFIG_EXTRA(B_TRAINER_CLASS_POKE_BALLS)
+#define ADMG_DEFAULT_B_TRAINER_MON_RANDOM_ABILITY    0          // If this is set to 0, trainers mons with no set ability only use the first ability of a mon. If set to 1 it will roll a random non-hidden ability. If set to 2, it will roll any ability (including hidden ability) with equal chance
+#define B_TRAINER_MON_RANDOM_ABILITY ADMG_CONFIG_EXTRA(B_TRAINER_MON_RANDOM_ABILITY)
 #define B_OBEDIENCE_MECHANICS           GEN_7      // In PLA onwards (GEN_8 here), obedience restrictions also apply to non-outsider Pokémon, albeit based on their met level rather than their current level.
 #define B_USE_FROSTBITE                 FALSE      // In PLA, Frostbite replaces Freeze. Enabling this flag does the same here. Moves can still be cherry-picked to either Freeze or Frostbite. Freeze-Dry, Secret Power & Tri Attack depend on this config.
-#define B_TOXIC_REVERSAL                GEN_LATEST // In Gen5+, bad poison will change to regular poison at the end of battles.
-#define B_TRY_CATCH_TRAINER_BALL        GEN_LATEST // In Gen4+, trying to catch a Trainer's Pokémon no longers consume the Poké Ball.
-#define B_SLEEP_CLAUSE                  FALSE      // Enables Sleep Clause all the time in every case, overriding B_FLAG_SLEEP_CLAUSE. Use that for modularity.
-#define B_PARTNER_MONS_MARKED_SEEN      FALSE      // If set to TRUE, if your Double Battle partner sends out a Pokémon you haven't encountered yet, it will be marked as SEEN in your Pokédex.
-#define B_MULTI_HALF_TEAMS              TRUE       // If TRUE, trainers will be capped at 3 Pokémon each when there are 2 trainers on one side in a battle. If FALSE, per-battle capping may still be set using `Multi Party: Half` in `trainers.party`
-#define B_TERA_ORB_ALWAYS_CHARGED       FALSE      // If TRUE, causes the Tera Orb to always be charged all the time in every case, overriding B_FLAG_TERA_ORB_CHARGED. Use that for modularity.
+#define ADMG_DEFAULT_B_TOXIC_REVERSAL                GEN_LATEST // In Gen5+, bad poison will change to regular poison at the end of battles.
+#define B_TOXIC_REVERSAL ADMG_CONFIG_EXTRA(B_TOXIC_REVERSAL)
+#define ADMG_DEFAULT_B_TRY_CATCH_TRAINER_BALL        GEN_LATEST // In Gen4+, trying to catch a Trainer's Pokémon no longers consume the Poké Ball.
+#define B_TRY_CATCH_TRAINER_BALL ADMG_CONFIG_EXTRA(B_TRY_CATCH_TRAINER_BALL)
+#define ADMG_DEFAULT_B_SLEEP_CLAUSE                  FALSE      // Keep Sleep Clause enabled regardless of B_FLAG_SLEEP_CLAUSE
+#define B_SLEEP_CLAUSE ADMG_CONFIG_EXTRA(B_SLEEP_CLAUSE)
+#define ADMG_DEFAULT_B_PARTNER_MONS_MARKED_SEEN      FALSE      // If set to TRUE, if your Double Battle partner sends out a Pokémon you haven't encountered yet, it will be marked as SEEN in your Pokédex.
+#define B_PARTNER_MONS_MARKED_SEEN ADMG_CONFIG_EXTRA(B_PARTNER_MONS_MARKED_SEEN)
+#define ADMG_DEFAULT_B_MULTI_HALF_TEAMS              TRUE       // If TRUE, trainers will be capped at 3 Pokémon each when there are 2 trainers on one side in a battle. If FALSE, per-battle capping may still be set using `Multi Party: Half` in `trainers.party`
+#define B_MULTI_HALF_TEAMS ADMG_CONFIG_EXTRA(B_MULTI_HALF_TEAMS)
+#define ADMG_DEFAULT_B_TERA_ORB_ALWAYS_CHARGED       FALSE      // Keep the Tera Orb charged regardless of B_FLAG_TERA_ORB_CHARGED
+#define B_TERA_ORB_ALWAYS_CHARGED ADMG_CONFIG_EXTRA(B_TERA_ORB_ALWAYS_CHARGED)
 #if TESTING
 #define B_FAINTING_KEEPS_FORM           GEN_CHAMPIONS
 #else
@@ -427,52 +489,81 @@
 #define NUM_BEEPS_GEN_LATEST            4                    // Loops 4 times
 #define NUM_BEEPS_GEN_3                 -1                   // Loops infinitely
 #define NUM_BEEPS_OFF                   0                    // Does not play at all
-#define B_NUM_LOW_HEALTH_BEEPS          NUM_BEEPS_GEN_LATEST // This controls the number of times the "low HP" beep will loop. Setting this value to NUM_BEEPS_OFF will disable the beep, while NUM_BEEPS_GEN_3 will loop infinitely. You can set this to any number you want, the defines listed are just for ease of use.
+#define ADMG_DEFAULT_B_NUM_LOW_HEALTH_BEEPS          NUM_BEEPS_GEN_LATEST // Low-HP beep count: 0 disables it, any negative value loops endlessly
+// Positive counts above 16 play 16 beeps
+// NUM_BEEPS_OFF is 0; NUM_BEEPS_GEN_3 is -1
+#define B_NUM_LOW_HEALTH_BEEPS ADMG_CONFIG_EXTRA(B_NUM_LOW_HEALTH_BEEPS)
 
 // Animation Settings
-#define B_NEW_SWORD_PARTICLE            FALSE    // If set to TRUE, it updates Swords Dance's particle.
-#define B_NEW_LEECH_SEED_PARTICLE       FALSE    // If set to TRUE, it updates Leech Seed's particle.
-#define B_NEW_HORN_ATTACK_PARTICLE      FALSE    // If set to TRUE, it updates Horn Attack's horn particle.
-#define B_NEW_ROCKS_PARTICLE            FALSE    // If set to TRUE, it updates rock particles.
-#define B_NEW_LEAF_PARTICLE             FALSE    // If set to TRUE, it updates the leaf particle.
-#define B_NEW_EMBER_PARTICLES           FALSE    // If set to TRUE, it updates Ember's fire particle.
-#define B_NEW_MEAN_LOOK_PARTICLE        FALSE    // If set to TRUE, it updates Mean Look's eye particle.
-#define B_NEW_TEETH_PARTICLE            FALSE    // If set to TRUE, it updates Bite/Crunch teeth particle.
-#define B_NEW_HANDS_FEET_PARTICLE       FALSE    // If set to TRUE, it updates chop/kick/punch particles.
-#define B_NEW_SPIKES_PARTICLE           FALSE    // If set to TRUE, it updates Spikes' particle.
-#define B_NEW_FLY_BUBBLE_PARTICLE       FALSE    // If set to TRUE, it updates Fly's 'bubble' particle.
-#define B_NEW_CURSE_NAIL_PARTICLE       FALSE    // If set to TRUE, it updates Curse's nail particle.
-#define B_NEW_BATON_PASS_BALL_PARTICLE  FALSE    // If set to TRUE, it updates Baton Pass' Poké Ball particle.
-#define B_NEW_MORNING_SUN_STAR_PARTICLE FALSE    // If set to TRUE, it updates Morning Sun's star particles.
-#define B_NEW_IMPACT_PALETTE            FALSE    // If set to TRUE, it updates the basic impact palette.
-#define B_NEW_SURF_PARTICLE_PALETTE     FALSE    // If set to TRUE, it updates Surf's wave palette.
+#define ADMG_DEFAULT_B_NEW_SWORD_PARTICLE            FALSE    // If set to TRUE, it updates Swords Dance's particle.
+#define B_NEW_SWORD_PARTICLE ADMG_CONFIG_EXTRA(B_NEW_SWORD_PARTICLE)
+#define ADMG_DEFAULT_B_NEW_LEECH_SEED_PARTICLE       FALSE    // If set to TRUE, it updates Leech Seed's particle.
+#define B_NEW_LEECH_SEED_PARTICLE ADMG_CONFIG_EXTRA(B_NEW_LEECH_SEED_PARTICLE)
+#define ADMG_DEFAULT_B_NEW_HORN_ATTACK_PARTICLE      FALSE    // If set to TRUE, it updates Horn Attack's horn particle.
+#define B_NEW_HORN_ATTACK_PARTICLE ADMG_CONFIG_EXTRA(B_NEW_HORN_ATTACK_PARTICLE)
+#define ADMG_DEFAULT_B_NEW_ROCKS_PARTICLE            FALSE    // If set to TRUE, it updates rock particles.
+#define B_NEW_ROCKS_PARTICLE ADMG_CONFIG_EXTRA(B_NEW_ROCKS_PARTICLE)
+#define ADMG_DEFAULT_B_NEW_LEAF_PARTICLE             FALSE    // If set to TRUE, it updates the leaf particle.
+#define B_NEW_LEAF_PARTICLE ADMG_CONFIG_EXTRA(B_NEW_LEAF_PARTICLE)
+#define ADMG_DEFAULT_B_NEW_EMBER_PARTICLES           FALSE    // If set to TRUE, it updates Ember's fire particle.
+#define B_NEW_EMBER_PARTICLES ADMG_CONFIG_EXTRA(B_NEW_EMBER_PARTICLES)
+#define ADMG_DEFAULT_B_NEW_MEAN_LOOK_PARTICLE        FALSE    // If set to TRUE, it updates Mean Look's eye particle.
+#define B_NEW_MEAN_LOOK_PARTICLE ADMG_CONFIG_EXTRA(B_NEW_MEAN_LOOK_PARTICLE)
+#define ADMG_DEFAULT_B_NEW_TEETH_PARTICLE            FALSE    // If set to TRUE, it updates Bite/Crunch teeth particle.
+#define B_NEW_TEETH_PARTICLE ADMG_CONFIG_EXTRA(B_NEW_TEETH_PARTICLE)
+#define ADMG_DEFAULT_B_NEW_HANDS_FEET_PARTICLE       FALSE    // If set to TRUE, it updates chop/kick/punch particles.
+#define B_NEW_HANDS_FEET_PARTICLE ADMG_CONFIG_EXTRA(B_NEW_HANDS_FEET_PARTICLE)
+#define ADMG_DEFAULT_B_NEW_SPIKES_PARTICLE           FALSE    // If set to TRUE, it updates Spikes' particle.
+#define B_NEW_SPIKES_PARTICLE ADMG_CONFIG_EXTRA(B_NEW_SPIKES_PARTICLE)
+#define ADMG_DEFAULT_B_NEW_FLY_BUBBLE_PARTICLE       FALSE    // If set to TRUE, it updates Fly's 'bubble' particle.
+#define B_NEW_FLY_BUBBLE_PARTICLE ADMG_CONFIG_EXTRA(B_NEW_FLY_BUBBLE_PARTICLE)
+#define ADMG_DEFAULT_B_NEW_CURSE_NAIL_PARTICLE       FALSE    // If set to TRUE, it updates Curse's nail particle.
+#define B_NEW_CURSE_NAIL_PARTICLE ADMG_CONFIG_EXTRA(B_NEW_CURSE_NAIL_PARTICLE)
+#define ADMG_DEFAULT_B_NEW_BATON_PASS_BALL_PARTICLE  FALSE    // If set to TRUE, it updates Baton Pass' Poké Ball particle.
+#define B_NEW_BATON_PASS_BALL_PARTICLE ADMG_CONFIG_EXTRA(B_NEW_BATON_PASS_BALL_PARTICLE)
+#define ADMG_DEFAULT_B_NEW_MORNING_SUN_STAR_PARTICLE FALSE    // If set to TRUE, it updates Morning Sun's star particles.
+#define B_NEW_MORNING_SUN_STAR_PARTICLE ADMG_CONFIG_EXTRA(B_NEW_MORNING_SUN_STAR_PARTICLE)
+#define ADMG_DEFAULT_B_NEW_IMPACT_PALETTE            FALSE    // If set to TRUE, it updates the basic impact palette.
+#define B_NEW_IMPACT_PALETTE ADMG_CONFIG_EXTRA(B_NEW_IMPACT_PALETTE)
+#define ADMG_DEFAULT_B_NEW_SURF_PARTICLE_PALETTE     FALSE    // If set to TRUE, it updates Surf's wave palette.
+#define B_NEW_SURF_PARTICLE_PALETTE ADMG_CONFIG_EXTRA(B_NEW_SURF_PARTICLE_PALETTE)
 
 // Poké Ball animation and sounds
-#define B_ENEMY_THROW_BALLS          GEN_LATEST  // In Gen6+, enemy Trainers throw Poké Balls into battle instead of them just appearing on the ground and opening.
-#define B_ENEMY_THROW_BALLS_SOUND    GEN_LATEST  // In Gen5+, enemy Trainer's Poké Balls make a sound when thrown to send out a Pokémon. This can only be used when B_ENEMY_THROW_BALLS is set to GEN_6 or later.
-#define B_PLAYER_THROW_BALLS_SOUND   GEN_LATEST  // In Gen5+, the player's Poké Balls make a sound when thrown to send out a Pokémon.
+#define ADMG_DEFAULT_B_ENEMY_THROW_BALLS          GEN_LATEST  // In Gen6+, enemy Trainers throw Poké Balls into battle instead of them just appearing on the ground and opening.
+#define B_ENEMY_THROW_BALLS ADMG_CONFIG_EXTRA(B_ENEMY_THROW_BALLS)
+#define ADMG_DEFAULT_B_ENEMY_THROW_BALLS_SOUND    GEN_LATEST  // In Gen5+, enemy Trainer's Poké Balls make a sound when thrown to send out a Pokémon. This can only be used when B_ENEMY_THROW_BALLS is set to GEN_6 or later.
+#define B_ENEMY_THROW_BALLS_SOUND ADMG_CONFIG_EXTRA(B_ENEMY_THROW_BALLS_SOUND)
+#define ADMG_DEFAULT_B_PLAYER_THROW_BALLS_SOUND   GEN_LATEST  // In Gen5+, the player's Poké Balls make a sound when thrown to send out a Pokémon.
+#define B_PLAYER_THROW_BALLS_SOUND ADMG_CONFIG_EXTRA(B_PLAYER_THROW_BALLS_SOUND)
 
 #define SHOW_TYPES_NEVER    0                    // Never show types in battle.
 #define SHOW_TYPES_ALWAYS   1                    // Always show types in battle.
 #define SHOW_TYPES_CAUGHT   2                    // Only show types if you've caught a Pokémon of that species.
 #define SHOW_TYPES_SEEN     3                    // Only show types if you've seen a Pokémon of that species.
-#define B_SHOW_TYPES        SHOW_TYPES_NEVER     // When to show type indicators next to Pokémon HP bars, while choosing a move after selecting a target Pokémon.
+#define ADMG_DEFAULT_B_SHOW_TYPES        SHOW_TYPES_NEVER     // When to show type indicators next to Pokémon HP bars, while choosing a move after selecting a target Pokémon.
+#define B_SHOW_TYPES ADMG_CONFIG_EXTRA(B_SHOW_TYPES)
 
 #define SHOW_EFFECTIVENESS_NEVER    0           // Never show type effectiveness when selecting moves.
 #define SHOW_EFFECTIVENESS_ALWAYS   1           // Always show type effectiveness when selecting moves.
 #define SHOW_EFFECTIVENESS_CAUGHT   2           // Only show type effectiveness if you've caught a Pokémon of that species.
 #define SHOW_EFFECTIVENESS_SEEN     3           // Only show type effectiveness if you've seen a Pokémon of that species.
-#define B_SHOW_EFFECTIVENESS        SHOW_EFFECTIVENESS_ALWAYS // If not SHOW_EFFECTIVENESS_NEVER, the PP string is replaced by a type effectiveness indicator based on the move and the target.
+#define ADMG_DEFAULT_B_SHOW_EFFECTIVENESS        SHOW_EFFECTIVENESS_ALWAYS // If not SHOW_EFFECTIVENESS_NEVER, the PP string is replaced by a type effectiveness indicator based on the move and the target.
+#define B_SHOW_EFFECTIVENESS ADMG_CONFIG_EXTRA(B_SHOW_EFFECTIVENESS)
 
 // Pokémon battle sprite settings
-#define B_ENEMY_MON_SHADOW_STYLE        GEN_LATEST // In Gen4+, all opposing Pokémon will have a shadow drawn beneath them.
+#define ADMG_DEFAULT_B_ENEMY_MON_SHADOW_STYLE        GEN_LATEST // In Gen4+, all opposing Pokémon will have a shadow drawn beneath them.
+#define B_ENEMY_MON_SHADOW_STYLE ADMG_CONFIG_EXTRA(B_ENEMY_MON_SHADOW_STYLE)
 
 //  Battle UI settings
-#define B_MOVE_REARRANGEMENT_IN_BATTLE  GEN_3       //  In Gen4+, move slots can no longer be rearranged in battle.
+#define ADMG_DEFAULT_B_MOVE_REARRANGEMENT_IN_BATTLE  GEN_3       //  In Gen4+, move slots can no longer be rearranged in battle.
+#define B_MOVE_REARRANGEMENT_IN_BATTLE ADMG_CONFIG_EXTRA(B_MOVE_REARRANGEMENT_IN_BATTLE)
 
-#define B_POOL_SETTING_CONSISTENT_RNG       FALSE    // If set to TRUE, the same Trainer will always generate the same pool on the same save file.
-#define B_POOL_SETTING_USE_FIXED_SEED       FALSE    // If set to TRUE, RNG will use the fixed seed defined in B_POOL_SETTING_FIXED_SEED.
-#define B_POOL_SETTING_FIXED_SEED           0x1D4127 // "Random" number. Unless a mistake was made, it's へだら in the Emerald charmap, which should spell he-da-ra.
+#define ADMG_DEFAULT_B_POOL_SETTING_CONSISTENT_RNG       FALSE    // If set to TRUE, the same Trainer will always generate the same pool on the same save file.
+#define B_POOL_SETTING_CONSISTENT_RNG ADMG_CONFIG_EXTRA(B_POOL_SETTING_CONSISTENT_RNG)
+#define ADMG_DEFAULT_B_POOL_SETTING_USE_FIXED_SEED       FALSE    // If set to TRUE, RNG will use the fixed seed defined in B_POOL_SETTING_FIXED_SEED.
+#define B_POOL_SETTING_USE_FIXED_SEED ADMG_CONFIG_EXTRA(B_POOL_SETTING_USE_FIXED_SEED)
+#define ADMG_DEFAULT_B_POOL_SETTING_FIXED_SEED           0x1D4127 // Base seed for consistent trainer pools when B_POOL_SETTING_USE_FIXED_SEED is enabled
+#define B_POOL_SETTING_FIXED_SEED ADMG_CONFIG_EXTRA(B_POOL_SETTING_FIXED_SEED)
 #define B_POOL_RULE_SPECIES_CLAUSE          FALSE    // Only pick a single Pokémon of a unique National Pokédex number.
 #define B_POOL_RULE_EXCLUDE_FORMS           FALSE    // Exclude different forms from Species Clause.
 #define B_POOL_RULE_ITEM_CLAUSE             FALSE    // Only allow each item to be picked once.

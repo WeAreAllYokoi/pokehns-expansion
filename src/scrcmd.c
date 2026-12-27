@@ -1,4 +1,7 @@
 #include "global.h"
+#include "admg_feature_bindings.h"
+#include "admg_state.h"
+#include "admg_trainer.h"
 #include "frontier_util.h"
 #include "battle_setup.h"
 #include "battle_util.h"
@@ -13,6 +16,7 @@
 #include "decoration.h"
 #include "decoration_inventory.h"
 #include "event_data.h"
+#include "admg_script.h"
 #include "field_door.h"
 #include "field_effect.h"
 #include "field_move.h"
@@ -65,6 +69,8 @@
 #include "window.h"
 #include "list_menu.h"
 #include "malloc.h"
+#include "admg_native.h"
+#include "admg_retention.h"
 #include "bxpy.h"
 #include "battle.h"
 #include "challenge_menu.h"
@@ -84,14 +90,14 @@ EWRAM_DATA const u8 *gRamScriptRetAddr = NULL;
 static EWRAM_DATA u32 sAddressOffset = 0; // For relative addressing in vgoto etc., used by saved scripts (e.g. Mystery Event)
 static EWRAM_DATA u16 sPauseCounter = 0;
 static EWRAM_DATA u16 sMovingNpcId = 0;
-static EWRAM_DATA u16 sMovingNpcMapGroup = 0;
-static EWRAM_DATA u16 sMovingNpcMapNum = 0;
+static EWRAM_DATA MapId sMovingNpcMapId = 0;
 static EWRAM_DATA u16 sFieldEffectScriptId = 0;
 
 static u8 sBrailleWindowId;
 static bool8 sIsScriptedWildDouble;
 
 extern const SpecialFunc gSpecials[];
+extern const SpecialFunc gSpecialsEnd[];
 extern const u8 *gStdScripts[];
 extern const u8 *gStdScripts_End[];
 
@@ -148,10 +154,23 @@ bool8 ScrCmd_special(struct ScriptContext *ctx)
 {
     u16 index = ScriptReadHalfword(ctx);
 
+    if (index >= (u32)(gSpecialsEnd - gSpecials))
+    {
+        ADMG_StateAccessRejected(index, "script special");
+        ADMG_StopInvalidStateCommand(ctx);
+        return FALSE;
+    }
+
     Script_RequestEffects(SCREFF_V1);
     Script_CheckEffectInstrumentedSpecial(index);
 
+    u64 generation = ADMG_BeginStateAccessCheck();
     gSpecials[index]();
+    if (!ADMG_EndStateAccessCheck(generation))
+    {
+        ADMG_StopInvalidStateCommand(ctx);
+        return FALSE;
+    }
     return FALSE;
 }
 
@@ -159,13 +178,28 @@ bool8 ScrCmd_specialvar(struct ScriptContext *ctx)
 {
     u32 varId = ScriptReadHalfword(ctx);
     u16 index = ScriptReadHalfword(ctx);
-    u16 *ptr = GetVarPointer(varId);
+    u32 *ptr = ADMG_SCRIPT_POINTER(ctx, varId, FALSE);
+
+    if (index >= (u32)(gSpecialsEnd - gSpecials))
+    {
+        ADMG_StateAccessRejected(index, "script special");
+        ADMG_StopInvalidStateCommand(ctx);
+        return FALSE;
+    }
 
     Script_RequestEffects(SCREFF_V1);
     Script_RequestWriteVar(varId);
     Script_CheckEffectInstrumentedSpecial(index);
 
-    *ptr = gSpecials[index]();
+    u64 generation = ADMG_BeginStateAccessCheck();
+    u16 value = gSpecials[index]();
+    if (!ADMG_EndStateAccessCheck(generation))
+    {
+        ADMG_StopInvalidStateCommand(ctx);
+        return FALSE;
+    }
+    ptr = ADMG_SCRIPT_POINTER(ctx, varId, FALSE);
+    *ptr = value;
     return FALSE;
 }
 
@@ -457,7 +491,7 @@ bool8 ScrCmd_copybyte(struct ScriptContext *ctx)
 bool8 ScrCmd_setvar(struct ScriptContext *ctx)
 {
     u32 varId = ScriptReadHalfword(ctx);
-    u16 *ptr = GetVarPointer(varId);
+    u32 *ptr = ADMG_SCRIPT_POINTER(ctx, varId, FALSE);
 
     Script_RequestEffects(SCREFF_V1);
     Script_RequestWriteVar(varId);
@@ -466,28 +500,41 @@ bool8 ScrCmd_setvar(struct ScriptContext *ctx)
     return FALSE;
 }
 
-bool8 ScrCmd_copyvar(struct ScriptContext *ctx)
+// setvarword calls this through callnative with a 16-bit variable ID and a 32-bit value
+void ScrCmd_setvarword(struct ScriptContext *ctx)
 {
     u32 varId = ScriptReadHalfword(ctx);
-    assertf(varId != 0, "variable %d set to 0", varId);
-    u16 *ptr = GetVarPointer(varId);
+    u32 *ptr = ADMG_SCRIPT_POINTER(ctx, varId);
 
     Script_RequestEffects(SCREFF_V1);
     Script_RequestWriteVar(varId);
 
-    *ptr = *GetVarPointer(ScriptReadHalfword(ctx));
+    *ptr = ScriptReadWord(ctx);
+}
+
+bool8 ScrCmd_copyvar(struct ScriptContext *ctx)
+{
+    u32 varId = ScriptReadHalfword(ctx);
+    u32 *ptr = ADMG_SCRIPT_POINTER(ctx, varId, FALSE);
+    u32 *source = ADMG_SCRIPT_POINTER(ctx, ScriptReadHalfword(ctx), FALSE);
+
+    Script_RequestEffects(SCREFF_V1);
+    Script_RequestWriteVar(varId);
+
+    *ptr = *source;
     return FALSE;
 }
 
 bool8 ScrCmd_setorcopyvar(struct ScriptContext *ctx)
 {
     u32 varId = ScriptReadHalfword(ctx);
-    u16 *ptr = GetVarPointer(varId);
+    u32 *ptr = ADMG_SCRIPT_POINTER(ctx, varId, FALSE);
+    u16 value = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1);
     Script_RequestWriteVar(varId);
 
-    *ptr = VarGet(ScriptReadHalfword(ctx));
+    *ptr = value;
     return FALSE;
 }
 
@@ -568,7 +615,7 @@ bool8 ScrCmd_compare_ptr_to_ptr(struct ScriptContext *ctx)
 
 bool8 ScrCmd_compare_var_to_value(struct ScriptContext *ctx)
 {
-    const u16 value1 = *GetVarPointer(ScriptReadHalfword(ctx));
+    const u16 value1 = *ADMG_SCRIPT_POINTER(ctx, ScriptReadHalfword(ctx), FALSE);
     const u16 value2 = ScriptReadHalfword(ctx);
 
     Script_RequestEffects(SCREFF_V1);
@@ -579,8 +626,8 @@ bool8 ScrCmd_compare_var_to_value(struct ScriptContext *ctx)
 
 bool8 ScrCmd_compare_var_to_var(struct ScriptContext *ctx)
 {
-    const u16 *ptr1 = GetVarPointer(ScriptReadHalfword(ctx));
-    const u16 *ptr2 = GetVarPointer(ScriptReadHalfword(ctx));
+    u32 *ptr1 = ADMG_SCRIPT_POINTER(ctx, ScriptReadHalfword(ctx), FALSE);
+    u32 *ptr2 = ADMG_SCRIPT_POINTER(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1);
 
@@ -594,7 +641,7 @@ bool8 ScrCmd_compare_var_to_var(struct ScriptContext *ctx)
 bool8 ScrCmd_addvar(struct ScriptContext *ctx)
 {
     u32 varId = ScriptReadHalfword(ctx);
-    u16 *ptr = GetVarPointer(varId);
+    u32 *ptr = ADMG_SCRIPT_POINTER(ctx, varId, FALSE);
 
     Script_RequestEffects(SCREFF_V1);
     Script_RequestWriteVar(varId);
@@ -606,18 +653,19 @@ bool8 ScrCmd_addvar(struct ScriptContext *ctx)
 bool8 ScrCmd_subvar(struct ScriptContext *ctx)
 {
     u32 varId = ScriptReadHalfword(ctx);
-    u16 *ptr = GetVarPointer(varId);
+    u32 *ptr = ADMG_SCRIPT_POINTER(ctx, varId, FALSE);
+    u16 value = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1);
     Script_RequestWriteVar(varId);
 
-    *ptr -= VarGet(ScriptReadHalfword(ctx));
+    *ptr -= value;
     return FALSE;
 }
 
 bool8 ScrCmd_random(struct ScriptContext *ctx)
 {
-    u16 max = VarGet(ScriptReadHalfword(ctx));
+    u16 max = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1);
 
@@ -627,8 +675,8 @@ bool8 ScrCmd_random(struct ScriptContext *ctx)
 
 bool8 ScrCmd_additem(struct ScriptContext *ctx)
 {
-    enum Item itemId = VarGet(ScriptReadHalfword(ctx));
-    u32 quantity = VarGet(ScriptReadHalfword(ctx));
+    enum Item itemId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    u32 quantity = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE);
 
@@ -638,8 +686,8 @@ bool8 ScrCmd_additem(struct ScriptContext *ctx)
 
 bool8 ScrCmd_removeitem(struct ScriptContext *ctx)
 {
-    enum Item itemId = VarGet(ScriptReadHalfword(ctx));
-    u32 quantity = VarGet(ScriptReadHalfword(ctx));
+    enum Item itemId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    u32 quantity = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE);
 
@@ -649,8 +697,8 @@ bool8 ScrCmd_removeitem(struct ScriptContext *ctx)
 
 bool8 ScrCmd_checkitemspace(struct ScriptContext *ctx)
 {
-    enum Item itemId = VarGet(ScriptReadHalfword(ctx));
-    u32 quantity = VarGet(ScriptReadHalfword(ctx));
+    enum Item itemId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    u32 quantity = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1);
 
@@ -660,8 +708,8 @@ bool8 ScrCmd_checkitemspace(struct ScriptContext *ctx)
 
 bool8 ScrCmd_checkitem(struct ScriptContext *ctx)
 {
-    enum Item itemId = VarGet(ScriptReadHalfword(ctx));
-    u32 quantity = VarGet(ScriptReadHalfword(ctx));
+    enum Item itemId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    u32 quantity = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1);
 
@@ -671,7 +719,7 @@ bool8 ScrCmd_checkitem(struct ScriptContext *ctx)
 
 bool8 ScrCmd_checkitemtype(struct ScriptContext *ctx)
 {
-    enum Item itemId = VarGet(ScriptReadHalfword(ctx));
+    enum Item itemId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1);
 
@@ -681,8 +729,8 @@ bool8 ScrCmd_checkitemtype(struct ScriptContext *ctx)
 
 bool8 ScrCmd_addpcitem(struct ScriptContext *ctx)
 {
-    enum Item itemId = VarGet(ScriptReadHalfword(ctx));
-    u16 quantity = VarGet(ScriptReadHalfword(ctx));
+    enum Item itemId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    u16 quantity = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE);
 
@@ -692,8 +740,8 @@ bool8 ScrCmd_addpcitem(struct ScriptContext *ctx)
 
 bool8 ScrCmd_checkpcitem(struct ScriptContext *ctx)
 {
-    enum Item itemId = VarGet(ScriptReadHalfword(ctx));
-    u16 quantity = VarGet(ScriptReadHalfword(ctx));
+    enum Item itemId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    u16 quantity = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1);
 
@@ -703,7 +751,7 @@ bool8 ScrCmd_checkpcitem(struct ScriptContext *ctx)
 
 bool8 ScrCmd_adddecoration(struct ScriptContext *ctx)
 {
-    u32 decorId = VarGet(ScriptReadHalfword(ctx));
+    u32 decorId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE);
 
@@ -713,7 +761,7 @@ bool8 ScrCmd_adddecoration(struct ScriptContext *ctx)
 
 bool8 ScrCmd_removedecoration(struct ScriptContext *ctx)
 {
-    u32 decorId = VarGet(ScriptReadHalfword(ctx));
+    u32 decorId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE);
 
@@ -723,7 +771,7 @@ bool8 ScrCmd_removedecoration(struct ScriptContext *ctx)
 
 bool8 ScrCmd_checkdecorspace(struct ScriptContext *ctx)
 {
-    u32 decorId = VarGet(ScriptReadHalfword(ctx));
+    u32 decorId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1);
 
@@ -733,7 +781,7 @@ bool8 ScrCmd_checkdecorspace(struct ScriptContext *ctx)
 
 bool8 ScrCmd_checkdecor(struct ScriptContext *ctx)
 {
-    u32 decorId = VarGet(ScriptReadHalfword(ctx));
+    u32 decorId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1);
 
@@ -743,7 +791,7 @@ bool8 ScrCmd_checkdecor(struct ScriptContext *ctx)
 
 bool8 ScrCmd_setflag(struct ScriptContext *ctx)
 {
-    u32 flagId = ScriptReadHalfword(ctx);
+    u32 flagId = ADMG_SCRIPT_FLAG_ID(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE);
 
@@ -753,7 +801,7 @@ bool8 ScrCmd_setflag(struct ScriptContext *ctx)
 
 bool8 ScrCmd_clearflag(struct ScriptContext *ctx)
 {
-    u32 flagId = ScriptReadHalfword(ctx);
+    u32 flagId = ADMG_SCRIPT_FLAG_ID(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE);
 
@@ -763,9 +811,10 @@ bool8 ScrCmd_clearflag(struct ScriptContext *ctx)
 
 bool8 ScrCmd_checkflag(struct ScriptContext *ctx)
 {
+    bool8 value = ADMG_SCRIPT_FLAG(ctx, ScriptReadHalfword(ctx), FALSE);
     Script_RequestEffects(SCREFF_V1);
 
-    ctx->comparisonResult = FlagGet(ScriptReadHalfword(ctx));
+    ctx->comparisonResult = value;
     return FALSE;
 }
 
@@ -792,7 +841,7 @@ bool8 ScrCmd_animateflash(struct ScriptContext *ctx)
 
 bool8 ScrCmd_setflashlevel(struct ScriptContext *ctx)
 {
-    u32 level = VarGet(ScriptReadHalfword(ctx));
+    u32 level = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE | SCREFF_HARDWARE);
 
@@ -880,8 +929,8 @@ bool8 ScrCmd_delay(struct ScriptContext *ctx)
 
 bool8 ScrCmd_initclock(struct ScriptContext *ctx)
 {
-    u8 hour = VarGet(ScriptReadHalfword(ctx));
-    u8 minute = VarGet(ScriptReadHalfword(ctx));
+    u8 hour = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    u8 minute = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE);
 
@@ -918,7 +967,7 @@ bool8 ScrCmd_gettimeofday(struct ScriptContext *ctx)
 
 bool8 ScrCmd_setweather(struct ScriptContext *ctx)
 {
-    u16 weather = VarGet(ScriptReadHalfword(ctx));
+    u16 weather = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE);
 
@@ -954,8 +1003,11 @@ bool8 ScrCmd_setstepcallback(struct ScriptContext *ctx)
 
 bool8 ScrCmd_setmaplayoutindex(struct ScriptContext *ctx)
 {
-    u16 value = VarGet(ScriptReadHalfword(ctx));
+    // A word: a base layout ID or variable (below 0x10000), or an added layout's ID.
+    u32 value = ScriptReadWord(ctx);
 
+    if (value < FIRST_ADDED_LAYOUT)
+        value = ADMG_SCRIPT_VALUE(ctx, value, FALSE);
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE | SCREFF_HARDWARE);
 
     SetCurrentMapLayout(value);
@@ -964,15 +1016,14 @@ bool8 ScrCmd_setmaplayoutindex(struct ScriptContext *ctx)
 
 bool8 ScrCmd_warp(struct ScriptContext *ctx)
 {
-    u8 mapGroup = ScriptReadByte(ctx);
-    u8 mapNum = ScriptReadByte(ctx);
+    MapId mapId = ScriptReadMapId(ctx);
     u8 warpId = ScriptReadByte(ctx);
-    u16 x = VarGet(ScriptReadHalfword(ctx));
-    u16 y = VarGet(ScriptReadHalfword(ctx));
+    u16 x = ADMG_SCRIPT_SIGNED_BYTE_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    u16 y = ADMG_SCRIPT_SIGNED_BYTE_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE | SCREFF_HARDWARE);
 
-    SetWarpDestination(mapGroup, mapNum, warpId, x, y);
+    SetWarpDestination(mapId, warpId, x, y);
     DoWarp();
     ResetInitialPlayerAvatarState();
     return TRUE;
@@ -980,15 +1031,14 @@ bool8 ScrCmd_warp(struct ScriptContext *ctx)
 
 bool8 ScrCmd_warpsilent(struct ScriptContext *ctx)
 {
-    u8 mapGroup = ScriptReadByte(ctx);
-    u8 mapNum = ScriptReadByte(ctx);
+    MapId mapId = ScriptReadMapId(ctx);
     u8 warpId = ScriptReadByte(ctx);
-    u16 x = VarGet(ScriptReadHalfword(ctx));
-    u16 y = VarGet(ScriptReadHalfword(ctx));
+    u16 x = ADMG_SCRIPT_SIGNED_BYTE_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    u16 y = ADMG_SCRIPT_SIGNED_BYTE_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE | SCREFF_HARDWARE);
 
-    SetWarpDestination(mapGroup, mapNum, warpId, x, y);
+    SetWarpDestination(mapId, warpId, x, y);
     DoDiveWarp();
     ResetInitialPlayerAvatarState();
     return TRUE;
@@ -996,15 +1046,14 @@ bool8 ScrCmd_warpsilent(struct ScriptContext *ctx)
 
 bool8 ScrCmd_warpdoor(struct ScriptContext *ctx)
 {
-    u8 mapGroup = ScriptReadByte(ctx);
-    u8 mapNum = ScriptReadByte(ctx);
+    MapId mapId = ScriptReadMapId(ctx);
     u8 warpId = ScriptReadByte(ctx);
-    u16 x = VarGet(ScriptReadHalfword(ctx));
-    u16 y = VarGet(ScriptReadHalfword(ctx));
+    u16 x = ADMG_SCRIPT_SIGNED_BYTE_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    u16 y = ADMG_SCRIPT_SIGNED_BYTE_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE | SCREFF_HARDWARE);
 
-    SetWarpDestination(mapGroup, mapNum, warpId, x, y);
+    SetWarpDestination(mapId, warpId, x, y);
     DoDoorWarp();
     ResetInitialPlayerAvatarState();
     return TRUE;
@@ -1012,18 +1061,17 @@ bool8 ScrCmd_warpdoor(struct ScriptContext *ctx)
 
 bool8 ScrCmd_warphole(struct ScriptContext *ctx)
 {
-    u8 mapGroup = ScriptReadByte(ctx);
-    u8 mapNum = ScriptReadByte(ctx);
+    MapId mapId = ScriptReadMapId(ctx);
     s16 x;
     s16 y;
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE | SCREFF_HARDWARE);
 
     PlayerGetDestCoords(&x, &y);
-    if (mapGroup == MAP_GROUP(MAP_UNDEFINED) && mapNum == MAP_NUM(MAP_UNDEFINED))
+    if (mapId == MAP_UNDEFINED)
         SetWarpDestinationToFixedHoleWarp(x - MAP_OFFSET, y - MAP_OFFSET);
     else
-        SetWarpDestination(mapGroup, mapNum, WARP_ID_NONE, x - MAP_OFFSET, y - MAP_OFFSET);
+        SetWarpDestination(mapId, WARP_ID_NONE, x - MAP_OFFSET, y - MAP_OFFSET);
     DoFallWarp();
     ResetInitialPlayerAvatarState();
     return TRUE;
@@ -1032,15 +1080,14 @@ bool8 ScrCmd_warphole(struct ScriptContext *ctx)
 // RS mossdeep gym warp, unused in Emerald
 bool8 ScrCmd_warpteleport(struct ScriptContext *ctx)
 {
-    u8 mapGroup = ScriptReadByte(ctx);
-    u8 mapNum = ScriptReadByte(ctx);
+    MapId mapId = ScriptReadMapId(ctx);
     u8 warpId = ScriptReadByte(ctx);
-    u16 x = VarGet(ScriptReadHalfword(ctx));
-    u16 y = VarGet(ScriptReadHalfword(ctx));
+    u16 x = ADMG_SCRIPT_SIGNED_BYTE_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    u16 y = ADMG_SCRIPT_SIGNED_BYTE_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE | SCREFF_HARDWARE);
 
-    SetWarpDestination(mapGroup, mapNum, warpId, x, y);
+    SetWarpDestination(mapId, warpId, x, y);
     DoTeleportTileWarp();
     ResetInitialPlayerAvatarState();
     return TRUE;
@@ -1048,15 +1095,14 @@ bool8 ScrCmd_warpteleport(struct ScriptContext *ctx)
 
 bool8 ScrCmd_warpmossdeepgym(struct ScriptContext *ctx)
 {
-    u8 mapGroup = ScriptReadByte(ctx);
-    u8 mapNum = ScriptReadByte(ctx);
+    MapId mapId = ScriptReadMapId(ctx);
     u8 warpId = ScriptReadByte(ctx);
-    u16 x = VarGet(ScriptReadHalfword(ctx));
-    u16 y = VarGet(ScriptReadHalfword(ctx));
+    u16 x = ADMG_SCRIPT_SIGNED_BYTE_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    u16 y = ADMG_SCRIPT_SIGNED_BYTE_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE | SCREFF_HARDWARE);
 
-    SetWarpDestination(mapGroup, mapNum, warpId, x, y);
+    SetWarpDestination(mapId, warpId, x, y);
     DoMossdeepGymWarp();
     ResetInitialPlayerAvatarState();
     return TRUE;
@@ -1064,71 +1110,66 @@ bool8 ScrCmd_warpmossdeepgym(struct ScriptContext *ctx)
 
 bool8 ScrCmd_setwarp(struct ScriptContext *ctx)
 {
-    u8 mapGroup = ScriptReadByte(ctx);
-    u8 mapNum = ScriptReadByte(ctx);
+    MapId mapId = ScriptReadMapId(ctx);
     u8 warpId = ScriptReadByte(ctx);
-    u16 x = VarGet(ScriptReadHalfword(ctx));
-    u16 y = VarGet(ScriptReadHalfword(ctx));
+    u16 x = ADMG_SCRIPT_SIGNED_BYTE_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    u16 y = ADMG_SCRIPT_SIGNED_BYTE_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1);
 
-    SetWarpDestination(mapGroup, mapNum, warpId, x, y);
+    SetWarpDestination(mapId, warpId, x, y);
     return FALSE;
 }
 
 bool8 ScrCmd_setdynamicwarp(struct ScriptContext *ctx)
 {
-    u8 mapGroup = ScriptReadByte(ctx);
-    u8 mapNum = ScriptReadByte(ctx);
+    MapId mapId = ScriptReadMapId(ctx);
     u8 warpId = ScriptReadByte(ctx);
-    u16 x = VarGet(ScriptReadHalfword(ctx));
-    u16 y = VarGet(ScriptReadHalfword(ctx));
+    u16 x = ADMG_SCRIPT_SIGNED_BYTE_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    u16 y = ADMG_SCRIPT_SIGNED_BYTE_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE);
 
-    SetDynamicWarpWithCoords(0, mapGroup, mapNum, warpId, x, y);
+    SetDynamicWarpWithCoords(0, mapId, warpId, x, y);
     return FALSE;
 }
 
 bool8 ScrCmd_setdivewarp(struct ScriptContext *ctx)
 {
-    u8 mapGroup = ScriptReadByte(ctx);
-    u8 mapNum = ScriptReadByte(ctx);
+    MapId mapId = ScriptReadMapId(ctx);
     u8 warpId = ScriptReadByte(ctx);
-    u16 x = VarGet(ScriptReadHalfword(ctx));
-    u16 y = VarGet(ScriptReadHalfword(ctx));
+    u16 x = ADMG_SCRIPT_SIGNED_BYTE_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    u16 y = ADMG_SCRIPT_SIGNED_BYTE_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1);
 
-    SetFixedDiveWarp(mapGroup, mapNum, warpId, x, y);
+    SetFixedDiveWarp(mapId, warpId, x, y);
     return FALSE;
 }
 
 bool8 ScrCmd_setholewarp(struct ScriptContext *ctx)
 {
-    u8 mapGroup = ScriptReadByte(ctx);
-    u8 mapNum = ScriptReadByte(ctx);
+    MapId mapId = ScriptReadMapId(ctx);
     u8 warpId = ScriptReadByte(ctx);
-    u16 x = VarGet(ScriptReadHalfword(ctx));
-    u16 y = VarGet(ScriptReadHalfword(ctx));
+    u16 x = ADMG_SCRIPT_SIGNED_BYTE_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    u16 y = ADMG_SCRIPT_SIGNED_BYTE_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1);
 
-    SetFixedHoleWarp(mapGroup, mapNum, warpId, x, y);
+    SetFixedHoleWarp(mapId, warpId, x, y);
     return FALSE;
 }
 
 bool8 ScrCmd_setescapewarp(struct ScriptContext *ctx)
 {
-    u8 mapGroup = ScriptReadByte(ctx);
-    u8 mapNum = ScriptReadByte(ctx);
+    MapId mapId = ScriptReadMapId(ctx);
     u8 warpId = ScriptReadByte(ctx);
-    u16 x = VarGet(ScriptReadHalfword(ctx));
-    u16 y = VarGet(ScriptReadHalfword(ctx));
+    u16 x = ADMG_SCRIPT_SIGNED_BYTE_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    u16 y = ADMG_SCRIPT_SIGNED_BYTE_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE);
 
-    SetEscapeWarp(mapGroup, mapNum, warpId, x, y);
+    SetEscapeWarp(mapId, warpId, x, y);
     return FALSE;
 }
 
@@ -1136,8 +1177,8 @@ bool8 ScrCmd_getplayerxy(struct ScriptContext *ctx)
 {
     u32 varIdX = ScriptReadHalfword(ctx);
     u32 varIdY = ScriptReadHalfword(ctx);
-    u16 *pX = GetVarPointer(varIdX);
-    u16 *pY = GetVarPointer(varIdY);
+    u32 *pX = ADMG_SCRIPT_POINTER(ctx, varIdX, FALSE);
+    u32 *pY = ADMG_SCRIPT_POINTER(ctx, varIdY, FALSE);
 
     Script_RequestEffects(SCREFF_V1);
     Script_RequestWriteVar(varIdX);
@@ -1276,46 +1317,68 @@ struct ObjectEvent *ScriptHideFollower(void)
     if (obj == NULL || obj->invisible)
         return NULL;
 
+    if (obj->spriteId >= MAX_SPRITES)
+    {
+        ADMG_StateAccessRejected(obj->spriteId, __func__);
+        return NULL;
+    }
+
     ClearObjectEventMovement(obj, &gSprites[obj->spriteId]);
     gSprites[obj->spriteId].animCmdIndex = 0; // Reset start frame of animation
     // Note: ScriptMovement_ returns TRUE on error
-    if (ScriptMovement_StartObjectMovementScript(obj->localId, obj->mapGroup, obj->mapNum, EnterPokeballMovement))
+    if (ScriptMovement_StartObjectMovementScript(obj->localId, obj->mapId, EnterPokeballMovement))
         return NULL;
     return obj;
 }
 
 bool8 ScrCmd_applymovement(struct ScriptContext *ctx)
 {
-    u16 localId = VarGet(ScriptReadHalfword(ctx));
+    u16 localId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
     const u8 *movementScript = (const u8 *)ScriptReadWord(ctx);
     struct ObjectEvent *objEvent;
-    u8 objectEventId;
+#if IS_HNS
+    u8 foundId;
 
-    if (TryGetObjectEventIdByLocalIdAndMap(localId, gSaveBlock1Ptr->location.mapNum, gSaveBlock1Ptr->location.mapGroup, &objectEventId))
+    // Heart & Soul's scripts also move objects that aren't there, such as a headbutted tree that's part of the map
+    if (!ADMG_TryGetObjectEventId(localId, &foundId))
     {
-        // Heart & Soul's scripts also move objects that aren't there, such as a headbutted tree that's part of the map
-        if (IS_HNS)
-            sMovingNpcId = localId; // so that waitmovement 0 has nothing to wait for
-        else
-            errorf("Trying to apply movement for local id %d on current map but no object found", localId);
+        sMovingNpcId = localId; // so that waitmovement 0 has nothing to wait for
         return FALSE;
     }
+#endif
+    u32 objectId = ADMG_SCRIPT_OBJECT_ID(ctx, localId, FALSE);
+    ADMG_SCRIPT_REQUIRE_BACKING(ctx, gSaveBlock1Ptr, FALSE);
+    if (IS_OW_MON_OBJ(&gObjectEvents[objectId])
+     || (localId == OBJ_EVENT_ID_FOLLOWER && gObjectEvents[objectId].frozen))
+        ADMG_SCRIPT_REQUIRE_INDEX(ctx, gObjectEvents[objectId].spriteId, MAX_SPRITES, FALSE);
+    bool8 safeFollowerMovement = FALSE;
+    if (localId != OBJ_EVENT_ID_FOLLOWER)
+        safeFollowerMovement = ADMG_SCRIPT_FLAG(ctx, FLAG_SAFE_FOLLOWER_MOVEMENT, FALSE);
+    bool8 hideFollower = localId != OBJ_EVENT_ID_FOLLOWER
+        && !safeFollowerMovement
+        && (movementScript < Common_Movement_FollowerSafeStart || movementScript > Common_Movement_FollowerSafeEnd);
+    if (hideFollower)
+    {
+        struct ObjectEvent *follower = GetFollowerObject();
+        if (follower != NULL && !follower->invisible)
+            ADMG_SCRIPT_REQUIRE_INDEX(ctx, follower->spriteId, MAX_SPRITES, FALSE);
+    }
+
     Script_RequestEffects(SCREFF_V1 | SCREFF_HARDWARE);
 
     // When applying script movements to follower, it may have frozen animation that must be cleared
     if ((localId == OBJ_EVENT_ID_FOLLOWER && (objEvent = GetFollowerObject()) && objEvent->frozen)
-            || ((objEvent = &gObjectEvents[objectEventId]) && IS_OW_MON_OBJ(objEvent)))
+            || ((objEvent = &gObjectEvents[objectId]) && IS_OW_MON_OBJ(objEvent)))
     {
+        ADMG_SCRIPT_REQUIRE_INDEX(ctx, objEvent->spriteId, MAX_SPRITES, FALSE);
         ClearObjectEventMovement(objEvent, &gSprites[objEvent->spriteId]);
         gSprites[objEvent->spriteId].animCmdIndex = 0; // Reset start frame of animation
     }
 
-    gObjectEvents[objectEventId].directionOverwrite = DIR_NONE;
-    ScriptMovement_StartObjectMovementScript(localId, gSaveBlock1Ptr->location.mapNum, gSaveBlock1Ptr->location.mapGroup, movementScript);
+    gObjectEvents[objectId].directionOverwrite = DIR_NONE;
+    ScriptMovement_StartObjectMovementScript(localId, gSaveBlock1Ptr->location.mapId, movementScript);
     sMovingNpcId = localId;
-    if (localId != OBJ_EVENT_ID_FOLLOWER
-     && !FlagGet(FLAG_SAFE_FOLLOWER_MOVEMENT)
-     && (movementScript < Common_Movement_FollowerSafeStart || movementScript > Common_Movement_FollowerSafeEnd))
+    if (hideFollower)
     {
         ScriptHideFollower();
     }
@@ -1338,7 +1401,7 @@ bool8 ScrCmd_applymovementnofollower(struct ScriptContext *ctx)
     }
 
     gObjectEvents[GetObjectEventIdByLocalId(localId)].directionOverwrite = DIR_NONE;
-    ScriptMovement_StartObjectMovementScript(localId, gSaveBlock1Ptr->location.mapNum, gSaveBlock1Ptr->location.mapGroup, movementScript);
+    ScriptMovement_StartObjectMovementScript(localId, gSaveBlock1Ptr->location.mapId, movementScript);
     sMovingNpcId = localId;
     return FALSE;
 }
@@ -1362,12 +1425,11 @@ bool8 ScrCmd_givenamedmon(struct ScriptContext *ctx)
     struct Pokemon *mon;
     u16 species;
     u8 level;
-    u16 item;
+    enum Item item;
     u32 personality = 0x12345678;
     u32 otId;
     const u8 *nickname;
     const u8 *otName;
-    u8 heldItem[2];
     u8 mailIndex = 0;
 
     static const u8 sKenyaNickname[] = _("KENYA");
@@ -1441,9 +1503,6 @@ bool8 ScrCmd_givenamedmon(struct ScriptContext *ctx)
         return FALSE;
     }
 
-    heldItem[0] = item & 0xFF;
-    heldItem[1] = item >> 8;
-
     for (u8 i = 0; i < GetMaxPartySize(); i++) // tx_randomizer_and_challenges: party limit
     {
         if (GetMonData(&gParties[B_TRAINER_PLAYER][i], MON_DATA_SPECIES) == SPECIES_NONE)
@@ -1457,7 +1516,7 @@ bool8 ScrCmd_givenamedmon(struct ScriptContext *ctx)
             if (nickname != NULL)
                 SetMonData(mon, MON_DATA_NICKNAME, nickname);
             SetMonData(mon, MON_DATA_OT_NAME, otName);
-            SetMonData(mon, MON_DATA_HELD_ITEM, heldItem);
+            SetMonData(mon, MON_DATA_HELD_ITEM, &item);
 
             if (giftId == 1)
             {
@@ -1475,7 +1534,7 @@ bool8 ScrCmd_givenamedmon(struct ScriptContext *ctx)
             }
             if (giftId == 4)
             {
-                u16 move = MOVE_EXTREME_SPEED;
+                enum Move move = MOVE_EXTREME_SPEED;
                 SetMonData(mon, MON_DATA_MOVE1, &move);
                 SetMonData(mon, MON_DATA_PP1, &gMovesInfo[move].pp);
             }
@@ -1957,38 +2016,37 @@ bool8 ScrCmd_deleteparty(struct ScriptContext *ctx)
 
 bool8 ScrCmd_applymovementat(struct ScriptContext *ctx)
 {
-    u16 localId = VarGet(ScriptReadHalfword(ctx));
+    u16 localId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
     const void *movementScript = (const void *)ScriptReadWord(ctx);
-    u8 mapGroup = ScriptReadByte(ctx);
-    u8 mapNum = ScriptReadByte(ctx);
+    MapId mapId = ScriptReadMapId(ctx);
     u8 objectEventId;
 
-    if (TryGetObjectEventIdByLocalIdAndMap(localId, mapNum, mapGroup, &objectEventId))
+    if (TryGetObjectEventIdByLocalIdAndMap(localId, mapId, &objectEventId))
     {
         if (IS_HNS)
             sMovingNpcId = localId;
         else
-            errorf("Trying to apply movement for local id %d on map %d but no object found", localId, (mapNum | mapGroup << 8));
+            errorf("Trying to apply movement for local id %d on map %d but no object found", localId, mapId);
         return FALSE;
     }
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_HARDWARE);
 
     gObjectEvents[objectEventId].directionOverwrite = DIR_NONE;
-    ScriptMovement_StartObjectMovementScript(localId, mapNum, mapGroup, movementScript);
+    ScriptMovement_StartObjectMovementScript(localId, mapId, movementScript);
     sMovingNpcId = localId;
     return FALSE;
 }
 
 static bool8 WaitForMovementFinish(void)
 {
-    if (ScriptMovement_IsObjectMovementFinished(sMovingNpcId, sMovingNpcMapNum, sMovingNpcMapGroup))
+    if (ScriptMovement_IsObjectMovementFinished(sMovingNpcId, sMovingNpcMapId))
     {
         struct ObjectEvent *objEvent = GetFollowerObject();
         // If the follower is still entering the pokeball, wait for it to finish too
         // This prevents a `release` after this script command from getting the follower stuck in an intermediate state
         if (sMovingNpcId != OBJ_EVENT_ID_FOLLOWER && objEvent && ObjectEventGetHeldMovementActionId(objEvent) == MOVEMENT_ACTION_ENTER_POKEBALL)
-            return ScriptMovement_IsObjectMovementFinished(objEvent->localId, objEvent->mapNum, objEvent->mapGroup);
+            return ScriptMovement_IsObjectMovementFinished(objEvent->localId, objEvent->mapId);
         return TRUE;
     }
     return FALSE;
@@ -1996,32 +2054,26 @@ static bool8 WaitForMovementFinish(void)
 
 bool8 ScrCmd_waitmovement(struct ScriptContext *ctx)
 {
-    u16 localId = VarGet(ScriptReadHalfword(ctx));
+    u16 localId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_HARDWARE);
 
     if (localId != LOCALID_NONE)
         sMovingNpcId = localId;
-    sMovingNpcMapGroup = gSaveBlock1Ptr->location.mapGroup;
-    sMovingNpcMapNum = gSaveBlock1Ptr->location.mapNum;
+    sMovingNpcMapId = gSaveBlock1Ptr->location.mapId;
     SetupNativeScript(ctx, WaitForMovementFinish);
     return TRUE;
 }
 
 bool8 ScrCmd_waitmovementat(struct ScriptContext *ctx)
 {
-    u16 localId = VarGet(ScriptReadHalfword(ctx));
-    u8 mapGroup;
-    u8 mapNum;
+    u16 localId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_HARDWARE);
 
     if (localId != LOCALID_NONE)
         sMovingNpcId = localId;
-    mapGroup = ScriptReadByte(ctx);
-    mapNum = ScriptReadByte(ctx);
-    sMovingNpcMapGroup = mapGroup;
-    sMovingNpcMapNum = mapNum;
+    sMovingNpcMapId = ScriptReadMapId(ctx);
     SetupNativeScript(ctx, WaitForMovementFinish);
     return TRUE;
 }
@@ -2040,53 +2092,51 @@ void Script_waitmovementall(struct ScriptContext *ctx)
 
 bool8 ScrCmd_removeobject(struct ScriptContext *ctx)
 {
-    u16 localId = VarGet(ScriptReadHalfword(ctx));
+    u16 localId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE | SCREFF_HARDWARE);
 
-    RemoveObjectEventByLocalIdAndMap(localId, gSaveBlock1Ptr->location.mapNum, gSaveBlock1Ptr->location.mapGroup);
+    RemoveObjectEventByLocalIdAndMap(localId, gSaveBlock1Ptr->location.mapId);
     return FALSE;
 }
 
 bool8 ScrCmd_removeobjectat(struct ScriptContext *ctx)
 {
-    u16 objectId = VarGet(ScriptReadHalfword(ctx));
-    u8 mapGroup = ScriptReadByte(ctx);
-    u8 mapNum = ScriptReadByte(ctx);
+    u16 objectId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    MapId mapId = ScriptReadMapId(ctx);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE | SCREFF_HARDWARE);
 
-    RemoveObjectEventByLocalIdAndMap(objectId, mapNum, mapGroup);
+    RemoveObjectEventByLocalIdAndMap(objectId, mapId);
     return FALSE;
 }
 
 bool8 ScrCmd_addobject(struct ScriptContext *ctx)
 {
-    u16 objectId = VarGet(ScriptReadHalfword(ctx));
+    u16 objectId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_HARDWARE);
 
-    TrySpawnObjectEvent(objectId, gSaveBlock1Ptr->location.mapNum, gSaveBlock1Ptr->location.mapGroup);
+    TrySpawnObjectEvent(objectId, gSaveBlock1Ptr->location.mapId);
     return FALSE;
 }
 
 bool8 ScrCmd_addobjectat(struct ScriptContext *ctx)
 {
-    u16 objectId = VarGet(ScriptReadHalfword(ctx));
-    u8 mapGroup = ScriptReadByte(ctx);
-    u8 mapNum = ScriptReadByte(ctx);
+    u16 objectId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    MapId mapId = ScriptReadMapId(ctx);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_HARDWARE);
 
-    TrySpawnObjectEvent(objectId, mapNum, mapGroup);
+    TrySpawnObjectEvent(objectId, mapId);
     return FALSE;
 }
 
 bool8 ScrCmd_setobjectxy(struct ScriptContext *ctx)
 {
-    u16 localId = VarGet(ScriptReadHalfword(ctx));
-    u16 x = VarGet(ScriptReadHalfword(ctx));
-    u16 y = VarGet(ScriptReadHalfword(ctx));
+    u16 localId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    u16 x = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    u16 y = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_HARDWARE);
 
@@ -2094,15 +2144,15 @@ bool8 ScrCmd_setobjectxy(struct ScriptContext *ctx)
     if (localId == OBJ_EVENT_ID_NPC_FOLLOWER)
         SetFollowerNPCData(FNPC_DATA_COME_OUT_DOOR, FNPC_DOOR_NO_POS_SET);
 
-    TryMoveObjectEventToMapCoords(localId, gSaveBlock1Ptr->location.mapNum, gSaveBlock1Ptr->location.mapGroup, x, y);
+    TryMoveObjectEventToMapCoords(localId, gSaveBlock1Ptr->location.mapId, x, y);
     return FALSE;
 }
 
 bool8 ScrCmd_setobjectxyperm(struct ScriptContext *ctx)
 {
-    u16 localId = VarGet(ScriptReadHalfword(ctx));
-    u16 x = VarGet(ScriptReadHalfword(ctx));
-    u16 y = VarGet(ScriptReadHalfword(ctx));
+    u16 localId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    u16 x = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    u16 y = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE);
 
@@ -2112,60 +2162,56 @@ bool8 ScrCmd_setobjectxyperm(struct ScriptContext *ctx)
 
 bool8 ScrCmd_copyobjectxytoperm(struct ScriptContext *ctx)
 {
-    u16 localId = VarGet(ScriptReadHalfword(ctx));
+    u16 localId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE);
 
-    TryOverrideObjectEventTemplateCoords(localId, gSaveBlock1Ptr->location.mapNum, gSaveBlock1Ptr->location.mapGroup);
+    TryOverrideObjectEventTemplateCoords(localId, gSaveBlock1Ptr->location.mapId);
     return FALSE;
 }
 
 bool8 ScrCmd_showobjectat(struct ScriptContext *ctx)
 {
-    u16 localId = VarGet(ScriptReadHalfword(ctx));
-    u8 mapGroup = ScriptReadByte(ctx);
-    u8 mapNum = ScriptReadByte(ctx);
+    u16 localId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    MapId mapId = ScriptReadMapId(ctx);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_HARDWARE);
 
-    SetObjectInvisibility(localId, mapNum, mapGroup, FALSE);
+    SetObjectInvisibility(localId, mapId, FALSE);
     return FALSE;
 }
 
 bool8 ScrCmd_hideobjectat(struct ScriptContext *ctx)
 {
-    u16 localId = VarGet(ScriptReadHalfword(ctx));
-    u8 mapGroup = ScriptReadByte(ctx);
-    u8 mapNum = ScriptReadByte(ctx);
+    u16 localId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    MapId mapId = ScriptReadMapId(ctx);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_HARDWARE);
 
-    SetObjectInvisibility(localId, mapNum, mapGroup, TRUE);
+    SetObjectInvisibility(localId, mapId, TRUE);
     return FALSE;
 }
 
 bool8 ScrCmd_setobjectsubpriority(struct ScriptContext *ctx)
 {
-    u16 localId = VarGet(ScriptReadHalfword(ctx));
-    u8 mapGroup = ScriptReadByte(ctx);
-    u8 mapNum = ScriptReadByte(ctx);
+    u16 localId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    MapId mapId = ScriptReadMapId(ctx);
     u8 priority = ScriptReadByte(ctx);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_HARDWARE);
 
-    SetObjectSubpriority(localId, mapNum, mapGroup, priority + 83);
+    SetObjectSubpriority(localId, mapId, priority + 83);
     return FALSE;
 }
 
 bool8 ScrCmd_resetobjectsubpriority(struct ScriptContext *ctx)
 {
-    u16 localId = VarGet(ScriptReadHalfword(ctx));
-    u8 mapGroup = ScriptReadByte(ctx);
-    u8 mapNum = ScriptReadByte(ctx);
+    u16 localId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    MapId mapId = ScriptReadMapId(ctx);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_HARDWARE);
 
-    ResetObjectSubpriority(localId, mapNum, mapGroup);
+    ResetObjectSubpriority(localId, mapId);
     return FALSE;
 }
 
@@ -2181,16 +2227,16 @@ bool8 ScrCmd_faceplayer(struct ScriptContext *ctx)
         switch (DetermineFollowerNPCDirection(&gObjectEvents[gPlayerAvatar.objectEventId], npcFollower))
         {
         case DIR_NORTH:
-            ScriptMovement_StartObjectMovementScript(OBJ_EVENT_ID_NPC_FOLLOWER, npcFollower->mapGroup, npcFollower->mapNum, Common_Movement_FaceUp);
+            ScriptMovement_StartObjectMovementScript(OBJ_EVENT_ID_NPC_FOLLOWER, npcFollower->mapId, Common_Movement_FaceUp);
             break;
         case DIR_SOUTH:
-            ScriptMovement_StartObjectMovementScript(OBJ_EVENT_ID_NPC_FOLLOWER, npcFollower->mapGroup, npcFollower->mapNum, Common_Movement_FaceDown);
+            ScriptMovement_StartObjectMovementScript(OBJ_EVENT_ID_NPC_FOLLOWER, npcFollower->mapId, Common_Movement_FaceDown);
             break;
         case DIR_EAST:
-            ScriptMovement_StartObjectMovementScript(OBJ_EVENT_ID_NPC_FOLLOWER, npcFollower->mapGroup, npcFollower->mapNum, Common_Movement_FaceRight);
+            ScriptMovement_StartObjectMovementScript(OBJ_EVENT_ID_NPC_FOLLOWER, npcFollower->mapId, Common_Movement_FaceRight);
             break;
         case DIR_WEST:
-            ScriptMovement_StartObjectMovementScript(OBJ_EVENT_ID_NPC_FOLLOWER, npcFollower->mapGroup, npcFollower->mapNum, Common_Movement_FaceLeft);
+            ScriptMovement_StartObjectMovementScript(OBJ_EVENT_ID_NPC_FOLLOWER, npcFollower->mapId, Common_Movement_FaceLeft);
             break;
         default:
             break;
@@ -2204,18 +2250,18 @@ bool8 ScrCmd_faceplayer(struct ScriptContext *ctx)
 
 bool8 ScrCmd_turnobject(struct ScriptContext *ctx)
 {
-    u16 localId = VarGet(ScriptReadHalfword(ctx));
+    u16 localId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
     enum Direction direction = ScriptReadByte(ctx);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_HARDWARE);
 
-    ObjectEventTurnByLocalIdAndMap(localId, gSaveBlock1Ptr->location.mapNum, gSaveBlock1Ptr->location.mapGroup, direction);
+    ObjectEventTurnByLocalIdAndMap(localId, gSaveBlock1Ptr->location.mapId, direction);
     return FALSE;
 }
 
 bool8 ScrCmd_setobjectmovementtype(struct ScriptContext *ctx)
 {
-    u16 localId = VarGet(ScriptReadHalfword(ctx));
+    u16 localId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
     u8 movementType = ScriptReadByte(ctx);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE);
@@ -2228,8 +2274,8 @@ bool8 ScrCmd_createvobject(struct ScriptContext *ctx)
 {
     u16 graphicsId = ScriptReadHalfword(ctx);
     u8 virtualObjId = ScriptReadByte(ctx);
-    u16 x = VarGet(ScriptReadHalfword(ctx));
-    u16 y = VarGet(ScriptReadHalfword(ctx));
+    u16 x = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    u16 y = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
     u8 elevation = ScriptReadByte(ctx);
     enum Direction direction = ScriptReadByte(ctx);
 
@@ -2314,7 +2360,7 @@ bool8 ScrCmd_releaseall(struct ScriptContext *ctx)
         ClearObjectEventMovement(followerObject, &gSprites[followerObject->spriteId]);
 
     HideFieldMessageBox();
-    playerObjectId = GetObjectEventIdByLocalIdAndMap(LOCALID_PLAYER, 0, 0);
+    playerObjectId = GetObjectEventIdByLocalIdAndMap(LOCALID_PLAYER, 0);
     ObjectEventClearHeldMovementIfFinished(&gObjectEvents[playerObjectId]);
     ScriptMovement_UnfreezeObjectEvents();
     UnfreezeObjectEvents();
@@ -2335,7 +2381,7 @@ bool8 ScrCmd_release(struct ScriptContext *ctx)
     HideFieldMessageBox();
     if (gObjectEvents[gSelectedObjectEvent].active)
         ObjectEventClearHeldMovementIfFinished(&gObjectEvents[gSelectedObjectEvent]);
-    playerObjectId = GetObjectEventIdByLocalIdAndMap(LOCALID_PLAYER, 0, 0);
+    playerObjectId = GetObjectEventIdByLocalIdAndMap(LOCALID_PLAYER, 0);
     ObjectEventClearHeldMovementIfFinished(&gObjectEvents[playerObjectId]);
     ScriptMovement_UnfreezeObjectEvents();
     UnfreezeObjectEvents();
@@ -2465,17 +2511,56 @@ static void DynamicMultichoiceSortList(struct ListMenuItem *items, u32 count)
     }
 }
 
-#define DYN_MULTICHOICE_DEFAULT_MAX_BEFORE_SCROLL 6
+// Give the stacked options to the menu, sorting by ID if requested
+// Find initialSelected after sorting so the cursor follows the option
+// The last matching ID wins; if none match, start on the first row
+ADMG_NATIVE_ENTRY bool32 ADMG_DynamicMultichoice_ShowStack(u32 left, u32 top, bool32 ignoreBPress, u32 maxBeforeScroll, bool32 shouldSort, u32 initialSelected, u32 callbackSet)
+{
+    u32 i;
+    u32 initialRow = 0;
+    u32 argc = MultichoiceDynamic_StackSize();
+    struct ListMenuItem *items = AllocZeroed(sizeof(struct ListMenuItem) * argc);
+
+    if (maxBeforeScroll == 0xFF)
+        maxBeforeScroll = DYN_MULTICHOICE_DEFAULT_MAX_BEFORE_SCROLL;
+
+    for (i = 0; i < argc; ++i)
+        items[i] = *MultichoiceDynamic_PeekElementAt(i);
+    if (shouldSort)
+        DynamicMultichoiceSortList(items, argc);
+    for (i = 0; i < argc; ++i)
+    {
+        if (items[i].id == initialSelected)
+            initialRow = i;
+    }
+    MultichoiceDynamic_DestroyStack();
+    return ScriptMenu_MultichoiceDynamic(left, top, argc, items, ignoreBPress, maxBeforeScroll, initialRow, callbackSet);
+}
+
+// Copy the label and expand its placeholders into a buffer owned by the menu
+// Free it when the menu closes, can't open, or the pending stack is discarded
+ADMG_NATIVE_ENTRY void ADMG_DynamicMultichoice_Push(const u8 *name, u32 id)
+{
+    u8 *nameBuffer = Alloc(100);
+    struct ListMenuItem item;
+    StringExpandPlaceholders(nameBuffer, name);
+    item.name = nameBuffer;
+    item.id = id;
+    MultichoiceDynamic_PushElement(item);
+}
+
+ADMG_RETAIN_FUNCTION(ADMG_DynamicMultichoice_ShowStack);
+ADMG_RETAIN_FUNCTION(ADMG_DynamicMultichoice_Push);
 
 bool8 ScrCmd_dynmultichoice(struct ScriptContext *ctx)
 {
     u32 i;
-    u32 left = VarGet(ScriptReadHalfword(ctx));
-    u32 top = VarGet(ScriptReadHalfword(ctx));
+    u32 left = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    u32 top = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
     bool32 ignoreBPress = ScriptReadByte(ctx);
     u32 maxBeforeScroll = ScriptReadByte(ctx);
     bool32 shouldSort = ScriptReadByte(ctx);
-    u32 initialSelected = VarGet(ScriptReadHalfword(ctx));
+    u32 initialSelected = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
     u32 callbackSet = ScriptReadByte(ctx);
     u32 initialRow = 0;
     // Read vararg
@@ -2504,20 +2589,14 @@ bool8 ScrCmd_dynmultichoice(struct ScriptContext *ctx)
                 initialRow = i;
         }
     }
+    else if (ADMG_DynamicMultichoice_ShowStack(left, top, ignoreBPress, maxBeforeScroll, shouldSort, initialSelected, callbackSet))
+    {
+        ScriptContext_Stop();
+        return TRUE;
+    }
     else
     {
-        argc = MultichoiceDynamic_StackSize();
-        items = AllocZeroed(sizeof(struct ListMenuItem) * argc);
-        for (i = 0; i < argc; ++i)
-        {
-            struct ListMenuItem *currentItem = MultichoiceDynamic_PeekElementAt(i);
-            items[i] = *currentItem;
-            if (currentItem->id == initialSelected)
-                initialRow = i;
-        }
-        if (shouldSort)
-            DynamicMultichoiceSortList(items, argc);
-        MultichoiceDynamic_DestroyStack();
+        return FALSE;
     }
 
     if (ScriptMenu_MultichoiceDynamic(left, top, argc, items, ignoreBPress, maxBeforeScroll, initialRow, callbackSet))
@@ -2534,16 +2613,11 @@ bool8 ScrCmd_dynmultichoice(struct ScriptContext *ctx)
 bool8 ScrCmd_dynmultipush(struct ScriptContext *ctx)
 {
     const u8 *name = (const u8*) ScriptReadWord(ctx);
-    u32 id = VarGet(ScriptReadHalfword(ctx));
+    u32 id = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_HARDWARE);
 
-    u8 *nameBuffer = Alloc(100);
-    struct ListMenuItem item;
-    StringExpandPlaceholders(nameBuffer, name);
-    item.name = nameBuffer;
-    item.id = id;
-    MultichoiceDynamic_PushElement(item);
+    ADMG_DynamicMultichoice_Push(name, id);
     return FALSE;
 }
 
@@ -2649,7 +2723,7 @@ bool8 ScrCmd_drawboxtext(struct ScriptContext *ctx)
 bool8 ScrCmd_showmonpic(struct ScriptContext *ctx)
 {
     u16 varId = ScriptReadHalfword(ctx);
-    enum Species species = VarGet(varId);
+    enum Species species = ADMG_SCRIPT_VALUE(ctx, varId, FALSE);
     u8 x = ScriptReadByte(ctx);
     u8 y = ScriptReadByte(ctx);
     bool8 shinyStarter = FALSE;
@@ -2853,7 +2927,7 @@ bool8 ScrCmd_vmessage(struct ScriptContext *ctx)
 bool8 ScrCmd_bufferspeciesname(struct ScriptContext *ctx)
 {
     u8 stringVarIndex = ScriptReadByte(ctx);
-    enum Species species = VarGet(ScriptReadHalfword(ctx)) & OBJ_EVENT_MON_SPECIES_MASK; // ignore possible shiny / form bits
+    enum Species species = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE) & OBJ_EVENT_MON_SPECIES_MASK; // ignore possible shiny / form bits
 
     Script_RequestEffects(SCREFF_V1);
 
@@ -2887,7 +2961,7 @@ void BufferFirstLiveMonNickname(struct ScriptContext *ctx)
 bool8 ScrCmd_bufferpartymonnick(struct ScriptContext *ctx)
 {
     u8 stringVarIndex = ScriptReadByte(ctx);
-    u16 partyIndex = VarGet(ScriptReadHalfword(ctx));
+    u16 partyIndex = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1);
 
@@ -2899,7 +2973,7 @@ bool8 ScrCmd_bufferpartymonnick(struct ScriptContext *ctx)
 bool8 ScrCmd_bufferitemname(struct ScriptContext *ctx)
 {
     u8 stringVarIndex = ScriptReadByte(ctx);
-    enum Item itemId = VarGet(ScriptReadHalfword(ctx));
+    enum Item itemId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1);
 
@@ -2910,8 +2984,8 @@ bool8 ScrCmd_bufferitemname(struct ScriptContext *ctx)
 bool8 ScrCmd_bufferitemnameplural(struct ScriptContext *ctx)
 {
     u8 stringVarIndex = ScriptReadByte(ctx);
-    enum Item itemId = VarGet(ScriptReadHalfword(ctx));
-    u16 quantity = VarGet(ScriptReadHalfword(ctx));
+    enum Item itemId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    u16 quantity = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1);
 
@@ -2922,7 +2996,7 @@ bool8 ScrCmd_bufferitemnameplural(struct ScriptContext *ctx)
 bool8 ScrCmd_bufferdecorationname(struct ScriptContext *ctx)
 {
     u8 stringVarIndex = ScriptReadByte(ctx);
-    u16 decorId = VarGet(ScriptReadHalfword(ctx));
+    u16 decorId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1);
 
@@ -2933,7 +3007,7 @@ bool8 ScrCmd_bufferdecorationname(struct ScriptContext *ctx)
 bool8 ScrCmd_buffermovename(struct ScriptContext *ctx)
 {
     u8 stringVarIndex = ScriptReadByte(ctx);
-    enum Move move = VarGet(ScriptReadHalfword(ctx));
+    enum Move move = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1);
 
@@ -2944,7 +3018,7 @@ bool8 ScrCmd_buffermovename(struct ScriptContext *ctx)
 bool8 ScrCmd_buffernumberstring(struct ScriptContext *ctx)
 {
     u8 stringVarIndex = ScriptReadByte(ctx);
-    u16 num = VarGet(ScriptReadHalfword(ctx));
+    u16 num = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
     u8 numDigits = CountDigits(num);
 
     Script_RequestEffects(SCREFF_V1);
@@ -2956,7 +3030,7 @@ bool8 ScrCmd_buffernumberstring(struct ScriptContext *ctx)
 bool8 ScrCmd_bufferstdstring(struct ScriptContext *ctx)
 {
     u8 stringVarIndex = ScriptReadByte(ctx);
-    u16 index = VarGet(ScriptReadHalfword(ctx));
+    u16 index = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1);
 
@@ -2967,7 +3041,7 @@ bool8 ScrCmd_bufferstdstring(struct ScriptContext *ctx)
 bool8 ScrCmd_buffercontestname(struct ScriptContext *ctx)
 {
     u8 stringVarIndex = ScriptReadByte(ctx);
-    u16 category = VarGet(ScriptReadHalfword(ctx));
+    u16 category = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1);
 
@@ -3012,7 +3086,7 @@ bool8 ScrCmd_vbufferstring(struct ScriptContext *ctx)
 bool8 ScrCmd_bufferboxname(struct ScriptContext *ctx)
 {
     u8 stringVarIndex = ScriptReadByte(ctx);
-    u16 boxId = VarGet(ScriptReadHalfword(ctx));
+    u16 boxId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1);
 
@@ -3022,7 +3096,7 @@ bool8 ScrCmd_bufferboxname(struct ScriptContext *ctx)
 
 bool8 ScrCmd_giveegg(struct ScriptContext *ctx)
 {
-    enum Species species = VarGet(ScriptReadHalfword(ctx));
+    enum Species species = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE);
 
@@ -3034,7 +3108,7 @@ bool8 ScrCmd_setmonmove(struct ScriptContext *ctx)
 {
     u8 partyIndex = ScriptReadByte(ctx);
     u8 slot = ScriptReadByte(ctx);
-    enum Move move = ScriptReadHalfword(ctx);
+    enum Move move = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE);
 
@@ -3295,7 +3369,13 @@ bool8 ScrCmd_gotobeatenscript(struct ScriptContext *ctx)
 
 bool8 ScrCmd_checktrainerflag(struct ScriptContext *ctx)
 {
-    u16 index = VarGet(ScriptReadHalfword(ctx));
+    u16 index = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    u32 flagId;
+    if (!ADMG_TryGetTrainerDefeatFlagId(index, &flagId))
+    {
+        ADMG_StopInvalidStateCommand(ctx);
+        return FALSE;
+    }
 
     Script_RequestEffects(SCREFF_V1);
 
@@ -3305,7 +3385,13 @@ bool8 ScrCmd_checktrainerflag(struct ScriptContext *ctx)
 
 bool8 ScrCmd_settrainerflag(struct ScriptContext *ctx)
 {
-    u16 index = VarGet(ScriptReadHalfword(ctx));
+    u16 index = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    u32 flagId;
+    if (!ADMG_TryGetTrainerDefeatFlagId(index, &flagId))
+    {
+        ADMG_StopInvalidStateCommand(ctx);
+        return FALSE;
+    }
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE);
 
@@ -3315,7 +3401,13 @@ bool8 ScrCmd_settrainerflag(struct ScriptContext *ctx)
 
 bool8 ScrCmd_cleartrainerflag(struct ScriptContext *ctx)
 {
-    u16 index = VarGet(ScriptReadHalfword(ctx));
+    u16 index = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    u32 flagId;
+    if (!ADMG_TryGetTrainerDefeatFlagId(index, &flagId))
+    {
+        ADMG_StopInvalidStateCommand(ctx);
+        return FALSE;
+    }
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE);
 
@@ -3325,12 +3417,12 @@ bool8 ScrCmd_cleartrainerflag(struct ScriptContext *ctx)
 
 bool8 ScrCmd_setwildbattle(struct ScriptContext *ctx)
 {
-    enum Species species = ScriptReadHalfword(ctx);
+    enum Species species = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
     u8 level = ScriptReadByte(ctx);
-    enum Item item = ScriptReadHalfword(ctx);
-    enum Species species2 = ScriptReadHalfword(ctx);
+    enum Item item = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    enum Species species2 = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
     u8 level2 = ScriptReadByte(ctx);
-    enum Item item2 = ScriptReadHalfword(ctx);
+    enum Item item2 = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1);
 
@@ -3431,7 +3523,7 @@ bool8 ScrCmd_pokemartdecoration2(struct ScriptContext *ctx)
 
 bool8 ScrCmd_playslotmachine(struct ScriptContext *ctx)
 {
-    u8 machineId = VarGet(ScriptReadHalfword(ctx));
+    u8 machineId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_HARDWARE);
 
@@ -3454,7 +3546,7 @@ bool8 ScrCmd_setberrytree(struct ScriptContext *ctx)
 
 bool8 ScrCmd_getpokenewsactive(struct ScriptContext *ctx)
 {
-    u16 newsKind = VarGet(ScriptReadHalfword(ctx));
+    u16 newsKind = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1);
 
@@ -3501,7 +3593,7 @@ bool8 ScrCmd_contestlinktransfer(struct ScriptContext *ctx)
 
 bool8 ScrCmd_dofieldeffect(struct ScriptContext *ctx)
 {
-    u16 effectId = VarGet(ScriptReadHalfword(ctx));
+    u16 effectId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_HARDWARE);
 
@@ -3513,10 +3605,11 @@ bool8 ScrCmd_dofieldeffect(struct ScriptContext *ctx)
 bool8 ScrCmd_setfieldeffectargument(struct ScriptContext *ctx)
 {
     u8 argNum = ScriptReadByte(ctx);
+    u16 value = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1);
 
-    gFieldEffectArguments[argNum] = (s16)VarGet(ScriptReadHalfword(ctx));
+    gFieldEffectArguments[argNum] = (s16)value;
     return FALSE;
 }
 
@@ -3530,7 +3623,7 @@ static bool8 WaitForFieldEffectFinish(void)
 
 bool8 ScrCmd_waitfieldeffect(struct ScriptContext *ctx)
 {
-    u32 scriptId = VarGet(ScriptReadHalfword(ctx));
+    u32 scriptId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_HARDWARE);
 
@@ -3541,7 +3634,11 @@ bool8 ScrCmd_waitfieldeffect(struct ScriptContext *ctx)
 
 bool8 ScrCmd_setrespawn(struct ScriptContext *ctx)
 {
-    u16 healLocationId = VarGet(ScriptReadHalfword(ctx));
+    // A word: a base heal location or variable (below 0x10000), or an added heal location.
+    u32 healLocationId = ScriptReadWord(ctx);
+
+    if (healLocationId < 0x10000)
+        healLocationId = ADMG_SCRIPT_VALUE(ctx, healLocationId, FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE);
 
@@ -3559,8 +3656,8 @@ bool8 ScrCmd_checkplayergender(struct ScriptContext *ctx)
 
 bool8 ScrCmd_playmoncry(struct ScriptContext *ctx)
 {
-    enum Species species = VarGet(ScriptReadHalfword(ctx));
-    u16 mode = VarGet(ScriptReadHalfword(ctx));
+    enum Species species = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    u16 mode = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_HARDWARE);
 
@@ -3585,10 +3682,10 @@ bool8 ScrCmd_waitmoncry(struct ScriptContext *ctx)
 
 bool8 ScrCmd_setmetatile(struct ScriptContext *ctx)
 {
-    u16 x = VarGet(ScriptReadHalfword(ctx));
-    u16 y = VarGet(ScriptReadHalfword(ctx));
-    u16 metatileId = VarGet(ScriptReadHalfword(ctx));
-    bool16 isImpassable = VarGet(ScriptReadHalfword(ctx));
+    u16 x = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    u16 y = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    u16 metatileId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    bool16 isImpassable = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE);
 
@@ -3607,7 +3704,7 @@ void NativeFunc_SetMetatileInRange(struct ScriptContext *ctx)
     u8 ymin = ScriptReadByte(ctx);
     u8 xmax = ScriptReadByte(ctx);
     u8 ymax = ScriptReadByte(ctx);
-    u16 metatileId = VarGet(ScriptReadHalfword(ctx));
+    u16 metatileId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx));
     bool8 hasCollision = ScriptReadByte(ctx);
     u8 elevation = ScriptReadByte(ctx);
     u32 temp;
@@ -3639,8 +3736,8 @@ void NativeFunc_SetMetatileInRange(struct ScriptContext *ctx)
 
 bool8 ScrCmd_opendoor(struct ScriptContext *ctx)
 {
-    u16 x = VarGet(ScriptReadHalfword(ctx));
-    u16 y = VarGet(ScriptReadHalfword(ctx));
+    u16 x = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    u16 y = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE | SCREFF_HARDWARE);
 
@@ -3653,8 +3750,8 @@ bool8 ScrCmd_opendoor(struct ScriptContext *ctx)
 
 bool8 ScrCmd_closedoor(struct ScriptContext *ctx)
 {
-    u16 x = VarGet(ScriptReadHalfword(ctx));
-    u16 y = VarGet(ScriptReadHalfword(ctx));
+    u16 x = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    u16 y = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE | SCREFF_HARDWARE);
 
@@ -3682,8 +3779,8 @@ bool8 ScrCmd_waitdooranim(struct ScriptContext *ctx)
 
 bool8 ScrCmd_setdooropen(struct ScriptContext *ctx)
 {
-    u16 x = VarGet(ScriptReadHalfword(ctx));
-    u16 y = VarGet(ScriptReadHalfword(ctx));
+    u16 x = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    u16 y = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE | SCREFF_HARDWARE);
 
@@ -3695,8 +3792,8 @@ bool8 ScrCmd_setdooropen(struct ScriptContext *ctx)
 
 bool8 ScrCmd_setdoorclosed(struct ScriptContext *ctx)
 {
-    u16 x = VarGet(ScriptReadHalfword(ctx));
-    u16 y = VarGet(ScriptReadHalfword(ctx));
+    u16 x = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    u16 y = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE | SCREFF_HARDWARE);
 
@@ -3710,9 +3807,9 @@ bool8 ScrCmd_setdoorclosed(struct ScriptContext *ctx)
 bool8 ScrCmd_addelevmenuitem(struct ScriptContext *ctx)
 {
     u8 UNUSED v3 = ScriptReadByte(ctx);
-    u16 UNUSED v5 = VarGet(ScriptReadHalfword(ctx));
-    u16 UNUSED v7 = VarGet(ScriptReadHalfword(ctx));
-    u16 UNUSED v9 = VarGet(ScriptReadHalfword(ctx));
+    u16 UNUSED v5 = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    u16 UNUSED v7 = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    u16 UNUSED v9 = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     //ScriptAddElevatorMenuItem(v3, v5, v7, v9);
     return FALSE;
@@ -3729,7 +3826,7 @@ bool8 ScrCmd_showelevmenu(struct ScriptContext *ctx)
 bool8 ScrCmd_checkcoins(struct ScriptContext *ctx)
 {
     u32 varId = ScriptReadHalfword(ctx);
-    u16 *ptr = GetVarPointer(varId);
+    u32 *ptr = ADMG_SCRIPT_POINTER(ctx, varId, FALSE);
 
     Script_RequestEffects(SCREFF_V1);
     Script_RequestWriteVar(varId);
@@ -3740,7 +3837,7 @@ bool8 ScrCmd_checkcoins(struct ScriptContext *ctx)
 
 bool8 ScrCmd_addcoins(struct ScriptContext *ctx)
 {
-    u16 coins = VarGet(ScriptReadHalfword(ctx));
+    u16 coins = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE);
 
@@ -3753,7 +3850,7 @@ bool8 ScrCmd_addcoins(struct ScriptContext *ctx)
 
 bool8 ScrCmd_removecoins(struct ScriptContext *ctx)
 {
-    u16 coins = VarGet(ScriptReadHalfword(ctx));
+    u16 coins = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE);
 
@@ -3766,7 +3863,7 @@ bool8 ScrCmd_removecoins(struct ScriptContext *ctx)
 
 bool8 ScrCmd_moverotatingtileobjects(struct ScriptContext *ctx)
 {
-    u16 puzzleNumber = VarGet(ScriptReadHalfword(ctx));
+    u16 puzzleNumber = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE);
 
@@ -3784,7 +3881,7 @@ bool8 ScrCmd_turnrotatingtileobjects(struct ScriptContext *ctx)
 
 bool8 ScrCmd_initrotatingtilepuzzle(struct ScriptContext *ctx)
 {
-    u16 isTrickHouse = VarGet(ScriptReadHalfword(ctx));
+    u16 isTrickHouse = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_HARDWARE);
 
@@ -3831,7 +3928,7 @@ bool8 ScrCmd_lockfortrainer(struct ScriptContext *ctx)
 bool8 ScrCmd_setmodernfatefulencounter(struct ScriptContext *ctx)
 {
     bool8 isModernFatefulEncounter = TRUE;
-    u16 partyIndex = VarGet(ScriptReadHalfword(ctx));
+    u16 partyIndex = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE);
 
@@ -3841,7 +3938,7 @@ bool8 ScrCmd_setmodernfatefulencounter(struct ScriptContext *ctx)
 
 bool8 ScrCmd_checkmodernfatefulencounter(struct ScriptContext *ctx)
 {
-    u16 partyIndex = VarGet(ScriptReadHalfword(ctx));
+    u16 partyIndex = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1);
 
@@ -3867,15 +3964,14 @@ bool8 ScrCmd_trywondercardscript(struct ScriptContext *ctx)
 // For the warp used by the Aqua Hideout, see DoTeleportTileWarp
 bool8 ScrCmd_warpspinenter(struct ScriptContext *ctx)
 {
-    u8 mapGroup = ScriptReadByte(ctx);
-    u8 mapNum = ScriptReadByte(ctx);
+    MapId mapId = ScriptReadMapId(ctx);
     u8 warpId = ScriptReadByte(ctx);
-    u16 x = VarGet(ScriptReadHalfword(ctx));
-    u16 y = VarGet(ScriptReadHalfword(ctx));
+    u16 x = ADMG_SCRIPT_SIGNED_BYTE_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    u16 y = ADMG_SCRIPT_SIGNED_BYTE_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE | SCREFF_HARDWARE);
 
-    SetWarpDestination(mapGroup, mapNum, warpId, x, y);
+    SetWarpDestination(mapId, warpId, x, y);
     SetSpinStartFacingDir(GetPlayerFacingDirection());
     DoSpinEnterWarp();
     ResetInitialPlayerAvatarState();
@@ -3884,8 +3980,8 @@ bool8 ScrCmd_warpspinenter(struct ScriptContext *ctx)
 
 bool8 ScrCmd_setmonmetlocation(struct ScriptContext *ctx)
 {
-    u16 partyIndex = VarGet(ScriptReadHalfword(ctx));
-    u8 location = ScriptReadByte(ctx);
+    u16 partyIndex = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    metloc_u8_t location = ScriptReadByte(ctx);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE);
 
@@ -3902,23 +3998,47 @@ static void CloseBrailleWindow(void)
 
 bool8 ScrCmd_buffertrainerclassname(struct ScriptContext *ctx)
 {
+    if (ctx == NULL || ctx->scriptPtr == NULL)
+    { ADMG_StateAccessRejected(0, __func__); ADMG_StopInvalidStateCommand(ctx); return FALSE; }
     u8 stringVarIndex = ScriptReadByte(ctx);
-    enum TrainerClassID trainerClassId = VarGet(ScriptReadHalfword(ctx));
-
+    u32 trainerId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    ADMG_SCRIPT_REQUIRE_INDEX(ctx, stringVarIndex, 3, FALSE);
+    /* Generic canonical metadata, not an active opponent selection. Keep
+     * named partners and the existing zero-row query available. */
+    struct ADMG_TrainerRef ref;
+    if (!ADMG_TryResolveTrainer(trainerId, &ref))
+    { ADMG_StopInvalidStateCommand(ctx); return FALSE; }
+    u64 generation = ADMG_BeginStateAccessCheck();
+    const u8 *name = GetTrainerClassNameFromId(trainerId);
+    if (!ADMG_EndStateAccessCheck(generation))
+    { ADMG_StopInvalidStateCommand(ctx); return FALSE; }
+    if (name == NULL)
+    { ADMG_StateAccessRejected(trainerId, __func__); ADMG_StopInvalidStateCommand(ctx); return FALSE; }
     Script_RequestEffects(SCREFF_V1);
-
-    StringCopy(GetStringVar(stringVarIndex), GetTrainerClassNameFromId(trainerClassId));
+    StringCopy(GetStringVar(stringVarIndex), name);
     return FALSE;
 }
 
 bool8 ScrCmd_buffertrainername(struct ScriptContext *ctx)
 {
+    if (ctx == NULL || ctx->scriptPtr == NULL)
+    { ADMG_StateAccessRejected(0, __func__); ADMG_StopInvalidStateCommand(ctx); return FALSE; }
     u8 stringVarIndex = ScriptReadByte(ctx);
-    enum TrainerClassID trainerClassId = VarGet(ScriptReadHalfword(ctx));
-
+    u32 trainerId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    ADMG_SCRIPT_REQUIRE_INDEX(ctx, stringVarIndex, 3, FALSE);
+    /* Generic canonical metadata, not an active opponent selection. Keep
+     * named partners and the existing zero-row query available. */
+    struct ADMG_TrainerRef ref;
+    if (!ADMG_TryResolveTrainer(trainerId, &ref))
+    { ADMG_StopInvalidStateCommand(ctx); return FALSE; }
+    u64 generation = ADMG_BeginStateAccessCheck();
+    const u8 *name = GetTrainerNameFromId(trainerId);
+    if (!ADMG_EndStateAccessCheck(generation))
+    { ADMG_StopInvalidStateCommand(ctx); return FALSE; }
+    if (name == NULL)
+    { ADMG_StateAccessRejected(trainerId, __func__); ADMG_StopInvalidStateCommand(ctx); return FALSE; }
     Script_RequestEffects(SCREFF_V1);
-
-    StringCopy(GetStringVar(stringVarIndex), GetTrainerNameFromId(trainerClassId));
+    StringCopy(GetStringVar(stringVarIndex), name);
     return FALSE;
 }
 
@@ -3929,15 +4049,14 @@ void SetMovingNpcId(u16 npcId)
 
 bool8 ScrCmd_warpwhitefade(struct ScriptContext *ctx)
 {
-    u8 mapGroup = ScriptReadByte(ctx);
-    u8 mapNum = ScriptReadByte(ctx);
+    MapId mapId = ScriptReadMapId(ctx);
     u8 warpId = ScriptReadByte(ctx);
-    u16 x = VarGet(ScriptReadHalfword(ctx));
-    u16 y = VarGet(ScriptReadHalfword(ctx));
+    u16 x = ADMG_SCRIPT_SIGNED_BYTE_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    u16 y = ADMG_SCRIPT_SIGNED_BYTE_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE | SCREFF_HARDWARE);
 
-    SetWarpDestination(mapGroup, mapNum, warpId, x, y);
+    SetWarpDestination(mapId, warpId, x, y);
     DoWhiteFadeWarp();
     ResetInitialPlayerAvatarState();
     return TRUE;
@@ -3952,7 +4071,7 @@ void ScriptSetDoubleBattleFlag(struct ScriptContext *ctx)
 
 bool8 ScrCmd_removeallitem(struct ScriptContext *ctx)
 {
-    enum Item itemId = VarGet(ScriptReadHalfword(ctx));
+    enum Item itemId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE);
 
@@ -3965,17 +4084,17 @@ bool8 ScrCmd_removeallitem(struct ScriptContext *ctx)
 
 bool8 ScrCmd_getobjectxy(struct ScriptContext *ctx)
 {
-    u32 localId = VarGet(ScriptReadHalfword(ctx));
-    u32 useTemplate = VarGet(ScriptReadHalfword(ctx));
+    u32 localId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
+    u32 useTemplate = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
     u32 varIdX = ScriptReadHalfword(ctx);
     u32 varIdY = ScriptReadHalfword(ctx);
+    u32 *pX = ADMG_SCRIPT_POINTER(ctx, varIdX, FALSE);
+    u32 *pY = ADMG_SCRIPT_POINTER(ctx, varIdY, FALSE);
 
     Script_RequestEffects(SCREFF_V1);
     Script_RequestWriteVar(varIdX);
     Script_RequestWriteVar(varIdY);
 
-    u16 *pX = GetVarPointer(varIdX);
-    u16 *pY = GetVarPointer(varIdY);
     GetObjectPosition(pX, pY, localId, useTemplate);
 
     return FALSE;
@@ -3983,14 +4102,13 @@ bool8 ScrCmd_getobjectxy(struct ScriptContext *ctx)
 
 bool8 ScrCmd_checkobjectat(struct ScriptContext *ctx)
 {
-    u32 x = VarGet(ScriptReadHalfword(ctx)) + MAP_OFFSET;
-    u32 y = VarGet(ScriptReadHalfword(ctx)) + MAP_OFFSET;
+    u32 x = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE) + MAP_OFFSET;
+    u32 y = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE) + MAP_OFFSET;
     u32 varId = ScriptReadHalfword(ctx);
+    u32 *varPointer = ADMG_SCRIPT_POINTER(ctx, varId, FALSE);
 
     Script_RequestEffects(SCREFF_V1);
     Script_RequestWriteVar(varId);
-
-    u16 *varPointer = GetVarPointer(varId);
 
     *varPointer = CheckObjectAtXY(x, y);
 
@@ -3999,8 +4117,8 @@ bool8 ScrCmd_checkobjectat(struct ScriptContext *ctx)
 
 bool8 Scrcmd_getsetpokedexflag(struct ScriptContext *ctx)
 {
-    enum NationalDexOrder natDexNum = SpeciesToNationalPokedexNum(VarGet(ScriptReadHalfword(ctx)));
-    u32 desiredFlag = VarGet(ScriptReadHalfword(ctx));
+    enum NationalDexOrder natDexNum = SpeciesToNationalPokedexNum(ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE));
+    u32 desiredFlag = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     if (desiredFlag == FLAG_SET_CAUGHT || desiredFlag == FLAG_SET_SEEN)
         Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE);
@@ -4017,7 +4135,7 @@ bool8 Scrcmd_getsetpokedexflag(struct ScriptContext *ctx)
 
 bool8 Scrcmd_checkspecies(struct ScriptContext *ctx)
 {
-    enum Species givenSpecies = VarGet(ScriptReadHalfword(ctx));
+    enum Species givenSpecies = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1);
 
@@ -4028,7 +4146,7 @@ bool8 Scrcmd_checkspecies(struct ScriptContext *ctx)
 
 bool8 Scrcmd_checkspecies_choose(struct ScriptContext *ctx)
 {
-    enum Species givenSpecies = VarGet(ScriptReadHalfword(ctx));
+    enum Species givenSpecies = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1);
 
@@ -4039,13 +4157,12 @@ bool8 Scrcmd_checkspecies_choose(struct ScriptContext *ctx)
 
 bool8 Scrcmd_getobjectfacingdirection(struct ScriptContext *ctx)
 {
-    u32 objectId = VarGet(ScriptReadHalfword(ctx));
+    u32 objectId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
     u32 varId = ScriptReadHalfword(ctx);
+    u32 *varPointer = ADMG_SCRIPT_POINTER(ctx, varId, FALSE);
 
     Script_RequestEffects(SCREFF_V1);
     Script_RequestWriteVar(varId);
-
-    u16 *varPointer = GetVarPointer(varId);
 
     *varPointer = gObjectEvents[GetObjectEventIdByLocalId(objectId)].facingDirection;
 
@@ -4054,16 +4171,26 @@ bool8 Scrcmd_getobjectfacingdirection(struct ScriptContext *ctx)
 
 bool8 ScrCmd_hidefollower(struct ScriptContext *ctx)
 {
-    bool16 wait = VarGet(ScriptReadHalfword(ctx));
+    bool16 wait = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
     struct ObjectEvent *obj;
+    ADMG_SCRIPT_FLAG_ID(ctx, FLAG_SAFE_FOLLOWER_MOVEMENT, FALSE);
+    struct ObjectEvent *follower = GetFollowerObject();
+    if (follower != NULL && !follower->invisible)
+        ADMG_SCRIPT_REQUIRE_INDEX(ctx, follower->spriteId, MAX_SPRITES, FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_HARDWARE);
 
-    if ((obj = ScriptHideFollower()) != NULL && wait)
+    u64 generation = ADMG_BeginStateAccessCheck();
+    obj = ScriptHideFollower();
+    if (!ADMG_EndStateAccessCheck(generation))
+    {
+        ADMG_StopInvalidStateCommand(ctx);
+        return FALSE;
+    }
+    if (obj != NULL && wait)
     {
         sMovingNpcId = obj->localId;
-        sMovingNpcMapGroup = obj->mapGroup;
-        sMovingNpcMapNum = obj->mapNum;
+        sMovingNpcMapId = obj->mapId;
         SetupNativeScript(ctx, WaitForMovementFinish);
     }
 
@@ -4126,7 +4253,19 @@ bool8 ScrCmd_fwdtime(struct ScriptContext *ctx)
 {
     u32 hours = ScriptReadWord(ctx);
     u32 minutes = ScriptReadWord(ctx);
+    if (hours >= HOURS_PER_DAY || minutes >= MINUTES_PER_HOUR)
+        return FALSE;
 
+    struct SiiRtcInfo *rtc = FakeRtc_GetCurrentTime();
+    if (rtc == NULL || rtc->hour >= HOURS_PER_DAY || rtc->minute >= MINUTES_PER_HOUR || rtc->second >= SECONDS_PER_MINUTE)
+        return FALSE;
+    if (rtc->hour == hours && rtc->minute == minutes && rtc->second == 0)
+        return FALSE;
+
+    u32 current = rtc->hour * 3600 + rtc->minute * 60 + rtc->second;
+    u32 delta = (hours * 3600 + minutes * 60 + 86400 - current) % 86400;
+    if (!FakeRtc_CanAdvanceTimeBy(0, 0, 0, delta))
+        return FALSE;
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE);
 
     FakeRtc_ForwardTimeTo(hours, minutes, 0);
@@ -4136,13 +4275,17 @@ bool8 ScrCmd_fwdtime(struct ScriptContext *ctx)
 
 bool8 ScrCmd_fwdweekday(struct ScriptContext *ctx)
 {
-    if (!UseFakeRtc())
+    u32 weekdayTarget = ScriptReadWord(ctx);
+    if (weekdayTarget >= WEEKDAY_COUNT)
         return FALSE;
 
     struct SiiRtcInfo *rtc = FakeRtc_GetCurrentTime();
+    if (rtc == NULL || rtc->dayOfWeek >= WEEKDAY_COUNT)
+        return FALSE;
 
-    u32 weekdayTarget = ScriptReadWord(ctx);
-    u32 daysToAdd = ((weekdayTarget - rtc->dayOfWeek) + WEEKDAY_COUNT) % WEEKDAY_COUNT;
+    u32 daysToAdd = (weekdayTarget + WEEKDAY_COUNT - rtc->dayOfWeek) % WEEKDAY_COUNT;
+    if (daysToAdd == 0 || !FakeRtc_CanAdvanceTimeBy(daysToAdd, 0, 0, 0))
+        return FALSE;
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE);
 
@@ -4222,7 +4365,7 @@ void Script_EndTrainerCanSeeIf(struct ScriptContext *ctx)
 
 bool8 ScrCmd_setmoverelearnerstate(struct ScriptContext *ctx)
 {
-    enum MoveRelearnerStates state = VarGet(ScriptReadHalfword(ctx));
+    enum MoveRelearnerStates state = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1);
 
@@ -4280,6 +4423,15 @@ bool8 ScrCmd_safari_enter(struct ScriptContext * ctx)
     return FALSE;
 }
 
+bool8 ScrCmd_setsafariwarpstate(struct ScriptContext *ctx)
+{
+    u8 state = ScriptReadByte(ctx);
+
+    Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE);
+    SetSafariWarpState(state);
+    return FALSE;
+}
+
 bool8 ScrCmd_safari_exit(struct ScriptContext * ctx)
 {
     u8 doWarp = ScriptReadByte(ctx);
@@ -4299,14 +4451,17 @@ bool8 ScrCmd_bringxpicky(struct ScriptContext *ctx)
     enum BXPYBattleTypes battleType = ScriptReadHalfword(ctx);
     u32 bringSize = ScriptReadHalfword(ctx);
     u32 pickSize = ScriptReadHalfword(ctx);
-    u32 trainerA = VarGet(ScriptReadHalfword(ctx));
+    // Trainer IDs are full-width literals, as trainerbattle writes them
+    enum TrainerId trainerA = ScriptReadWord(ctx);
     const u8 *loseTextA = (const u8 *)ScriptReadWord(ctx);
-    u32 trainerB = VarGet(ScriptReadHalfword(ctx));
+    enum TrainerId trainerB = ScriptReadWord(ctx);
     const u8 *loseTextB = (const u8 *)ScriptReadWord(ctx);
-    u32 partner = VarGet(ScriptReadHalfword(ctx));
+    u32 partner = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx), FALSE);
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE);
 
+    // The flag tells the end of the battle to give the player their whole party back
+    fatal_assertf(ADMG_GetFeatureBinding(ADMG_BINDING_B_FLAG_BXPY) != 0, "bringxpicky needs B_FLAG_BXPY to be set to a flag");
     BXPY_Init(battleType, bringSize, pickSize, trainerA, loseTextA, trainerB, loseTextB, partner);
     return FALSE;
 }

@@ -1,6 +1,8 @@
 #include "global.h"
+#include "admg_feature_bindings.h"
 #include "battle_setup.h"
 #include "event_data.h"
+#include "admg_state.h"
 #include "event_object_movement.h"
 #include "event_scripts.h"
 #include "field_effect.h"
@@ -443,8 +445,11 @@ static const struct SpriteTemplate sSpriteTemplate_Emote =
 
 static enum ScriptType GetActiveObjectNextScript(u8 *activeObjects, u8 activeObjectsCount, u8 *objectIndex)
 {
+    if (gNoOfApproachingTrainers >= NUM_APPROACHING_TRAINER)
+    { ADMG_StateAccessRejected(gNoOfApproachingTrainers, __func__); return NO_EFFECT_SCRIPT; }
+
     struct ApproachingTrainer *approachingObject = &gApproachingTrainers[gNoOfApproachingTrainers];
-    for (; *objectIndex <= activeObjectsCount; (*objectIndex)++)
+    for (; *objectIndex < activeObjectsCount; (*objectIndex)++)
     {
         approachingObject->objectEventId = activeObjects[*objectIndex];
         enum ScriptType scriptType = GetActiveObjectScriptType(approachingObject);
@@ -479,7 +484,7 @@ bool8 CheckForTrainersWantingBattle(void)
     u8 activeObjects[OBJECT_EVENTS_COUNT] = {0};
     u32 activeObjectsCount = 0;
 
-    if (FlagGet(OW_FLAG_NO_TRAINER_SEE))
+    if (FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_OW_FLAG_NO_TRAINER_SEE)))
         return FALSE;
 
     gNoOfApproachingTrainers = 0;
@@ -490,13 +495,15 @@ bool8 CheckForTrainersWantingBattle(void)
     {
         if (!gObjectEvents[i].active)
             continue;
-        if (gObjectEvents[i].trainerType == TRAINER_TYPE_NONE || gObjectEvents[i].trainerType == TRAINER_TYPE_OW_WILD_ENCOUNTER)
+        // Only trainer types: a pushable boulder keeps a flag in trainerType
+        u32 trainerType = gObjectEvents[i].trainerType;
+        if (!IsNormalTypeTrainer(trainerType) && trainerType != TRAINER_TYPE_SEE_ALL_DIRECTIONS && trainerType != TRAINER_TYPE_BURIED)
             continue;
         activeObjects[activeObjectsCount++] = i;
     }
 
     // Sorts array by localId
-    for (u32 i = 1; i <= activeObjectsCount; i++)
+    for (u32 i = 1; i < activeObjectsCount; i++)
     {
         u32 x = activeObjects[i];
         u32 j = i;
@@ -540,6 +547,9 @@ bool8 CheckForTrainersWantingBattle(void)
 
 static enum ScriptType GetActiveObjectScriptType(struct ApproachingTrainer *approachingObject)
 {
+    if (approachingObject->objectEventId >= OBJECT_EVENTS_COUNT)
+    { ADMG_StateAccessRejected(approachingObject->objectEventId, __func__); return NO_EFFECT_SCRIPT; }
+
     approachingObject->radius = GetTrainerApproachDistance(&gObjectEvents[approachingObject->objectEventId]);
     if (approachingObject->radius == 0)
         return NO_EFFECT_SCRIPT;
@@ -554,7 +564,12 @@ static enum ScriptType GetActiveObjectScriptType(struct ApproachingTrainer *appr
 
     if (InBattlePyramid())
     {
-        if (GetBattlePyramidTrainerFlag(approachingObject->objectEventId))
+        u64 generation = ADMG_BeginStateAccessCheck();
+        bool8 defeated = GetBattlePyramidTrainerFlag(approachingObject->objectEventId);
+        if (!ADMG_EndStateAccessCheck(generation) || defeated)
+            return NO_EFFECT_SCRIPT;
+        (void)LocalIdToPyramidTrainerId(gObjectEvents[approachingObject->objectEventId].localId);
+        if (!ADMG_EndStateAccessCheck(generation))
             return NO_EFFECT_SCRIPT;
         approachingObject->trainerScriptPtr = GetBattlePyramidTrainerScript();
         return SINGLES_BATTLE_SCRIPT;
@@ -569,9 +584,14 @@ static enum ScriptType GetActiveObjectScriptType(struct ApproachingTrainer *appr
     if (*ctx.scriptPtr != SCR_OP_TRAINERBATTLE)
         return NON_BATTLE_SCRIPT;
 
-    if (GetTrainerFlagFromScriptPointer(approachingObject->trainerScriptPtr))
+    // The trainerbattle command need not be the script's first
+    const u8 *trainerBattlePtr = ctx.scriptPtr;
+    bool8 defeated;
+    if (!ADMG_TryReadTrainerFlagFromScript(trainerBattlePtr, &defeated))
+        return NO_EFFECT_SCRIPT;
+    if (defeated)
     {
-        if (I_VS_SEEKER_CHARGING && GetRematchFromScriptPointer(approachingObject->trainerScriptPtr))
+        if (ADMG_GetFeatureBinding(ADMG_BINDING_I_VS_SEEKER_CHARGING) && GetRematchFromScriptPointer(trainerBattlePtr))
         {
             // rematches are not considered battle scripts because they don't use the trainer battle shortcuts but work like a regular script
             return NON_BATTLE_SCRIPT;
@@ -582,7 +602,8 @@ static enum ScriptType GetActiveObjectScriptType(struct ApproachingTrainer *appr
         }
     }
 
-    TrainerBattleParameter *temp = (TrainerBattleParameter *)(approachingObject->trainerScriptPtr + 1);
+    approachingObject->trainerScriptPtr = trainerBattlePtr;
+    TrainerBattleParameter *temp = (TrainerBattleParameter *)(trainerBattlePtr + 1);
     if (GetTrainerBattleType(temp->params.opponentA) == TRAINER_BATTLE_TYPE_DOUBLES)
     {
         // player can't start double battle
@@ -768,7 +789,7 @@ static bool8 TrainerExclamationMark(u8 taskId, struct Task *task, struct ObjectE
 {
     enum Direction direction;
 
-    ObjectEventGetLocalIdAndMap(trainerObj, &gFieldEffectArguments[0], &gFieldEffectArguments[1], &gFieldEffectArguments[2]);
+    ObjectEventGetLocalIdAndMap(trainerObj, &gFieldEffectArguments[0], &gFieldEffectArguments[1]);
     FieldEffectStart(FLDEFF_EXCLAMATION_MARK_ICON);
     direction = GetFaceDirectionMovementAction(trainerObj->facingDirection);
     ObjectEventSetHeldMovement(trainerObj, direction);
@@ -1019,8 +1040,8 @@ bool32 IsNormalTypeTrainer(u32 trainerType)
 }
 
 #define sLocalId    data[0]
-#define sMapNum     data[1]
-#define sMapGroup   data[2]
+#define sMapIdLo     data[1]
+#define sMapIdHi   data[2]
 #define sYVelocity  data[3]
 #define sYOffset    data[4]
 #define sFldEffId   data[7]
@@ -1124,8 +1145,8 @@ static void SetIconSpriteData(struct Sprite *sprite, u16 fldEffId, u8 spriteAnim
     sprite->coordOffsetEnabled = 1;
 
     sprite->sLocalId = gFieldEffectArguments[0];
-    sprite->sMapNum = gFieldEffectArguments[1];
-    sprite->sMapGroup = gFieldEffectArguments[2];
+    sprite->sMapIdLo = MAP_ID_LO(gFieldEffectArguments[1]);
+    sprite->sMapIdHi = MAP_ID_HI(gFieldEffectArguments[1]);
     sprite->sYVelocity = -5;
     sprite->sFldEffId = fldEffId;
 
@@ -1136,7 +1157,7 @@ static void SpriteCB_TrainerIcons(struct Sprite *sprite)
 {
     u8 objEventId;
 
-    if (TryGetObjectEventIdByLocalIdAndMap(sprite->sLocalId, sprite->sMapNum, sprite->sMapGroup, &objEventId)
+    if (TryGetObjectEventIdByLocalIdAndMap(sprite->sLocalId, MAP_ID_FROM_HALVES(sprite->sMapIdLo, sprite->sMapIdHi), &objEventId)
      || sprite->animEnded)
     {
         FieldEffectStop(sprite, sprite->sFldEffId);
@@ -1157,8 +1178,8 @@ static void SpriteCB_TrainerIcons(struct Sprite *sprite)
 }
 
 #undef sLocalId
-#undef sMapNum
-#undef sMapGroup
+#undef sMapIdLo
+#undef sMapIdHi
 #undef sYVelocity
 #undef sYOffset
 #undef sFldEffId
@@ -1190,14 +1211,14 @@ void PlayerFaceTrainerAfterBattle(void)
         objEvent = &gObjectEvents[gApproachingTrainers[gWhichTrainerToFaceAfterBattle].objectEventId];
         gPostBattleMovementScript[0] = GetFaceDirectionMovementAction(GetOppositeDirection(objEvent->facingDirection));
         gPostBattleMovementScript[1] = MOVEMENT_ACTION_STEP_END;
-        ScriptMovement_StartObjectMovementScript(LOCALID_PLAYER, gSaveBlock1Ptr->location.mapNum, gSaveBlock1Ptr->location.mapGroup, gPostBattleMovementScript);
+        ScriptMovement_StartObjectMovementScript(LOCALID_PLAYER, gSaveBlock1Ptr->location.mapId, gPostBattleMovementScript);
     }
     else
     {
         objEvent = &gObjectEvents[gPlayerAvatar.objectEventId];
         gPostBattleMovementScript[0] = GetFaceDirectionMovementAction(objEvent->facingDirection);
         gPostBattleMovementScript[1] = MOVEMENT_ACTION_STEP_END;
-        ScriptMovement_StartObjectMovementScript(LOCALID_PLAYER, gSaveBlock1Ptr->location.mapNum, gSaveBlock1Ptr->location.mapGroup, gPostBattleMovementScript);
+        ScriptMovement_StartObjectMovementScript(LOCALID_PLAYER, gSaveBlock1Ptr->location.mapId, gPostBattleMovementScript);
     }
 
     SetMovingNpcId(LOCALID_PLAYER);

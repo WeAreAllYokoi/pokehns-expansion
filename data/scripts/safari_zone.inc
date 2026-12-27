@@ -3,7 +3,7 @@ SafariZone_EventScript_OutOfBallsMidBattle::
 	setvar VAR_SAFARI_ZONE_STATE, 1
 	clearflag FLAG_IN_KANTO_SAFARI_ZONE
 #else
-	setvar VAR_SAFARI_WARP_STATE, SAFARI_WARP_NO_BALLS_MID_BATTLE
+	setsafariwarpstate SAFARI_WARP_NO_BALLS_MID_BATTLE
 #endif
 	safari_exitnowarp
 	end
@@ -24,7 +24,7 @@ SafariZone_EventScript_RetirePrompt::
 	end
 
 SafariZone_EventScript_Retire::
-	setvar VAR_SAFARI_WARP_STATE, SAFARI_WARP_RETIRING
+	setsafariwarpstate SAFARI_WARP_RETIRING
 	goto SafariZone_EventScript_Exit
 
 SafariZone_EventScript_TimesUp::
@@ -34,7 +34,7 @@ SafariZone_EventScript_TimesUp::
 	waitmessage
 	waitbuttonpress
 	releaseall
-	setvar VAR_SAFARI_WARP_STATE, SAFARI_WARP_NO_STEPS
+	setsafariwarpstate SAFARI_WARP_NO_STEPS
 	goto SafariZone_EventScript_Exit
 
 SafariZone_EventScript_OutOfBalls::
@@ -44,7 +44,7 @@ SafariZone_EventScript_OutOfBalls::
 	waitmessage
 	waitbuttonpress
 	releaseall
-	setvar VAR_SAFARI_WARP_STATE, SAFARI_WARP_NO_BALLS
+	setsafariwarpstate SAFARI_WARP_NO_BALLS
 	goto SafariZone_EventScript_Exit
 
 EventScript_PokeBlockFeeder::

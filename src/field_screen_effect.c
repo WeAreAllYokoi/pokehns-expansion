@@ -1,4 +1,5 @@
 #include "global.h"
+#include "admg_region.h"
 #include "cable_club.h"
 #include "event_data.h"
 #include "fieldmap.h"
@@ -362,7 +363,7 @@ static void Task_ExitDoor(u8 taskId)
         {
             u8 objEventId;
             SetPlayerVisibility(TRUE);
-            objEventId = GetObjectEventIdByLocalIdAndMap(LOCALID_PLAYER, 0, 0);
+            objEventId = GetObjectEventIdByLocalIdAndMap(LOCALID_PLAYER, 0);
             ObjectEventSetHeldMovement(&gObjectEvents[objEventId], MOVEMENT_ACTION_WALK_NORMAL_DOWN);
             task->tState = 2;
         }
@@ -372,7 +373,7 @@ static void Task_ExitDoor(u8 taskId)
         {
             u8 objEventId;
             task->data[1] = FieldAnimateDoorClose(*x, *y);
-            objEventId = GetObjectEventIdByLocalIdAndMap(LOCALID_PLAYER, 0, 0);
+            objEventId = GetObjectEventIdByLocalIdAndMap(LOCALID_PLAYER, 0);
             ObjectEventClearHeldMovementIfFinished(&gObjectEvents[objEventId]);
             task->tState = 3;
         }
@@ -416,7 +417,7 @@ static void Task_ExitNonAnimDoor(u8 taskId)
         {
             u8 objEventId;
             SetPlayerVisibility(TRUE);
-            objEventId = GetObjectEventIdByLocalIdAndMap(LOCALID_PLAYER, 0, 0);
+            objEventId = GetObjectEventIdByLocalIdAndMap(LOCALID_PLAYER, 0);
             ObjectEventSetHeldMovement(&gObjectEvents[objEventId], GetWalkNormalMovementAction(GetPlayerFacingDirection()));
             task->tState = 2;
         }
@@ -1494,13 +1495,13 @@ static void Task_RushInjuredPokemonToCenter(u8 taskId)
             }
             if (gTasks[taskId].tIsPlayerHouse)
             {
-                if (IS_FRLG)
+                if (ADMG_IsFrlgContext())
                     StringCopy(gStringVar1, COMPOUND_STRING("PROF. OAK"));
                 else
                     StringCopy(gStringVar1, COMPOUND_STRING("PROF. BIRCH"));
                 ScriptContext_SetupScript(EventScript_AfterWhiteOutMomHeal);
             }
-            else if (IS_FRLG)
+            else if (ADMG_IsFrlgContext())
             {
                 ScriptContext_SetupScript(EventScript_AfterWhiteOutHeal_Frlg);
             }

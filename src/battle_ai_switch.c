@@ -69,7 +69,9 @@ static enum Ability GetPartyMonAbilityForSwitchCalc(enum BattlerId battler, enum
     return ability;
 }
 
-static void InitializeSwitchinCandidate(enum BattlerId switchinBattler, enum PartySlot monIndex, struct Pokemon *mon)
+// Works out damage both ways between the candidate and every foe, or only what the candidate does to onlyTarget.
+// onlyTarget is MAX_BATTLERS_COUNT for all of it. Working out damage is slow, so ask only for what the choice reads.
+static void InitializeSwitchinCandidate(enum BattlerId switchinBattler, enum PartySlot monIndex, struct Pokemon *mon, enum BattlerId onlyTarget)
 {
     enum PartySlot storeCurrBattlerPartyIndex = gBattlerPartyIndexes[switchinBattler]; // Rage Fist fix
     PokemonToBattleMon(mon, &gBattleMons[switchinBattler]);
@@ -88,13 +90,15 @@ static void InitializeSwitchinCandidate(enum BattlerId switchinBattler, enum Par
 
     for (enum BattlerId battlerIndex = 0; battlerIndex < gBattlersCount; battlerIndex++)
     {
-        // NOTE: at time of writing, no AI switch logic is dependent up battler -> ally and/or ally -> battler damage being updated 
+        // NOTE: at time of writing, no AI switch logic is dependent up battler -> ally and/or ally -> battler damage being updated
         if (switchinBattler == battlerIndex || IsBattlerAlly(switchinBattler, battlerIndex) || !IsBattlerAlive(battlerIndex))
             continue;
         SetBattlerStatStagesForSwitchin(switchinBattler, battlerIndex, switchinTerrain);
         SetBattlerHPChangeForSwitch(switchinBattler, battlerIndex);
-        CalcBattlerAiMovesData(gAiLogicData, switchinBattler, battlerIndex, switchinWeather, switchinTerrain);
-        CalcBattlerAiMovesData(gAiLogicData, battlerIndex, switchinBattler, switchinWeather, switchinTerrain);
+        if (onlyTarget == MAX_BATTLERS_COUNT || onlyTarget == battlerIndex)
+            CalcBattlerAiMovesData(gAiLogicData, switchinBattler, battlerIndex, switchinWeather, switchinTerrain);
+        if (onlyTarget == MAX_BATTLERS_COUNT)
+            CalcBattlerAiMovesData(gAiLogicData, battlerIndex, switchinBattler, switchinWeather, switchinTerrain);
     }
 
     gAiLogicData->switchInCalc = FALSE;
@@ -109,7 +113,7 @@ static u32 GetWishHealAmountForBattler(enum BattlerId battler)
     if (gBattleStruct->wish[battler].counter == 0)
         return wishHeal;
 
-    if (B_WISH_HP_SOURCE >= GEN_5)
+    if (GetConfig(B_WISH_HP_SOURCE) >= GEN_5)
     {
         wishHeal = GetMonData(&GetBattlerParty(battler)[gBattleStruct->wish[battler].partyId], MON_DATA_MAX_HP) / 2;
     }
@@ -685,7 +689,7 @@ static bool32 ShouldSwitchIfOpponentChargingOrInvulnerable(struct SwitchAiContex
     // First turn of Fly/Dive/Bounce/Sky Drop: move is selected this turn but user is not yet semi-invulnerable.
     // Opponent is already semi-invulnerable.
     if (!(IsTwoTurnNotSemiInvulnerableMove(switchContext->opposingBattler, switchContext->incomingMove)
-        || ((effect == EFFECT_SEMI_INVULNERABLE || effect == EFFECT_SKY_DROP) && !IsSemiInvulnerable(switchContext->opposingBattler, CHECK_ALL))
+        || ((IsSemiInvulnerableTwoTurnEffect(effect) || effect == EFFECT_SKY_DROP) && !IsSemiInvulnerable(switchContext->opposingBattler, CHECK_ALL))
         || IsSemiInvulnerable(switchContext->opposingBattler, CHECK_ALL)))
     {
         return FALSE;
@@ -1322,12 +1326,21 @@ static bool32 CanBattlerConsiderSwitch(enum BattlerId battler)
         return FALSE;
     if (gBattleMons[battler].volatiles.root)
         return FALSE;
-    if (IsAbilityPreventingEscape(battler))
-        return FALSE;
     if (gBattleStruct->battlerState[battler].commanderSpecies)
         return FALSE;
     if (HasAnyBattleFlags(BATTLE_TYPE_ARENA))
         return FALSE;
+
+    enum BattlerId opposingBattler = GetOppositeBattler(battler);
+
+    if (AI_IsAbilityOnSide(opposingBattler, ABILITY_SHADOW_TAG)
+     && (GetConfig(B_SHADOW_TAG_ESCAPE) >= GEN_4 && gAiLogicData->abilities[battler] != ABILITY_SHADOW_TAG))
+        return FALSE;
+    if (AI_IsAbilityOnSide(opposingBattler, ABILITY_ARENA_TRAP) && AI_IsBattlerGrounded(battler))
+        return FALSE;
+    if (AI_IsAbilityOnSide(opposingBattler, ABILITY_MAGNET_PULL) && IS_BATTLER_OF_TYPE(battler, TYPE_STEEL))
+        return FALSE;
+
     return TRUE;
 }
 
@@ -2194,13 +2207,15 @@ static s32 GetMaxPriorityDamagePlayerCouldDealToSwitchin(enum BattlerId battler,
 
 static bool32 AI_CanSwitchinAbilityTrapOpponent(enum Ability ability, enum BattlerId opposingBattler)
 {
+    if (ability != ABILITY_SHADOW_TAG && ability != ABILITY_ARENA_TRAP && ability != ABILITY_MAGNET_PULL)
+        return FALSE;
     if (AI_CanBattlerEscape(opposingBattler))
         return FALSE;
     if (IsTrainerBattle() && CountUsablePartyMons(opposingBattler) == 0)
         return FALSE;
     else if (ability == ABILITY_SHADOW_TAG)
     {
-        if (B_SHADOW_TAG_ESCAPE >= GEN_4 && gAiLogicData->abilities[opposingBattler] == ABILITY_SHADOW_TAG)
+        if (GetConfig(B_SHADOW_TAG_ESCAPE) >= GEN_4 && gAiLogicData->abilities[opposingBattler] == ABILITY_SHADOW_TAG)
             return FALSE;
         else
             return TRUE;
@@ -2316,7 +2331,7 @@ static enum PartySlot GetBestMonIntegrated(struct SwitchAiContext *switchContext
 
         validMonIds |= (1u << monIndex);
         switchContext->partyMonIndex = monIndex;
-        InitializeSwitchinCandidate(switchContext->battler, monIndex, &switchContext->party[monIndex]);
+        InitializeSwitchinCandidate(switchContext->battler, monIndex, &switchContext->party[monIndex], MAX_BATTLERS_COUNT);
 
         u32 originalHp = gBattleMons[switchContext->battler].hp;
 
@@ -2558,6 +2573,8 @@ static enum PartySlot GetBestMonVanilla(struct SwitchAiContext *switchContext)
     u32 validMonIds = 0, batonPassIds = 0, typeMatchupIds = 0;
     enum PartySlot bestDamageId = PARTY_SLOT_NONE, aceMonId = PARTY_SLOT_NONE;
     u32 bestResist = UQ_4_12(2.0), typeMatchup, bestDamage = 0;
+    // The choice below reads only the damage to opposingBattler, but a dynamic function may read any of it
+    enum BattlerId damageTarget = (gDynamicAiMonChoiceFunc != NULL) ? MAX_BATTLERS_COUNT : switchContext->opposingBattler;
 
     // Save existing battler data
     struct AiLogicData *savedAiLogicData = AllocSaveAiLogicData();
@@ -2587,7 +2604,7 @@ static enum PartySlot GetBestMonVanilla(struct SwitchAiContext *switchContext)
         }
         validMonIds |= (1u << monIndex);
         switchContext->partyMonIndex = monIndex;
-        InitializeSwitchinCandidate(switchContext->battler, monIndex, &switchContext->party[monIndex]);
+        InitializeSwitchinCandidate(switchContext->battler, monIndex, &switchContext->party[monIndex], damageTarget);
 
         // While not really invalid per se, not really wise to switch into this mon
         if (gAiLogicData->abilities[switchContext->battler] == ABILITY_TRUANT && IsTruantMonVulnerable(switchContext->battler, switchContext->opposingBattler))
@@ -2770,7 +2787,7 @@ enum PartySlot AI_SelectRevivalBlessingMon(enum BattlerId battler)
 
         bool32 isAceMon = IsAceMon(battler, monIndex);
 
-        InitializeSwitchinCandidate(battler, monIndex, &party[monIndex]);
+        InitializeSwitchinCandidate(battler, monIndex, &party[monIndex], opposingBattler);
         gBattleMons[battler].hp = gBattleMons[battler].maxHP / 2; // Revival Blessing restores half HP
         gBattleMons[battler].status1 = 0;
 

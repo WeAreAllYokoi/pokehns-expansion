@@ -1,9 +1,12 @@
 #include "global.h"
+#include "battle_tower.h"
+#include "admg_trainer_actor.h"
+#include "admg_state.h"
+#include "admg_trainer.h"
 #include "main.h"
 #include "battle.h"
 #include "battle_partner.h"
 #include "battle_frontier.h"
-#include "battle_tower.h"
 #include "data.h"
 #include "frontier_util.h"
 #include "difficulty.h"
@@ -13,6 +16,8 @@
 #include "text.h"
 
 #include "constants/abilities.h"
+#include "constants/apprentice.h"
+#include "constants/trainers.h"
 #include "constants/battle_ai.h"
 
 #if !TESTING
@@ -24,154 +29,217 @@ const struct Trainer gBattlePartners[DIFFICULTY_COUNT][PARTNER_COUNT] =
 
 #define STEVEN_OTID 61226
 
-enum PartnerType
+static bool8 ADMG_RunPartnerParty(u32 trainerId, bool8 admissionOnly)
 {
-    PRESET_PARTNER,
-    FRONTIER_PARTNER,
-    RECORDMIX_FRIEND_PARTNER,
-    APPRENTICE_PARTNER,
-    NO_PARTNER_FOUND
-};
+    struct ADMG_TrainerActorRef actor;
+    if (!ADMG_TryClassifyTrainerActor(trainerId, ADMG_ACTOR_FACILITY, ADMG_ACTOR_PARTNER, &actor)) return FALSE;
+    const u32 kind = actor.kind;
+    const u32 actorIndex = actor.index;
+    s32 i, j;
+    u32 ivs, level = 0;
 
-static enum PartnerType GetPartnerType(u16 trainerId)
-{
-    if (trainerId < FRONTIER_TRAINERS_COUNT)
-        return FRONTIER_PARTNER;
-    if (trainerId < TRAINER_RECORD_MIXING_APPRENTICE)
-        return RECORDMIX_FRIEND_PARTNER;
-    if (trainerId < TRAINER_EREADER)
-        return APPRENTICE_PARTNER;
-    if (IsPartnerTrainerId(trainerId))
-        return PRESET_PARTNER;
-    return NO_PARTNER_FOUND;
-}
-
-_Static_assert(TRAINER_PARTNER(PARTNER_NONE) >= TRAINER_EREADER, "Reserved partner ids are overlapping with user-defined partner ids");
-
-static void FillPresetPartnerParty(u16 trainerId)
-{
-    s32 lastIndex = AreMultiPartiesHalfTeams() ? MULTI_PARTY_SIZE : PARTY_SIZE;
-
-    const struct Trainer *partner = GetTrainerStructFromId(trainerId);
-    struct TrainerGenerator partnerGen;
-    MakePartnerGenerator(&partnerGen, partner);
-    if (trainerId == TRAINER_PARTNER(PARTNER_STEVEN))
-        partnerGen.otID = OTID_STRUCT_PRESET(STEVEN_OTID);
-    for (u32 i = 0; i < lastIndex && i < partner->partySize; i++)
+    u8 trainerName[(PLAYER_NAME_LENGTH * 3) + 1];
+    const struct Trainer *checkedPartner = NULL;
+    struct Trainer admittedPartner;
+    const struct BattleFrontierTrainer *admittedFacility = NULL;
+    const struct TrainerMon *admittedMons[FRONTIER_MULTI_PARTY_SIZE] = {0};
+    enum TrainerId admittedSlots[FRONTIER_MULTI_PARTY_SIZE] = {0};
+    bool8 admittedGender[FRONTIER_MULTI_PARTY_SIZE] = {0};
+    struct EmeraldBattleTowerRecord admittedRecord;
+    struct Apprentice admittedApprentice;
+    struct SaveBlock2 *save = gSaveBlock2Ptr;
+    s32 admittedLastIndex = 0;
+    u64 generation = ADMG_BeginStateAccessCheck();
+    if (gSaveBlock2Ptr == NULL)
     {
-        GenerateMonFromTrainerMon(&gParties[B_TRAINER_PARTNER][i], &partner->party[i], &partnerGen);
+        ADMG_StateAccessRejected(trainerId, __func__);
+        return FALSE;
     }
-}
-
-static void FillFrontierPartnerParty(u16 trainerId)
-{
-    struct FacilityMonGenerator generator = GetFacilityMonGenerator(trainerId);
-    generator.partySize = FRONTIER_MULTI_PARTY_SIZE;
-    for (u32 i = 0; i < FRONTIER_MULTI_PARTY_SIZE; i++)
+    if (kind == ADMG_ACTOR_NAMED_PARTNER || kind == ADMG_ACTOR_KANTO)
     {
-        CreateFacilityMon(&gParties[B_TRAINER_PARTNER][i], &generator, gSaveBlock2Ptr->frontier.trainerIds[i + 18]);
-        SetMonData(&gParties[B_TRAINER_PARTNER][i], MON_DATA_OT_NAME, gFacilityTrainers[trainerId].trainerName);
-        enum Gender gender = IsFrontierTrainerFemale(trainerId);
-        SetMonData(&gParties[B_TRAINER_PARTNER][i], MON_DATA_OT_GENDER, &gender);
+        if (!ADMG_TryGetTrainerStruct(trainerId, &checkedPartner))
+            return FALSE;
     }
-}
-
-static void FillRecordMixingPartnerParty(u16 friendRecordId)
-{
-    u8 trainerName[PLAYER_NAME_LENGTH + 1];
-    struct EmeraldBattleTowerRecord *record = &gSaveBlock2Ptr->frontier.towerRecords[friendRecordId];
-    for (u32 i = 0; i < FRONTIER_MULTI_PARTY_SIZE; i++)
+    else if (trainerId > TRAINER_EREADER)
     {
-        struct BattleTowerPokemon monData = record->party[gSaveBlock2Ptr->frontier.trainerIds[18 + i]];
-        StringCopy(trainerName, record->name);
-        if (record->language == LANGUAGE_JAPANESE)
+        ADMG_StateAccessRejected(trainerId, __func__);
+        return FALSE;
+    }
+    if (checkedPartner != NULL)
+    {
+        if (!admissionOnly) AreMultiPartiesHalfTeams();
+        if (!ADMG_EndStateAccessCheck(generation))
+            return FALSE;
+    }
+    if (checkedPartner != NULL)
+    {
+        /* CRC inputs include every byte, including padding and pointers. */
+        memcpy(&admittedPartner, checkedPartner, sizeof(admittedPartner));
+        admittedLastIndex = admissionOnly ? 0 : (AreMultiPartiesHalfTeams() ? MULTI_PARTY_SIZE : PARTY_SIZE);
+        if (!ADMG_EndStateAccessCheck(generation)) return FALSE;
+        if (!IsTrainerClassIdValid(admittedPartner.trainerClass)
+         || (admittedPartner.partySize != 0 && admittedPartner.party == NULL))
+        { ADMG_StateAccessRejected(trainerId, __func__); return FALSE; }
+    }
+    if (kind == ADMG_ACTOR_FRONTIER)
+    {
+        const struct BattleFrontierTrainer *table;
+        const struct TrainerMon *mons;
+        u32 trainerCount, monCount;
+        if (!ADMG_TrySelectFacilityTrainerTables(save->frontier.lvlMode == FRONTIER_LVL_TENT,
+                &table, &mons, &trainerCount)
+         || !ADMG_TryGetFacilityTrainerRowFromTable(table, trainerCount, trainerId, &admittedFacility)
+         || !ADMG_TryGetFacilityMonTableCount(mons, &monCount)) return FALSE;
+        if (admittedFacility->facilityClass >= FACILITY_CLASSES_COUNT)
+        { ADMG_StateAccessRejected(admittedFacility->facilityClass, __func__); return FALSE; }
+        for (u32 slot = 0; slot < FRONTIER_MULTI_PARTY_SIZE; ++slot)
         {
-            if (monData.nickname[0] != EXT_CTRL_CODE_BEGIN || monData.nickname[1] != EXT_CTRL_CODE_JPN)
-            {
-                monData.nickname[5] = EOS;
-                ConvertInternationalString(monData.nickname, LANGUAGE_JAPANESE);
-            }
+            admittedSlots[slot] = save->frontier.trainerIds[18 + slot];
+            if (!ADMG_TryGetFacilityMonRowFromTable(mons, monCount, admittedSlots[slot], &admittedMons[slot])) return FALSE;
         }
-        else
-        {
-            if (monData.nickname[0] == EXT_CTRL_CODE_BEGIN && monData.nickname[1] == EXT_CTRL_CODE_JPN)
-                trainerName[5] = EOS;
-        }
-        CreateBattleTowerMon_HandleLevel(&gParties[B_TRAINER_PARTNER][i], &monData, TRUE);
-        SetMonData(&gParties[B_TRAINER_PARTNER][i], MON_DATA_OT_NAME, trainerName);
-        enum Gender gender = IsFrontierTrainerFemale(friendRecordId + TRAINER_RECORD_MIXING_FRIEND);
-        SetMonData(&gParties[B_TRAINER_PARTNER][i], MON_DATA_OT_GENDER, &gender);
     }
-}
-
-static void FillApprenticePartnerParty(u16 apprenticeId)
-{
-    for (u32 i = 0; i < FRONTIER_MULTI_PARTY_SIZE; i++)
+    else if (kind == ADMG_ACTOR_RECORD_FRIEND)
     {
-        CreateApprenticeMon(&gParties[B_TRAINER_PARTNER][i], &gSaveBlock2Ptr->apprentices[apprenticeId], gSaveBlock2Ptr->frontier.trainerIds[18 + i]);
-        enum Gender gender = IsFrontierTrainerFemale(apprenticeId + TRAINER_RECORD_MIXING_APPRENTICE);
-        SetMonData(&gParties[B_TRAINER_PARTNER][i], MON_DATA_OT_GENDER, &gender);
+        memcpy(&admittedRecord, &save->frontier.towerRecords[actorIndex], sizeof(admittedRecord));
+        bool8 terminated = FALSE;
+        for (u32 byte = 0; byte < sizeof(admittedRecord.name); ++byte)
+            if (admittedRecord.name[byte] == EOS) { terminated = TRUE; break; }
+        if (!terminated) { ADMG_StateAccessRejected(trainerId, __func__); return FALSE; }
+        for (u32 slot = 0; slot < FRONTIER_MULTI_PARTY_SIZE; ++slot)
+        {
+            admittedSlots[slot] = save->frontier.trainerIds[18 + slot];
+            if (admittedSlots[slot] >= ARRAY_COUNT(admittedRecord.party))
+            { ADMG_StateAccessRejected(admittedSlots[slot], __func__); return FALSE; }
+        }
     }
-}
-
-void FillPartnerParty(u16 trainerId)
-{
+    else if (kind == ADMG_ACTOR_APPRENTICE)
+    {
+        memcpy(&admittedApprentice, &save->apprentices[actorIndex], sizeof(admittedApprentice));
+        if (admittedApprentice.id >= NUM_APPRENTICES)
+        { ADMG_StateAccessRejected(admittedApprentice.id, __func__); return FALSE; }
+        for (u32 slot = 0; slot < FRONTIER_MULTI_PARTY_SIZE; ++slot)
+        {
+            admittedSlots[slot] = save->frontier.trainerIds[18 + slot];
+            if (admittedSlots[slot] >= ARRAY_COUNT(admittedApprentice.party))
+            { ADMG_StateAccessRejected(admittedSlots[slot], __func__); return FALSE; }
+        }
+    }
+    if (admissionOnly)
+    {
+        if (!ADMG_EndStateAccessCheck(generation)) return FALSE;
+        if (gSaveBlock2Ptr != save) { ADMG_StateAccessRejected(trainerId, __func__); return FALSE; }
+        return TRUE;
+    }
+    SetFacilityPtrsGetLevel();
+    if (kind == ADMG_ACTOR_FRONTIER) level = SetFacilityPtrsGetLevel();
+    if (kind == ADMG_ACTOR_FRONTIER || kind == ADMG_ACTOR_RECORD_FRIEND || kind == ADMG_ACTOR_APPRENTICE)
+        for (u32 slot = 0; slot < FRONTIER_MULTI_PARTY_SIZE; ++slot)
+            admittedGender[slot] = IsFrontierTrainerFemale(trainerId);
+    if (!ADMG_EndStateAccessCheck(generation)) return FALSE;
+    if (gSaveBlock2Ptr != save) { ADMG_StateAccessRejected(trainerId, __func__); return FALSE; }
     ZeroPartyMons(gParties[B_TRAINER_PARTNER]);
 
-    switch (GetPartnerType(trainerId))
+    if (kind == ADMG_ACTOR_NAMED_PARTNER || kind == ADMG_ACTOR_KANTO)
     {
-    case PRESET_PARTNER:
-        FillPresetPartnerParty(trainerId);
-        break;
-    case FRONTIER_PARTNER:
-        FillFrontierPartnerParty(trainerId);
-        break;
-    case RECORDMIX_FRIEND_PARTNER:
-        FillRecordMixingPartnerParty(trainerId - TRAINER_RECORD_MIXING_FRIEND);
-        break;
-    case APPRENTICE_PARTNER:
-        FillApprenticePartnerParty(trainerId - TRAINER_RECORD_MIXING_APPRENTICE);
-        break;
-    case NO_PARTNER_FOUND:
-        errorf("trainerId %d is not a valid id for a partner", trainerId);
-        break;
+        s32 lastIndex = admittedLastIndex;
+
+        const struct Trainer *partner = &admittedPartner;
+        struct TrainerGenerator partnerGen;
+        MakePartnerGenerator(&partnerGen, partner);
+        if (trainerId == TRAINER_PARTNER(PARTNER_STEVEN))
+            partnerGen.otID = OTID_STRUCT_PRESET(STEVEN_OTID);
+        for (i = 0; i < lastIndex && i < partner->partySize; i++)
+        {
+            GenerateMonFromTrainerMon(&gParties[B_TRAINER_PARTNER][i], &partner->party[i], &partnerGen);
+        }
     }
+    else if (kind == ADMG_ACTOR_EREADER)
+    {
+        // Scrapped, lol.
+        trainerName[0] = gGameLanguage;
+    }
+    else if (kind == ADMG_ACTOR_FRONTIER)
+    {
+        ivs = GetFrontierTrainerFixedIvs(trainerId);
+        u32 otID = Random32();
+        for (i = 0; i < FRONTIER_MULTI_PARTY_SIZE; i++)
+        {
+            CreateFacilityMon(admittedMons[i], level, ivs, otID, 0, &gParties[B_TRAINER_PARTNER][i]);
+            for (j = 0; j < PLAYER_NAME_LENGTH + 1; j++)
+                trainerName[j] = admittedFacility->trainerName[j];
+            SetMonData(&gParties[B_TRAINER_PARTNER][i], MON_DATA_OT_NAME, &trainerName);
+            j = admittedGender[i];
+            SetMonData(&gParties[B_TRAINER_PARTNER][i], MON_DATA_OT_GENDER, &j);
+        }
+    }
+    else if (kind == ADMG_ACTOR_RECORD_FRIEND)
+    {
+        trainerId -= TRAINER_RECORD_MIXING_FRIEND;
+        for (i = 0; i < FRONTIER_MULTI_PARTY_SIZE; i++)
+        {
+            struct EmeraldBattleTowerRecord *record = &admittedRecord;
+            struct BattleTowerPokemon monData = record->party[admittedSlots[i]];
+            StringCopy(trainerName, record->name);
+            if (record->language == LANGUAGE_JAPANESE)
+            {
+                if (monData.nickname[0] != EXT_CTRL_CODE_BEGIN || monData.nickname[1] != EXT_CTRL_CODE_JPN)
+                {
+                    monData.nickname[5] = EOS;
+                    ConvertInternationalString(monData.nickname, LANGUAGE_JAPANESE);
+                }
+            }
+            else
+            {
+                if (monData.nickname[0] == EXT_CTRL_CODE_BEGIN && monData.nickname[1] == EXT_CTRL_CODE_JPN)
+                    trainerName[5] = EOS;
+            }
+            CreateBattleTowerMon_HandleLevel(&gParties[B_TRAINER_PARTNER][i], &monData, TRUE);
+            SetMonData(&gParties[B_TRAINER_PARTNER][i], MON_DATA_OT_NAME, trainerName);
+            j = admittedGender[i];
+            SetMonData(&gParties[B_TRAINER_PARTNER][i], MON_DATA_OT_GENDER, &j);
+        }
+    }
+    else
+    {
+        trainerId -= TRAINER_RECORD_MIXING_APPRENTICE;
+        for (i = 0; i < FRONTIER_MULTI_PARTY_SIZE; i++)
+        {
+            CreateApprenticeMon(&gParties[B_TRAINER_PARTNER][i], &admittedApprentice, admittedSlots[i]);
+            j = admittedGender[i];
+            SetMonData(&gParties[B_TRAINER_PARTNER][i], MON_DATA_OT_GENDER, &j);
+        }
+    }
+    return TRUE;
 }
 
-enum TrainerClassID GetPartnerClass(u16 trainerId)
+bool8 ADMG_TryAdmitPartnerParty(u32 trainerId)
 {
-    enum TrainerClassID trainerClass;
-    switch (GetPartnerType(trainerId))
-    {
-    case PRESET_PARTNER:
-        trainerClass = GetTrainerClassFromId(trainerId);
-        break;
-    case FRONTIER_PARTNER:
-    case RECORDMIX_FRIEND_PARTNER:
-    case APPRENTICE_PARTNER:
-        trainerClass = GetFrontierOpponentClass(trainerId);
-        break;
-    case NO_PARTNER_FOUND:
-        errorf("trainerId %d is not a valid id for a partner", trainerId);
-        trainerClass = 0;
-    }
-    return trainerClass;
+    return ADMG_RunPartnerParty(trainerId, TRUE);
 }
 
-void GetInGamePartnerName(u8 *dst, u16 trainerId)
+ADMG_NATIVE_ENTRY void FillPartnerParty(enum TrainerId trainerId)
 {
-    switch (GetPartnerType(trainerId))
+    ADMG_RunPartnerParty(trainerId, FALSE);
+}
+
+// A partner's trainer class and in-game name, for every kind of partner: preset and Kanto partners, Frontier trainers,
+// record-mix friends and apprentices. GetFrontierOpponentClass and GetFrontierTrainerName already resolve each kind with
+// their checks; the partner is admitted first, so an id that isn't a partner gets no class and an empty name
+enum TrainerClassID GetPartnerClass(enum TrainerId trainerId)
+{
+    struct ADMG_TrainerActorRef actor;
+    if (!ADMG_TryClassifyTrainerActor(trainerId, ADMG_ACTOR_FACILITY, ADMG_ACTOR_PARTNER, &actor))
+        return 0;
+    return GetFrontierOpponentClass(trainerId);
+}
+
+void GetInGamePartnerName(u8 *dst, enum TrainerId trainerId)
+{
+    struct ADMG_TrainerActorRef actor;
+    if (!ADMG_TryClassifyTrainerActor(trainerId, ADMG_ACTOR_FACILITY, ADMG_ACTOR_PARTNER, &actor))
     {
-    case PRESET_PARTNER:
-        StringCopy(dst, GetTrainerNameFromId(trainerId));
-        break;
-    case FRONTIER_PARTNER:
-    case RECORDMIX_FRIEND_PARTNER:
-    case APPRENTICE_PARTNER:
-        GetFrontierTrainerName(dst, trainerId);
-        break;
-    case NO_PARTNER_FOUND:
-        errorf("trainerId %d is not a valid id for a partner", trainerId);
         dst[0] = EOS;
+        return;
     }
+    GetFrontierTrainerName(dst, trainerId);
 }

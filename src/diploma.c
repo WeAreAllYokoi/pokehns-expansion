@@ -1,4 +1,5 @@
 #include "global.h"
+#include "admg_region.h"
 #include "diploma.h"
 #include "palette.h"
 #include "main.h"
@@ -31,6 +32,8 @@ static void InitDiplomaWindow(void);
 static void PrintDiplomaText(u8 *, u8, u8);
 
 EWRAM_DATA static u8 *sDiplomaTilemapPtr = NULL;
+
+static const u8 sText_DexKanto[] = _("KANTO");
 
 static void VBlankCB(void)
 {
@@ -139,7 +142,7 @@ static void DisplayDiplomaText(void)
 #if IS_HNS
         StringCopy(gStringVar1, gText_Johto);
 #else
-        StringCopy(gStringVar1, gText_DexHoenn);
+        StringCopy(gStringVar1, ADMG_IsFrlgContext() ? sText_DexKanto : gText_DexHoenn);
 #endif
     }
     StringExpandPlaceholders(gStringVar4, gText_PokedexDiploma);

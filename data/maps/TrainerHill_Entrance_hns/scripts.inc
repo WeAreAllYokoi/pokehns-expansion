@@ -269,14 +269,14 @@ TrainerHill_Entrance_hns_EventScript_Clerk2::
 
 	.align 2
 TrainerHill_Entrance_hns_Pokemart_Basic:
-	.2byte ITEM_X_SPEED
-	.2byte ITEM_X_SPECIAL
-	.2byte ITEM_X_ATTACK
-	.2byte ITEM_X_DEFEND
-	.2byte ITEM_DIRE_HIT
-	.2byte ITEM_GUARD_SPEC
-	.2byte ITEM_X_ACCURACY
-	.2byte ITEM_NONE
+	.4byte ITEM_X_SPEED
+	.4byte ITEM_X_SPECIAL
+	.4byte ITEM_X_ATTACK
+	.4byte ITEM_X_DEFEND
+	.4byte ITEM_DIRE_HIT
+	.4byte ITEM_GUARD_SPEC
+	.4byte ITEM_X_ACCURACY
+	.4byte ITEM_NONE
 	release
 	end
 

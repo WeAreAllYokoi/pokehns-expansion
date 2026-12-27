@@ -2081,7 +2081,7 @@ static void ItemMenu_Register(u8 taskId)
     s16 *data = gTasks[taskId].data;
     u16 *scrollPos = &gBagPosition.scrollPosition[gBagPosition.pocket];
     u16 *cursorPos = &gBagPosition.cursorPosition[gBagPosition.pocket];
-    u16 *registerSlot;
+    enum Item *registerSlot;
 
     registerSlot = tIsRegisterHold ? &gSaveBlock3Ptr->registeredItemHold : &gSaveBlock1Ptr->registeredItem;
     if (*registerSlot == gSpecialVar_ItemId)
@@ -2819,7 +2819,7 @@ static void PrintTMHMMoveData(enum Item itemId)
     else
     {
         move = ItemIdToBattleMoveId(itemId);
-        BlitMenuInfoIcon(WIN_TMHM_INFO, GetMoveType(move) + 1, 0, 0);
+        BlitMenuInfoIcon(WIN_TMHM_INFO, GetTypeMenuInfoIcon(GetMoveType(move)), 0, 0);
 
         // Print TMHM power
         u32 power = GetMovePower(move);
@@ -3022,7 +3022,7 @@ void SortItemsInBag(struct BagPocket *pocket, enum BagSortOptions type)
     }
 }
 
-static inline __attribute__((always_inline)) void Merge(struct BagPocket *pocket, u32 iLeft, u32 iRight, u32 iEnd, struct ItemSlot *dummySlots, s32 (*comparator)(enum Pocket, struct ItemSlot, struct ItemSlot))
+static void Merge(struct BagPocket *pocket, u32 iLeft, u32 iRight, u32 iEnd, struct ItemSlot *dummySlots, s32 (*comparator)(enum Pocket, struct ItemSlot, struct ItemSlot))
 {
     struct ItemSlot item_i, item_j;
     u32 i = iLeft, j = iRight;
@@ -3130,7 +3130,7 @@ static s32 CompareItemsByType(enum Pocket pocketId, struct ItemSlot item1, struc
 
 static s32 CompareItemsByIndex(enum Pocket pocketId, struct ItemSlot item1, struct ItemSlot item2)
 {
-    u16 index1 = 0, index2 = 0;
+    u32 index1 = 0, index2 = 0;
 
     if (item1.itemId == ITEM_NONE)
         return 1;

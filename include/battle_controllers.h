@@ -91,55 +91,55 @@ enum BattleController
 // (e.g. MarkBattlerForControllerExec) instead of using these macros
 // directly.
 
-static inline void MarkBattleControllerActiveOnLocal(enum BattlerId battler)
+SHARED_INLINE void MarkBattleControllerActiveOnLocal(enum BattlerId battler)
 {
     assertf(battler < MAX_BATTLERS_COUNT, "illegal battle controller: %d", battler);
     gBattleControllerExecFlags |= (1u << battler);
 }
 
-static inline void MarkBattleControllerIdleOnLocal(enum BattlerId battler)
+SHARED_INLINE void MarkBattleControllerIdleOnLocal(enum BattlerId battler)
 {
     assertf(battler < MAX_BATTLERS_COUNT, "illegal battle controller: %d", battler);
     gBattleControllerExecFlags &= ~(1u << battler);
 }
 
-static inline bool32 IsBattleControllerActiveOnLocal(enum BattlerId battler)
+SHARED_INLINE bool32 IsBattleControllerActiveOnLocal(enum BattlerId battler)
 {
     assertf(battler < MAX_BATTLERS_COUNT, "illegal battle controller: %d", battler);
     return gBattleControllerExecFlags & (1u << battler);
 }
 
-static inline void MarkBattleControllerMessageOutboundOverLink(enum BattlerId battler)
+SHARED_INLINE void MarkBattleControllerMessageOutboundOverLink(enum BattlerId battler)
 {
     assertf(battler < MAX_BATTLERS_COUNT, "illegal battle controller: %d", battler);
     gBattleControllerExecFlags |= ((1u << battler) << (32 - MAX_BATTLERS_COUNT));
 }
 
-static inline void MarkBattleControllerMessageSynchronizedOverLink(enum BattlerId battler)
+SHARED_INLINE void MarkBattleControllerMessageSynchronizedOverLink(enum BattlerId battler)
 {
     assertf(battler < MAX_BATTLERS_COUNT, "illegal battle controller: %d", battler);
     gBattleControllerExecFlags &= ~((1 << 28) << (battler));
 }
 
-static inline bool32 IsBattleControllerMessageSynchronizedOverLink(enum BattlerId battler)
+SHARED_INLINE bool32 IsBattleControllerMessageSynchronizedOverLink(enum BattlerId battler)
 {
     assertf(battler < MAX_BATTLERS_COUNT, "illegal battle controller: %d", battler);
     return gBattleControllerExecFlags & (1u << (battler + 28));
 }
 
-static inline void MarkBattleControllerActiveForPlayer(enum BattlerId battler, u32 playerId)
+SHARED_INLINE void MarkBattleControllerActiveForPlayer(enum BattlerId battler, u32 playerId)
 {
     assertf(battler < MAX_BATTLERS_COUNT, "illegal battle controller: %d", battler);
     gBattleControllerExecFlags |= ((1u << battler) << ((playerId) << 2));
 }
 
-static inline void MarkBattleControllerIdleForPlayer(enum BattlerId battler, u32 playerId)
+SHARED_INLINE void MarkBattleControllerIdleForPlayer(enum BattlerId battler, u32 playerId)
 {
     assertf(battler < MAX_BATTLERS_COUNT, "illegal battle controller: %d", battler);
     gBattleControllerExecFlags &= ~((1u << battler) << ((playerId) * 4));
 }
 
-static inline bool32 IsBattleControllerActiveForPlayer(enum BattlerId battler, u32 playerId)
+SHARED_INLINE bool32 IsBattleControllerActiveForPlayer(enum BattlerId battler, u32 playerId)
 {
     assertf(battler < MAX_BATTLERS_COUNT, "illegal battle controller: %d", battler);
     return gBattleControllerExecFlags & ((1u << battler) << ((playerId) * 4));
@@ -148,7 +148,7 @@ static inline bool32 IsBattleControllerActiveForPlayer(enum BattlerId battler, u
 // This actually checks if a specific controller is active on any player or if
 // *any* controller is pending sync over link communications, but the macro name
 // can only be so specific before it just gets ridiculous.
-static inline bool32 IsBattleControllerActiveOrPendingSyncAnywhere(enum BattlerId battler)
+SHARED_INLINE bool32 IsBattleControllerActiveOrPendingSyncAnywhere(enum BattlerId battler)
 {
     assertf(battler < MAX_BATTLERS_COUNT, "illegal battle controller: %d", battler);
    return gBattleControllerExecFlags & (
@@ -327,7 +327,9 @@ void BtlController_EmitTrainerSlide(enum BattlerId battler, u32 bufferId);
 void BtlController_EmitTrainerSlideBack(enum BattlerId battler, u32 bufferId);
 void BtlController_EmitFaintAnimation(enum BattlerId battler, u32 bufferId);
 void BtlController_EmitBallThrowAnim(enum BattlerId battler, u32 bufferId, u8 caseId);
-void BtlController_EmitMoveAnimation(enum BattlerId battler, u32 bufferId, enum Move move, u8 turnOfMove, u16 movePower, s32 dmg, u8 friendship, u8 multihit);
+void BtlController_EmitMoveAnimation(enum BattlerId battler, enum BattlerId animTarget, u32 bufferId, enum Move move, u8 turnOfMove, u16 movePower, s32 dmg, u8 friendship, u8 multihit);
+/* Internal game-source admission; not a platform or public mod API. */
+bool8 ADMG_TryAdmitBattlePrint(enum BattlerId battler, u32 bufferId, enum StringID stringID, bool8 indexedMove, const char *operation);
 void BtlController_EmitPrintString(enum BattlerId battler, u32 bufferId, enum StringID stringId);
 void BtlController_EmitPrintSelectionString(enum BattlerId battler, u32 bufferId, enum StringID stringId);
 void BtlController_EmitChooseAction(enum BattlerId battler, u32 bufferId, u8 action, enum Item itemId);
@@ -342,8 +344,8 @@ void BtlController_EmitStatusAnimation(enum BattlerId battler, u32 bufferId, boo
 void BtlController_EmitDataTransfer(enum BattlerId battler, u32 bufferId, u16 size, void *data);
 void BtlController_EmitTwoReturnValues(enum BattlerId battler, u32 bufferId, u8 ret8, u32 ret32);
 void BtlController_EmitChosenMonReturnValue(enum BattlerId battler, u32 bufferId, enum PartySlot partyId, u8 *battlePartyOrder);
-void BtlController_EmitOneReturnValue(enum BattlerId battler, u32 bufferId, u16 ret);
-void BtlController_EmitOneReturnValue_Duplicate(enum BattlerId battler, u32 bufferId, u16 ret);
+void BtlController_EmitOneReturnValue(enum BattlerId battler, u32 bufferId, u32 ret);
+void BtlController_EmitOneReturnValue_Duplicate(enum BattlerId battler, u32 bufferId, u32 ret);
 void BtlController_EmitHitAnimation(enum BattlerId battler, u32 bufferId);
 void BtlController_EmitCantSwitch(enum BattlerId battler, u32 bufferId);
 void BtlController_EmitPlaySE(enum BattlerId battler, u32 bufferId, u16 songId);

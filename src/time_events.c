@@ -1,6 +1,7 @@
 #include "global.h"
 #include "time_events.h"
 #include "event_data.h"
+#include "admg_state.h"
 #include "field_weather.h"
 #include "pokemon.h"
 #include "random.h"
@@ -13,14 +14,14 @@
 
 static u32 GetMirageRnd(void)
 {
-    #if OW_USE_DAILY_SEED_FOR_VANILLA_VARIABLES == FALSE
-    u32 hi = VarGet(VAR_MIRAGE_RND_H);
-    u32 lo = VarGet(VAR_MIRAGE_RND_L);
-    return (hi << 16) | lo;
-    #else
+    if (OW_USE_DAILY_SEED_FOR_VANILLA_VARIABLES == FALSE)
+    {
+        u32 hi = VarGet(VAR_MIRAGE_RND_H);
+        u32 lo = VarGet(VAR_MIRAGE_RND_L);
+        return (hi << 16) | lo;
+    }
     rng_value_t localRngState = LocalRandomSeed(gSaveBlock1Ptr->dailySeed ^ MIRAGE_ISLAND_SALT);
     return LocalRandom32(&localRngState);
-    #endif
 }
 
 static void SetMirageRnd(u32 rnd)
@@ -31,9 +32,9 @@ static void SetMirageRnd(u32 rnd)
     #endif
 }
 
-void UpdateMirageRnd(u16 days)
+void UpdateMirageRnd(u32 days)
 {
-    s32 rnd = GetMirageRnd();
+    u32 rnd = GetMirageRnd();
     while (days)
     {
         rnd = ISO_RANDOMIZE2(rnd);
@@ -120,12 +121,12 @@ void WaitWeather(void)
 
 void InitBirchState(void)
 {
-    *GetVarPointer(VAR_BIRCH_STATE) = 0;
+    *ADMG_REQUIRE_VAR_SPAN(VAR_BIRCH_STATE, 1) = 0;
 }
 
-void UpdateBirchState(u16 days)
+void UpdateBirchState(u32 days)
 {
-    u16 *state = GetVarPointer(VAR_BIRCH_STATE);
+    u32 *state = ADMG_REQUIRE_VAR_SPAN(VAR_BIRCH_STATE, 1);
     *state += days;
     *state %= 7;
 }

@@ -55,7 +55,22 @@ struct MapPreviewScreen
     const void *tilesptr;
     const void *tilemapptr;
     const void *palptr;
+    u32 duration; // Zero uses the default duration: no visit flag, first visit or repeat visit.
 };
+
+enum ADMG_MapPreviewRequestResult
+{
+    ADMG_MAP_PREVIEW_STARTED = 1,
+    ADMG_MAP_PREVIEW_BUSY,
+    ADMG_MAP_PREVIEW_MISSING,
+    ADMG_MAP_PREVIEW_FIELD_NOT_IDLE,
+    ADMG_MAP_PREVIEW_TASK_CAPACITY,
+};
+const struct MapPreviewScreen *ADMG_GetRegisteredMapPreview(u32 section, u32 timeOfDay);
+const struct MapPreviewScreen *ADMG_GetRetainedMapPreview(u32 id);
+u32 ADMG_RequestMapPreview(u32 section, void (*callback)(void));
+u32 ADMG_IsMapPreviewActive(void);
+u32 ADMG_TryStartAutomaticMapPreview(void);
 
 bool32 ShouldRunMapPreview(void);
 u16 MapPreview_CreateMapNameWindow(mapsec_u8_t mapsec);
@@ -66,7 +81,7 @@ void MapPreview_InitBgs(void);
 void MapPreview_LoadGfx(mapsec_u8_t mapsec);
 bool32 MapPreview_IsGfxLoadFinished(void);
 void MapPreview_Unload(s32 windowId);
-void RunMapPreviewScreenNonFade(u8 mapSecId);
+void RunMapPreviewScreenNonFade(mapsec_u8_t mapSecId);
 void RunMapPreviewScreenFadeIn(mapsec_u8_t mapsec);
 void Task_MapPreviewScreen_NonFade(u8 taskId);
 void MapPreview_SetFlag(u16 flagId);

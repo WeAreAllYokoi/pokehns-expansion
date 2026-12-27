@@ -58,7 +58,7 @@ struct PokeblockFeed
     enum Species species;
     u16 monAnimLength;
     u16 timer;
-    u8 nature;
+    nature_t nature;
     u8 monSpriteId_; // Duplicated unnecessarily
     u8 unused3;
     u8 monSpriteId;
@@ -667,7 +667,7 @@ static bool8 LoadMonAndSceneGfx(struct Pokemon *mon)
         species = GetMonData(mon, MON_DATA_SPECIES_OR_EGG);
         personality = GetMonData(mon, MON_DATA_PERSONALITY);
         isShiny = GetMonData(mon, MON_DATA_IS_SHINY);
-        LoadSpritePaletteWithTag(GetMonSpritePalFromSpeciesAndPersonality(species, isShiny, personality), species);
+        LoadSpritePaletteWithTag(GetMonSpritePalFromSpeciesAndPersonality(species, isShiny, personality), SpeciesSpriteTag(species));
         SetMultiuseSpriteTemplateToPokemon(species, B_POSITION_OPPONENT_LEFT);
         sPokeblockFeed->loadGfxState++;
         break;
@@ -684,7 +684,7 @@ static bool8 LoadMonAndSceneGfx(struct Pokemon *mon)
         sPokeblockFeed->loadGfxState++;
         break;
     case 5:
-        SetPokeblockSpritePal(gSpecialVar_ItemId);
+        SetPokeblockSpritePal((u8)gSpecialVar_ItemId);
         LoadSpritePalette(&sPokeblockSpritePal);
         sPokeblockFeed->loadGfxState++;
         break;
@@ -833,7 +833,7 @@ static void Task_FadeOutPokeblockFeed(u8 taskId)
 // Sprite data for Pokéblock and Pokémon
 #define sSpeed   data[0]
 #define sAccel   data[1]
-#define sSpecies data[2]
+#define sSpecies contentId
 
 static u8 CreateMonSprite(struct Pokemon *mon)
 {

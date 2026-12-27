@@ -49,13 +49,13 @@ GoldenrodDeptStore3_EventScript_Clerk::
 
 	.align 2
 GoldenrodDeptStore3_Pokemart:
-	.2byte ITEM_X_SPEED
-	.2byte ITEM_X_SP_ATK
-	.2byte ITEM_X_ATTACK
-	.2byte ITEM_X_DEFENSE
-	.2byte ITEM_DIRE_HIT
-	.2byte ITEM_GUARD_SPEC
-	.2byte ITEM_X_ACCURACY
+	.4byte ITEM_X_SPEED
+	.4byte ITEM_X_SP_ATK
+	.4byte ITEM_X_ATTACK
+	.4byte ITEM_X_DEFENSE
+	.4byte ITEM_DIRE_HIT
+	.4byte ITEM_GUARD_SPEC
+	.4byte ITEM_X_ACCURACY
 	pokemartlistend
 
 GoldenrodDeptStore_Text_3FDirectory:

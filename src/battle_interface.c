@@ -1,9 +1,11 @@
 #include "global.h"
+#include "admg_feature_policies.h"
 #include "malloc.h"
 #include "battle.h"
 #include "pokemon.h"
 #include "battle_controllers.h"
 #include "battle_interface.h"
+#include "battle_info.h"
 #include "battle_z_move.h"
 #include "graphics.h"
 #include "sprite.h"
@@ -662,7 +664,7 @@ u8 CreateBattlerHealthboxSprites(enum BattlerId battler)
             healthboxLeftSpriteId = CreateSprite(&sHealthboxOpponentSpriteTemplates[0], DISPLAY_WIDTH, DISPLAY_HEIGHT, 1);
             healthboxRightSpriteId = CreateSpriteAtEnd(&sHealthboxOpponentSpriteTemplates[0], DISPLAY_WIDTH, DISPLAY_HEIGHT, 1);
 
-            if (B_HP_PERCENTAGE_DISPLAY)
+            if (ADMG_GetFeaturePolicy(ADMG_POLICY_ENEMY_HP_PERCENTAGE))
             {
                 gSprites[healthboxLeftSpriteId].oam.shape = ST_OAM_SQUARE;
                 gSprites[healthboxRightSpriteId].oam.shape = ST_OAM_SQUARE;
@@ -746,6 +748,7 @@ u8 CreateSafariPlayerHealthboxSprites(void)
     gSprites[healthboxRightSpriteId].oam.tileNum += 64;
 
     gSprites[healthboxLeftSpriteId].oam.affineParam = healthboxRightSpriteId;
+    gSprites[healthboxLeftSpriteId].hMain_HealthBarSpriteId = healthboxRightSpriteId; // it has no health bar, and after a menu sprite 0 is the trainer
     gSprites[healthboxRightSpriteId].hOther_HealthBoxSpriteId = healthboxLeftSpriteId;
 
     gSprites[healthboxRightSpriteId].callback = SpriteCB_HealthBoxOther;
@@ -874,7 +877,7 @@ static const s16 sBattlerHealthboxCoords[BATTLE_COORDS_COUNT][MAX_BATTLERS_COUNT
     [BATTLE_COORDS_SINGLES] =
     {
         [B_POSITION_PLAYER_LEFT]   = { 158, 88 },
-        [B_POSITION_OPPONENT_LEFT] = { 44,  (B_HP_PERCENTAGE_DISPLAY ? 22 : 30)},
+        [B_POSITION_OPPONENT_LEFT] = { 44,  30},
     },
     [BATTLE_COORDS_DOUBLES] =
     {
@@ -892,6 +895,9 @@ void GetBattlerHealthboxCoords(enum BattlerId battler, s16 *x, s16 *y)
 
     *x = sBattlerHealthboxCoords[index][position][0];
     *y = sBattlerHealthboxCoords[index][position][1];
+    if (index == BATTLE_COORDS_SINGLES && position == B_POSITION_OPPONENT_LEFT
+     && ADMG_GetFeaturePolicy(ADMG_POLICY_ENEMY_HP_PERCENTAGE))
+        *y = 22;
 }
 
 void InitBattlerHealthboxCoords(enum BattlerId battler)
@@ -1152,7 +1158,7 @@ static bool32 ShouldShowHealthbar(enum BattlerId battler)
         if (isPlayer)
             return TRUE;
         else
-            return B_HP_PERCENTAGE_DISPLAY || !showHpText;
+            return ADMG_GetFeaturePolicy(ADMG_POLICY_ENEMY_HP_PERCENTAGE) || !showHpText;
     }
     else
     {
@@ -1179,7 +1185,7 @@ void UpdateHpTextInHealthbox(u32 healthboxSpriteId, u32 maxOrCurrent, s16 currHp
         }
         else // Opponent
         {
-            if (B_HP_PERCENTAGE_DISPLAY)
+            if (ADMG_GetFeaturePolicy(ADMG_POLICY_ENEMY_HP_PERCENTAGE))
             {
                 PrintHPPercentageOnHealthbox(healthboxSpriteId, currHp, maxHp, HEALTHBOX_BG_INDEX, -8, 16);
             }
@@ -1222,7 +1228,7 @@ static void UpdateHpTextInHealthboxInDoubles(u32 healthboxSpriteId, u32 maxOrCur
     {
         if (gBattleSpritesDataPtr->battlerData[battler].hpNumbersNoBars) // don't print text if only bars are visible
         {
-            if (B_HP_PERCENTAGE_DISPLAY)
+            if (ADMG_GetFeaturePolicy(ADMG_POLICY_ENEMY_HP_PERCENTAGE))
                 PrintHPPercentageOnHealthbox(healthboxSpriteId, currHp, maxHp, HEALTHBOX_BG_INDEX, -8, 8);
             else
                 PrintHpOnHealthbox(healthboxSpriteId, currHp, maxHp, HEALTHBOX_BG_INDEX, -8, 8); // debug only
@@ -1244,7 +1250,8 @@ UNUSED static void PrintSafariMonInfo(u8 healthboxSpriteId, struct Pokemon *mon)
     u8 text[23];
     s32 j, spriteTileNum;
     u8 *barFontGfx;
-    u8 i, var, nature, healthBarSpriteId;
+    u8 i, var, healthBarSpriteId;
+    nature_t nature;
 
     memcpy(text, sEmptyWhiteText_GrayHighlight, sizeof(sEmptyWhiteText_GrayHighlight));
     barFontGfx = &gMonSpritesGfxPtr->barFontGfx[0x520 + (GetBattlerPosition(gSprites[healthboxSpriteId].hMain_Battler) * 384)];
@@ -1312,7 +1319,7 @@ void SwapHpBarsWithHpText(void)
     {
         struct Pokemon *mon = GetBattlerMon(i);
         if (gSprites[gHealthboxSpriteIds[i]].callback == SpriteCallbackDummy
-         && (B_HP_PERCENTAGE_DISPLAY || IsOnPlayerSide(i)))
+         && (ADMG_GetFeaturePolicy(ADMG_POLICY_ENEMY_HP_PERCENTAGE) || IsOnPlayerSide(i)))
         {
             s32 currHp = GetMonData(mon, MON_DATA_HP);
             s32 maxHp = GetMonData(mon, MON_DATA_MAX_HP);
@@ -2040,7 +2047,7 @@ static void UpdateStatusIconInHealthbox(u8 healthboxSpriteId)
     }
     else
     {
-        if (B_HP_PERCENTAGE_DISPLAY && GetBattlerCoordsIndex(battler) == BATTLE_COORDS_SINGLES)
+        if (ADMG_GetFeaturePolicy(ADMG_POLICY_ENEMY_HP_PERCENTAGE) && GetBattlerCoordsIndex(battler) == BATTLE_COORDS_SINGLES)
             tileNumAdder = 0x19;
         else
             tileNumAdder = 0x11;
@@ -2106,7 +2113,7 @@ static void UpdateStatusIconInHealthbox(u8 healthboxSpriteId)
     FillPalette(sStatusIconColors[statusPalId], OBJ_PLTT_OFFSET + pltAdder, PLTT_SIZEOF(1));
     CpuCopy16(&gPlttBufferUnfaded[OBJ_PLTT_OFFSET + pltAdder], (u16 *)OBJ_PLTT + pltAdder, PLTT_SIZEOF(1));
     CpuCopy32(statusGfxPtr, (void *)(OBJ_VRAM0 + (gSprites[healthboxSpriteId].oam.tileNum + tileNumAdder) * TILE_SIZE_4BPP), 96);
-    if ((!B_HP_PERCENTAGE_DISPLAY && !IsOnPlayerSide(battler)) || GetBattlerCoordsIndex(battler) == BATTLE_COORDS_DOUBLES)
+    if ((!ADMG_GetFeaturePolicy(ADMG_POLICY_ENEMY_HP_PERCENTAGE) && !IsOnPlayerSide(battler)) || GetBattlerCoordsIndex(battler) == BATTLE_COORDS_DOUBLES)
     {
         if (!gBattleSpritesDataPtr->battlerData[battler].hpNumbersNoBars)
         {
@@ -2114,7 +2121,7 @@ static void UpdateStatusIconInHealthbox(u8 healthboxSpriteId)
             CpuCopy32(GetHealthboxElementGfxPtr(HEALTHBOX_GFX_65), (void *)(OBJ_VRAM0 + (gSprites[healthBarSpriteId].oam.tileNum + 1) * TILE_SIZE_4BPP), 32);
         }
     }
-    TryAddPokeballIconToHealthbox(healthboxSpriteId, (B_HP_PERCENTAGE_DISPLAY && GetBattlerCoordsIndex(battler) == BATTLE_COORDS_SINGLES));
+    TryAddPokeballIconToHealthbox(healthboxSpriteId, (ADMG_GetFeaturePolicy(ADMG_POLICY_ENEMY_HP_PERCENTAGE) && GetBattlerCoordsIndex(battler) == BATTLE_COORDS_SINGLES));
 }
 
 static u8 GetStatusIconForBattlerId(u8 statusElementId, enum BattlerId battler)
@@ -3147,28 +3154,25 @@ void FreeAbilityPopUpGfx(void)
 
 // last used ball
 
-static const struct OamData sOamData_LastUsedBall =
-{
-    .y = 0,
-    .affineMode = 0,
-    .objMode = 0,
-    .mosaic = 0,
-    .bpp = 0,
-    .shape = (B_LAST_USED_BALL_CYCLE == TRUE ? SPRITE_SHAPE(32x64) : SPRITE_SHAPE(32x32)),
-    .x = 0,
-    .matrixNum = 0,
-    .size = (B_LAST_USED_BALL_CYCLE == TRUE ? SPRITE_SIZE(32x64) : SPRITE_SIZE(32x32)),
-    .tileNum = 0,
-    .priority = 1,
-    .paletteNum = 0,
-    .affineParam = 0,
-};
+// Keep both window shapes; B_LAST_USED_BALL_CYCLE chooses one when the sprite is created
+#define LAST_USED_BALL_OAM(_shape, _size) { .y = 0, .affineMode = 0, .objMode = 0, .mosaic = 0, .bpp = 0, .shape = _shape, \
+    .x = 0, .matrixNum = 0, .size = _size, .tileNum = 0, .priority = 1, .paletteNum = 0, .affineParam = 0 }
+static const struct OamData sOamData_LastUsedBallCycle = LAST_USED_BALL_OAM(SPRITE_SHAPE(32x64), SPRITE_SIZE(32x64));
+static const struct OamData sOamData_LastUsedBall = LAST_USED_BALL_OAM(SPRITE_SHAPE(32x32), SPRITE_SIZE(32x32));
 
 static const struct SpriteTemplate sSpriteTemplate_LastUsedBallWindow =
 {
     .tileTag = TAG_LAST_BALL_WINDOW,
     .paletteTag = TAG_ABILITY_POP_UP,
     .oam = &sOamData_LastUsedBall,
+    .callback = SpriteCB_LastUsedBallWin
+};
+
+static const struct SpriteTemplate sSpriteTemplate_LastUsedBallWindowCycle =
+{
+    .tileTag = TAG_LAST_BALL_WINDOW,
+    .paletteTag = TAG_ABILITY_POP_UP,
+    .oam = &sOamData_LastUsedBallCycle,
     .callback = SpriteCB_LastUsedBallWin
 };
 
@@ -3200,15 +3204,15 @@ static const struct SpriteTemplate sSpriteTemplate_MoveInfoWindow =
     .callback = SpriteCB_MoveInfoWin
 };
 
-#if B_BATTLE_INFO_BUTTON == R_BUTTON
-static const u8 sBattleStatusWindowGfx[] = INCBIN_U8("graphics/battle_interface/battle_status_window_r.4bpp");
-#else
-static const u8 sBattleStatusWindowGfx[] = INCBIN_U8("graphics/battle_interface/battle_status_window_l.4bpp");
-#endif
-
-static const struct SpriteSheet sSpriteSheet_BattleStatusWindow =
+// Keep both battle-status windows, all four last-used-ball windows and both move-info windows available
+// B_BATTLE_INFO_BUTTON chooses the battle-status window; B_LAST_USED_BALL_BUTTON and B_LAST_USED_BALL_CYCLE choose the
+// ball window; B_MOVE_DESCRIPTION_BUTTON chooses the move-info window
+static const u8 sBattleStatusWindowGfx_R[] = INCBIN_U8("graphics/battle_interface/battle_status_window_r.4bpp");
+static const u8 sBattleStatusWindowGfx_L[] = INCBIN_U8("graphics/battle_interface/battle_status_window_l.4bpp");
+static const struct SpriteSheet sSpriteSheets_BattleStatusWindow[] =
 {
-    sBattleStatusWindowGfx, sizeof(sBattleStatusWindowGfx), BATTLE_STATUS_HINT_WINDOW_TAG
+    {sBattleStatusWindowGfx_R, sizeof(sBattleStatusWindowGfx_R), BATTLE_STATUS_HINT_WINDOW_TAG},
+    {sBattleStatusWindowGfx_L, sizeof(sBattleStatusWindowGfx_L), BATTLE_STATUS_HINT_WINDOW_TAG},
 };
 
 static const struct SpriteTemplate sSpriteTemplate_BattleStatusHint =
@@ -3219,42 +3223,41 @@ static const struct SpriteTemplate sSpriteTemplate_BattleStatusHint =
     .callback = SpriteCB_BattleStatusHint
 };
 
-#if B_LAST_USED_BALL_BUTTON == R_BUTTON && B_LAST_USED_BALL_CYCLE == TRUE
-    #if IS_HNS
-    static const u8 ALIGNED(4) sLastUsedBallWindowGfxGen3[] = INCGFX_U8("graphics/battle_interface/hns/last_used_ball_r_cycle.png", ".4bpp");
-    #else
-    static const u8 ALIGNED(4) sLastUsedBallWindowGfxGen3[] = INCGFX_U8("graphics/battle_interface/last_used_ball_r_cycle.png", ".4bpp");
-    #endif
-    static const u8 ALIGNED(4) sLastUsedBallWindowGfxGen4[] = INCGFX_U8("graphics/battle_interface/gen4/last_used_ball_r_cycle.png", ".4bpp");
-#elif B_LAST_USED_BALL_CYCLE == TRUE
-    static const u8 ALIGNED(4) sLastUsedBallWindowGfxGen3[] = INCGFX_U8("graphics/battle_interface/last_used_ball_l_cycle.png", ".4bpp");
-    static const u8 ALIGNED(4) sLastUsedBallWindowGfxGen4[] = INCGFX_U8("graphics/battle_interface/last_used_ball_l_cycle.png", ".4bpp");
-#elif B_LAST_USED_BALL_BUTTON == R_BUTTON
-    static const u8 ALIGNED(4) sLastUsedBallWindowGfxGen3[] = INCGFX_U8("graphics/battle_interface/last_used_ball_r.png", ".4bpp");
-    static const u8 ALIGNED(4) sLastUsedBallWindowGfxGen4[] = INCGFX_U8("graphics/battle_interface/last_used_ball_r.png", ".4bpp");
+#if IS_HNS
+static const u8 ALIGNED(4) sLastUsedBallWindowGfx_RCycle[] = INCGFX_U8("graphics/battle_interface/hns/last_used_ball_r_cycle.png", ".4bpp");
 #else
-    static const u8 ALIGNED(4) sLastUsedBallWindowGfxGen3[] = INCGFX_U8("graphics/battle_interface/last_used_ball_l.png", ".4bpp");
-    static const u8 ALIGNED(4) sLastUsedBallWindowGfxGen4[] = INCGFX_U8("graphics/battle_interface/last_used_ball_l.png", ".4bpp");
+static const u8 ALIGNED(4) sLastUsedBallWindowGfx_RCycle[] = INCGFX_U8("graphics/battle_interface/last_used_ball_r_cycle.png", ".4bpp");
 #endif
-static struct SpriteSheet GetLastUsedBallWindowSpriteSheet(void)
+static const u8 ALIGNED(4) sLastUsedBallWindowGfx_RCycleGen4[] = INCGFX_U8("graphics/battle_interface/gen4/last_used_ball_r_cycle.png", ".4bpp");
+static const u8 ALIGNED(4) sLastUsedBallWindowGfx_LCycle[] = INCGFX_U8("graphics/battle_interface/last_used_ball_l_cycle.png", ".4bpp");
+static const u8 ALIGNED(4) sLastUsedBallWindowGfx_R[] = INCGFX_U8("graphics/battle_interface/last_used_ball_r.png", ".4bpp");
+static const u8 ALIGNED(4) sLastUsedBallWindowGfx_L[] = INCGFX_U8("graphics/battle_interface/last_used_ball_l.png", ".4bpp");
+static const struct SpriteSheet sSpriteSheets_LastUsedBallWindow[] =
 {
-    if (UseGen4BattleUI())
-        return (struct SpriteSheet){ sLastUsedBallWindowGfxGen4, sizeof(sLastUsedBallWindowGfxGen4), TAG_LAST_BALL_WINDOW };
-    else
-        return (struct SpriteSheet){ sLastUsedBallWindowGfxGen3, sizeof(sLastUsedBallWindowGfxGen3), TAG_LAST_BALL_WINDOW };
+    {sLastUsedBallWindowGfx_RCycle, sizeof(sLastUsedBallWindowGfx_RCycle), TAG_LAST_BALL_WINDOW},
+    {sLastUsedBallWindowGfx_LCycle, sizeof(sLastUsedBallWindowGfx_LCycle), TAG_LAST_BALL_WINDOW},
+    {sLastUsedBallWindowGfx_R, sizeof(sLastUsedBallWindowGfx_R), TAG_LAST_BALL_WINDOW},
+    {sLastUsedBallWindowGfx_L, sizeof(sLastUsedBallWindowGfx_L), TAG_LAST_BALL_WINDOW},
+    {sLastUsedBallWindowGfx_RCycleGen4, sizeof(sLastUsedBallWindowGfx_RCycleGen4), TAG_LAST_BALL_WINDOW},
+};
+
+static const struct SpriteSheet *LastUsedBallWindowSheet(void)
+{
+    if (B_LAST_USED_BALL_CYCLE == TRUE && B_LAST_USED_BALL_BUTTON == R_BUTTON && UseGen4BattleUI())
+        return &sSpriteSheets_LastUsedBallWindow[4];
+    if (B_LAST_USED_BALL_CYCLE == TRUE)
+        return &sSpriteSheets_LastUsedBallWindow[B_LAST_USED_BALL_BUTTON == R_BUTTON ? 0 : 1];
+    return &sSpriteSheets_LastUsedBallWindow[B_LAST_USED_BALL_BUTTON == R_BUTTON ? 2 : 3];
 }
 
-#if B_MOVE_DESCRIPTION_BUTTON == R_BUTTON
-static const u8 sMoveInfoWindowGfx[] = INCGFX_U8("graphics/battle_interface/move_info_window_r.png", ".4bpp");
-#elif B_MOVE_DESCRIPTION_BUTTON == L_BUTTON
-static const u8 sMoveInfoWindowGfx[] = INCGFX_U8("graphics/battle_interface/move_info_window_l.png", ".4bpp");
-#else
-static const u8 sMoveInfoWindowGfx[] = INCGFX_U8("graphics/battle_interface/move_info_window_start.png", ".4bpp");
-#endif
-
-static const struct SpriteSheet sSpriteSheet_MoveInfoWindow =
+static const u8 sMoveInfoWindowGfx_R[] = INCGFX_U8("graphics/battle_interface/move_info_window_r.png", ".4bpp");
+static const u8 sMoveInfoWindowGfx_L[] = INCGFX_U8("graphics/battle_interface/move_info_window_l.png", ".4bpp");
+static const u8 sMoveInfoWindowGfx_Start[] = INCGFX_U8("graphics/battle_interface/move_info_window_start.png", ".4bpp");
+static const struct SpriteSheet sSpriteSheets_MoveInfoWindow[] =
 {
-    sMoveInfoWindowGfx, sizeof(sMoveInfoWindowGfx), MOVE_INFO_WINDOW_TAG
+    {sMoveInfoWindowGfx_R, sizeof(sMoveInfoWindowGfx_R), MOVE_INFO_WINDOW_TAG},
+    {sMoveInfoWindowGfx_L, sizeof(sMoveInfoWindowGfx_L), MOVE_INFO_WINDOW_TAG},
+    {sMoveInfoWindowGfx_Start, sizeof(sMoveInfoWindowGfx_Start), MOVE_INFO_WINDOW_TAG},
 };
 
 #define LAST_USED_BALL_X_F    14
@@ -3316,7 +3319,7 @@ void TryAddLastUsedBallItemSprites(void)
       || (gLastThrownBall != 0 && !CheckBagHasItem(gLastThrownBall, 1)))
     {
         // we're out of the last used ball, so just set it to the first ball in the bag
-        u16 firstBall;
+        enum Item firstBall;
 
         // we have to compact the bag first bc it is typically only compacted when you open it
         CompactItemsInBagPocket(POCKET_POKE_BALLS);
@@ -3346,14 +3349,11 @@ void TryAddLastUsedBallItemSprites(void)
     // window
     { struct SpritePalette pal = GetAbilityPopUpSpritePal(); LoadSpritePalette(&pal); }
     if (GetSpriteTileStartByTag(TAG_LAST_BALL_WINDOW) == 0xFFFF)
-    {
-        struct SpriteSheet ballSheet = GetLastUsedBallWindowSpriteSheet();
-        LoadSpriteSheet(&ballSheet);
-    }
+        LoadSpriteSheet(LastUsedBallWindowSheet());
 
     if (gBattleStruct->ballSpriteIds[1] == MAX_SPRITES)
     {
-        gBattleStruct->ballSpriteIds[1] = CreateSprite(&sSpriteTemplate_LastUsedBallWindow,
+        gBattleStruct->ballSpriteIds[1] = CreateSprite(B_LAST_USED_BALL_CYCLE == TRUE ? &sSpriteTemplate_LastUsedBallWindowCycle : &sSpriteTemplate_LastUsedBallWindow,
                                                        LAST_BALL_WIN_X_0,
                                                        LAST_USED_WIN_Y, 5);
         gSprites[gBattleStruct->ballSpriteIds[1]].sHide = FALSE;
@@ -3390,7 +3390,7 @@ void TryToAddMoveInfoWindow(void)
 
     { struct SpritePalette pal = GetAbilityPopUpSpritePal(); LoadSpritePalette(&pal); }
     if (GetSpriteTileStartByTag(MOVE_INFO_WINDOW_TAG) == 0xFFFF)
-        LoadSpriteSheet(&sSpriteSheet_MoveInfoWindow);
+        LoadSpriteSheet(&sSpriteSheets_MoveInfoWindow[B_MOVE_DESCRIPTION_BUTTON == R_BUTTON ? 0 : B_MOVE_DESCRIPTION_BUTTON == L_BUTTON ? 1 : 2]);
 
     if (gBattleStruct->moveInfoSpriteId == MAX_SPRITES)
     {
@@ -3406,15 +3406,15 @@ void TryToHideMoveInfoWindow(void)
 
 void TryToAddBattleStatusHint(void)
 {
-    if (!B_INFO_ENABLED)
+    if (!ADMG_GetFeaturePolicy(ADMG_POLICY_BATTLE_INFO))
         return;
 
-    if (B_BATTLE_INFO_BUTTON == L_BUTTON && gSaveBlock2Ptr->optionsButtonMode == OPTIONS_BUTTON_MODE_L_EQUALS_A)
+    if (GetBattleInfoButton() == L_BUTTON && gSaveBlock2Ptr->optionsButtonMode == OPTIONS_BUTTON_MODE_L_EQUALS_A)
         return;
 
     { struct SpritePalette pal = GetAbilityPopUpSpritePal(); LoadSpritePalette(&pal); }
     if (GetSpriteTileStartByTag(BATTLE_STATUS_HINT_WINDOW_TAG) == 0xFFFF)
-        LoadSpriteSheet(&sSpriteSheet_BattleStatusWindow);
+        LoadSpriteSheet(&sSpriteSheets_BattleStatusWindow[GetBattleInfoButton() == R_BUTTON ? 0 : 1]);
 
     if (gBattleStruct->battleStatusHintSpriteId == MAX_SPRITES)
     {
@@ -3560,7 +3560,7 @@ void TryHideLastUsedBallAndBattleInfoMenu(void)
     if (B_LAST_USED_BALL == TRUE)
         TryHideOrRestoreLastUsedBall(0);
 
-    if (B_INFO_ENABLED == TRUE)
+    if (ADMG_GetFeaturePolicy(ADMG_POLICY_BATTLE_INFO))
         TryHideBattleInfoMenu();
 }
 
@@ -3666,7 +3666,9 @@ void SwapBallToDisplay(bool32 sameBall)
 
 void ArrowsChangeColorLastBallCycle(bool32 showArrows)
 {
-#if B_LAST_USED_BALL == TRUE && B_LAST_USED_BALL_CYCLE == TRUE
+    if (!(B_LAST_USED_BALL == TRUE && B_LAST_USED_BALL_CYCLE == TRUE))
+        return;
+    {
     u16 paletteNum = 16 + gSprites[gBattleStruct->ballSpriteIds[1]].oam.paletteNum;
     struct PlttData *defaultPlttArrow;
     struct PlttData *defaultPlttOutline;
@@ -3698,7 +3700,7 @@ void ArrowsChangeColorLastBallCycle(bool32 showArrows)
         pltOutline->g = defaultPlttOutline->g;
         pltOutline->b = defaultPlttOutline->b;
     }
-#endif
+    }
 }
 
 void CategoryIcons_LoadSpritesGfx(void)
@@ -3806,6 +3808,7 @@ static void Task_WeatherIndicatorHandler(u8 taskId)
     switch (gTasks[taskId].tState)
     {
     case INDICATOR_STATE_DRAW_SPRITE:
+    {
         enum BattleWeather currBattleWeather = GetBattleWeather(gTasks[taskId].tWeather) - 1;
 
         LoadCompressedSpriteSheet(&sSpriteSheet_WeatherIndicators[currBattleWeather]);
@@ -3814,6 +3817,7 @@ static void Task_WeatherIndicatorHandler(u8 taskId)
 
         gTasks[taskId].tState++;
         break;
+    }
     case INDICATOR_STATE_SLIDE_IN:
         if (gSprites[gTasks[taskId].tSpriteId].y < 8)
             gSprites[gTasks[taskId].tSpriteId].y += 1;

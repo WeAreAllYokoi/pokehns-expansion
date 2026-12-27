@@ -1,4 +1,5 @@
 #include "global.h"
+#include "admg_region.h"
 #include "data.h"
 #include "decompress.h"
 #include "event_data.h"
@@ -1026,7 +1027,7 @@ bool8 FieldEffectActiveListContains(u8 id)
 u8 CreateTrainerSprite(enum TrainerPicID trainerPicId, s16 x, s16 y, u8 subpriority, u8 *buffer)
 {
     struct CompressedSpriteSheet spriteSheet;
-    struct SpriteTemplate spriteTemplate;
+    struct SpriteTemplate spriteTemplate = {0};
     bool32 alloced = FALSE;
 
     // Allocate memory for buffer
@@ -1077,8 +1078,8 @@ u8 AddNewGameOakObject(s16 x, s16 y, u8 subpriority)
 
 u8 CreateMonSprite_PicBox(enum Species species, s16 x, s16 y, u8 subpriority)
 {
-    s32 spriteId = CreateMonPicSprite(species, FALSE, 0x8000, TRUE, x, y, 0, species);
-    PreservePaletteInWeather(IndexOfSpritePaletteTag(species) + 0x10);
+    s32 spriteId = CreateMonPicSprite(species, FALSE, 0x8000, TRUE, x, y, 0, SpeciesSpriteTag(species));
+    PreservePaletteInWeather(IndexOfSpritePaletteTag(SpeciesSpriteTag(species)) + 0x10);
     if (spriteId == 0xFFFF)
         return MAX_SPRITES;
     else
@@ -1097,7 +1098,7 @@ u8 CreateShinyMonSprite_PicBox(enum Species species, s16 x, s16 y, u8 subpriorit
 
 u8 CreateMonSprite_FieldMove(enum Species species, bool8 isShiny, u32 personality, s16 x, s16 y, u8 subpriority)
 {
-    u16 spriteId = CreateMonPicSprite(species, isShiny, personality, TRUE, x, y, 0, species);
+    u16 spriteId = CreateMonPicSprite(species, isShiny, personality, TRUE, x, y, 0, SpeciesSpriteTag(species));
     PreservePaletteInWeather(gSprites[spriteId].oam.paletteNum + 0x10);
     if (spriteId == 0xFFFF)
         return MAX_SPRITES;
@@ -1262,7 +1263,7 @@ static void HallOfFameRecordEffect_Init(struct Task *task)
     u8 taskId;
     task->tState++;
     task->tBallSpriteId = CreateGlowingPokeballsEffect(task->tNumMons, task->tFirstBallX, task->tFirstBallY, FALSE);
-    if (!IS_FRLG && !IS_HNS)
+    if (!ADMG_IsFrlgContext() && !IS_HNS)
     {
         taskId = FindTaskIdByFunc(Task_HallOfFameRecord);
         CreateHofMonitorSprite(taskId, 120, 24, FALSE);
@@ -1277,7 +1278,7 @@ static void HallOfFameRecordEffect_WaitForBallPlacement(struct Task *task)
 {
     if (gSprites[task->tBallSpriteId].sState > 1)
     {
-        if (IS_FRLG || IS_HNS)
+        if (ADMG_IsFrlgContext() || IS_HNS)
             CreateHofMonitorSpriteFrlg(120, 25);
         task->tStartHofFlash++;
         task->tState++;
@@ -1297,7 +1298,7 @@ static void HallOfFameRecordEffect_WaitForSoundAndEnd(struct Task *task)
     if (gSprites[task->tBallSpriteId].sState > 6)
     {
         DestroySprite(&gSprites[task->tBallSpriteId]);
-        if (IS_FRLG || IS_HNS)
+        if (ADMG_IsFrlgContext() || IS_HNS)
             FieldEffectActiveListRemove(FLDEFF_HALL_OF_FAME_RECORD_FRLG);
         else
             FieldEffectActiveListRemove(FLDEFF_HALL_OF_FAME_RECORD);
@@ -1451,7 +1452,7 @@ static u8 CreatePokecenterMonitorSprite(s16 x, s16 y)
         spriteId = CreateSpriteAtEnd(&sSpriteTemplate_PokecenterMonitor, x, y, 0);
         SetSubspriteTables(&gSprites[spriteId], &sSubspriteTable_PokecenterMonitor);
     }
-    else if (IS_FRLG || IS_HNS)
+    else if (ADMG_IsFrlgContext() || IS_HNS)
     {
         spriteId = CreateSpriteAtEnd(&sSpriteTemplate_PokecenterMonitor_FrLg, x + 4, y, 0);
     }
@@ -2978,7 +2979,7 @@ static void TeleportWarpInFieldEffect_SpinGround(struct Task *task)
 #define tMonSpriteId data[15]
 
 // Sprite data for field move mon sprite
-#define sSpecies       data[0]
+#define sSpecies       contentId
 #define sOnscreenTimer data[1]
 #define sSlidOffscreen data[7]
 
@@ -3409,7 +3410,7 @@ u8 FldEff_UseSurf(void)
     if (!gSaveblock3.challengeSettings.surfMusic)
     {
         Overworld_ClearSavedMusic();
-        Overworld_ChangeMusicTo(IS_HNS ? MUS_HG_SURF : IS_FRLG ? MUS_RG_SURF : MUS_SURF);
+        Overworld_ChangeMusicTo(IS_HNS ? MUS_HG_SURF : ADMG_IsFrlgContext() ? MUS_RG_SURF : MUS_SURF);
     }
     return FALSE;
 }
@@ -4056,20 +4057,20 @@ static void FlyInFieldEffect_End(struct Task *task)
 #define tTimer         data[3]
 #define tCameraTaskId  data[5]
 #define tLocalId       data[6]
-#define tMapNum        data[7]
-#define tMapGroup      data[8]
+#define tMapIdLo       data[7]
+#define tMapIdHi       data[8]
 
 bool8 FldEff_DestroyDeoxysRock(void)
 {
     u8 taskId;
     u8 objectEventId;
-    if (!TryGetObjectEventIdByLocalIdAndMap(gFieldEffectArguments[0], gFieldEffectArguments[1], gFieldEffectArguments[2], &objectEventId))
+    if (!TryGetObjectEventIdByLocalIdAndMap(gFieldEffectArguments[0], gFieldEffectArguments[1], &objectEventId))
     {
         taskId = CreateTask(Task_DestroyDeoxysRock, 80);
         gTasks[taskId].tObjectEventId = objectEventId;
         gTasks[taskId].tLocalId = gFieldEffectArguments[0];
-        gTasks[taskId].tMapNum = gFieldEffectArguments[1];
-        gTasks[taskId].tMapGroup = gFieldEffectArguments[2];
+        gTasks[taskId].tMapIdLo = MAP_ID_LO(gFieldEffectArguments[1]);
+        gTasks[taskId].tMapIdHi = MAP_ID_HI(gFieldEffectArguments[1]);
     }
     else
     {
@@ -4169,7 +4170,7 @@ static void DestroyDeoxysRockEffect_WaitAndEnd(s16 *data, u8 taskId)
     if (!gPaletteFade.active && !FuncIsActiveTask(Task_DeoxysRockCameraShake))
     {
         InstallCameraPanAheadCallback();
-        RemoveObjectEventByLocalIdAndMap(tLocalId, tMapNum, tMapGroup);
+        RemoveObjectEventByLocalIdAndMap(tLocalId, MAP_ID_FROM_HALVES(tMapIdLo, tMapIdHi));
         FieldEffectActiveListRemove(FLDEFF_DESTROY_DEOXYS_ROCK);
         DestroyTask(taskId);
     }
@@ -4180,8 +4181,8 @@ static void DestroyDeoxysRockEffect_WaitAndEnd(s16 *data, u8 taskId)
 #undef tTimer
 #undef tCameraTaskId
 #undef tLocalId
-#undef tMapNum
-#undef tMapGroup
+#undef tMapIdLo
+#undef tMapIdHi
 
 static const struct SpriteFrameImage sImages_DeoxysRockFragment[] = {
     obj_frame_tiles(sRockFragment_TopLeft),
@@ -4286,7 +4287,7 @@ static void SpriteCB_DeoxysRockFragment(struct Sprite *sprite)
 bool8 FldEff_MoveDeoxysRock(struct Sprite *sprite)
 {
     u8 objectEventId;
-    if (!TryGetObjectEventIdByLocalIdAndMap(gFieldEffectArguments[0], gFieldEffectArguments[1], gFieldEffectArguments[2], &objectEventId))
+    if (!TryGetObjectEventIdByLocalIdAndMap(gFieldEffectArguments[0], gFieldEffectArguments[1], &objectEventId))
     {
         struct ObjectEvent *object;
         int xPos, yPos;

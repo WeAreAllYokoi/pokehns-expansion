@@ -1,4 +1,5 @@
 #include "global.h"
+#include "admg_developer_tools.h"
 #include "battle.h"
 #include "battle_anim.h"
 #include "battle_gfx_sfx_util.h"
@@ -483,7 +484,7 @@ static const struct SubmenuText sSubmenuText[] =
 
     [SUBMENU_SPRITE_COORDS] =
     {
-#if B_ENEMY_MON_SHADOW_STYLE >= GEN_4 && P_GBA_STYLE_SPECIES_GFX == FALSE
+#if ADMG_DEFAULT_B_ENEMY_MON_SHADOW_STYLE >= GEN_4 && ADMG_DEFAULT_P_GBA_STYLE_SPECIES_GFX == FALSE // Keep the debug labels consistent with the compiled shadow fields
         .instructions = COMPOUND_STRING("{START_BUTTON} Shiny\n{B_BUTTON} Back  {A_BUTTON} Shadow Coords$"),
         .instructionsGender = COMPOUND_STRING("{START_BUTTON} Shiny {SELECT_BUTTON} Gender\n{B_BUTTON} Back  {A_BUTTON} Shadow Coords$"),
 #else
@@ -495,7 +496,7 @@ static const struct SubmenuText sSubmenuText[] =
 
     [SUBMENU_SHADOW_COORDS] =
     {
-#if B_ENEMY_MON_SHADOW_STYLE >= GEN_4 && P_GBA_STYLE_SPECIES_GFX == FALSE
+#if ADMG_DEFAULT_B_ENEMY_MON_SHADOW_STYLE >= GEN_4 && ADMG_DEFAULT_P_GBA_STYLE_SPECIES_GFX == FALSE // Keep the debug labels consistent with the compiled shadow fields
         .instructions = COMPOUND_STRING("{START_BUTTON} Shiny\n{B_BUTTON} Back  {A_BUTTON} Move BGs$"),
         .instructionsGender = COMPOUND_STRING("{START_BUTTON} Shiny\n{B_BUTTON} Back  {A_BUTTON} Move BGs$"),
 #else
@@ -1013,9 +1014,9 @@ static void UpdateBattleBg(u8 taskId, bool8 increment)
 //Move background functions
 static void LoadMoveBackground(u8 moveBackground)
 {
-    DecompressDataWithHeaderVram(gBattleAnimBackgroundTable[moveBackground].tilemap, (void *)BG_SCREEN_ADDR(BACKGROUND_3_MAP_BASE));
-    DecompressDataWithHeaderVram(gBattleAnimBackgroundTable[moveBackground].image, (void *)BG_CHAR_ADDR(BACKGROUND_3_CHAR_BASE));
-    LoadPalette(gBattleAnimBackgroundTable[moveBackground].palette, BG_PLTT_ID(2), PLTT_SIZE_4BPP);
+    DecompressDataWithHeaderVram(ADMG_GetBattleAnimBackground(moveBackground)->tilemap, (void *)BG_SCREEN_ADDR(BACKGROUND_3_MAP_BASE));
+    DecompressDataWithHeaderVram(ADMG_GetBattleAnimBackground(moveBackground)->image, (void *)BG_CHAR_ADDR(BACKGROUND_3_CHAR_BASE));
+    LoadPalette(ADMG_GetBattleAnimBackground(moveBackground)->palette, BG_PLTT_ID(2), PLTT_SIZE_4BPP);
     //Fill text area with white to avoid overlap with backgrounds
     CpuFill32(0x11111111, (void *)(BG_CHAR_ADDR(BACKGROUND_1_CHAR_BASE) + TILE_OFFSET_4BPP(1)), TILE_SIZE_4BPP);
     CpuFill32(0xF001F001, (void *)(BG_SCREEN_ADDR(BACKGROUND_1_MAP_BASE) + sizeof(u16) * 32 * TEXT_AREA_Y), sizeof(u16) * 32 * TEXT_AREA_HEIGHT);
@@ -1220,6 +1221,73 @@ static void ResetPokemonSpriteVisualizerWindows(void)
 #define MALE_PERSONALITY 0xFE
 #define FEMALE_PERSONALITY 0X0
 
+// Remember the species, shiny state and gender requested when opening from the field
+// Return to the field when this visualizer session closes
+static EWRAM_DATA struct
+{
+    bool8 active;
+    bool8 shiny;
+    bool8 female;
+    u16 species;
+} sADMG_VisualizerRequest = {0};
+
+static void Task_ADMG_OpenSpriteVisualizer(u8 taskId)
+{
+    if (gPaletteFade.active)
+        return;
+    DestroyTask(taskId);
+    CleanupOverworldWindowsAndTilemaps();
+    SetMainCallback2(CB2_Pokemon_Sprite_Visualizer);
+}
+
+ADMG_NATIVE_ENTRY ADMG_Word ADMG_OpenSpriteVisualizer(ADMG_Word species, ADMG_Word shiny, ADMG_Word female)
+{
+    if (!DEBUG_POKEMON_SPRITE_VISUALIZER || !ADMG_DeveloperToolEnabled(ADMG_DEVTOOL_SPRITE_VISUALIZER)
+     || species == SPECIES_NONE || species >= NUM_SPECIES || !IsSpeciesEnabled(species)
+     || gMain.callback2 != CB2_Overworld || ArePlayerFieldControlsLocked() || gPaletteFade.active)
+        return FALSE;
+    sADMG_VisualizerRequest.active = TRUE;
+    sADMG_VisualizerRequest.species = species;
+    sADMG_VisualizerRequest.shiny = shiny != 0;
+    sADMG_VisualizerRequest.female = female != 0;
+    LockPlayerFieldControls();
+    FreezeObjectEvents();
+    BeginNormalPaletteFade(PALETTES_ALL, 0, 0, 16, RGB_BLACK);
+    CreateTask(Task_ADMG_OpenSpriteVisualizer, 0);
+    return TRUE;
+}
+ADMG_RETAIN_FUNCTION(ADMG_OpenSpriteVisualizer);
+
+ADMG_NATIVE_ENTRY ADMG_Word ADMG_GetSpriteVisualizerValue(ADMG_Word key)
+{
+    u8 taskId = FindTaskIdByFunc(HandleInput_PokemonSpriteVisualizer);
+    struct PokemonSpriteVisualizer *data;
+
+    if (taskId == TASK_NONE)
+        return 0xFFFFFFFF;
+    data = GetStructPtr(taskId);
+    switch (key)
+    {
+    case ADMG_VISUALIZER_SPECIES:            return data->currentmonId;
+    case ADMG_VISUALIZER_SHINY:              return data->isShiny;
+    case ADMG_VISUALIZER_FEMALE:             return data->isFemale;
+    case ADMG_VISUALIZER_FRONT_SPRITE:       return data->frontspriteId;
+    case ADMG_VISUALIZER_BACK_SPRITE:        return data->backspriteId;
+    case ADMG_VISUALIZER_ICON_SPRITE:        return data->iconspriteId;
+    case ADMG_VISUALIZER_FRONT_ANIM:         return data->animIdFront;
+    case ADMG_VISUALIZER_BACK_ANIM:          return data->animIdBack;
+    case ADMG_VISUALIZER_BATTLE_ENVIRONMENT: return data->battleEnvironment;
+    case ADMG_VISUALIZER_MOVE_BACKGROUND:    return data->moveBackground;
+    case ADMG_VISUALIZER_SUBMENU:            return data->currentSubmenu;
+    case ADMG_VISUALIZER_FRONT_ANIMATING:    return gSprites[data->frontspriteId].callback != SpriteCallbackDummy;
+    case ADMG_VISUALIZER_BACK_ANIMATING:     return gSprites[data->backspriteId].callback != SpriteCallbackDummy;
+    case ADMG_VISUALIZER_ICON_IMAGE:         return (ADMG_Word)gSprites[data->iconspriteId].images;
+    case ADMG_VISUALIZER_OPTION_ROW:         return data->submenuYpos[1];
+    default:                                 return 0xFFFFFFFF;
+    }
+}
+ADMG_RETAIN_FUNCTION(ADMG_GetSpriteVisualizerValue);
+
 void CB2_Pokemon_Sprite_Visualizer(void)
 {
     u8 taskId;
@@ -1282,6 +1350,12 @@ void CB2_Pokemon_Sprite_Visualizer(void)
         SetStructPtr(taskId, data);
 
         data->currentmonId = SPECIES_BULBASAUR;
+        if (sADMG_VisualizerRequest.active) // Use the requested starting species and appearance
+        {
+            data->currentmonId = sADMG_VisualizerRequest.species;
+            data->isShiny = sADMG_VisualizerRequest.shiny;
+            data->isFemale = sADMG_VisualizerRequest.female && SpeciesHasGenderDifferences(data->currentmonId);
+        }
         species = IsSpeciesEnabled(data->currentmonId) ? SanitizeSpeciesId(data->currentmonId) : SPECIES_NONE;
 
         //Print instructions
@@ -1289,12 +1363,12 @@ void CB2_Pokemon_Sprite_Visualizer(void)
 
         //Palettes
         palette = GetMonSpritePalFromSpecies(species, data->isShiny, data->isFemale);
-        LoadSpritePaletteWithTag(palette, species);
+        LoadSpritePaletteWithTag(palette, SpeciesSpriteTag(species));
         //Front
         HandleLoadSpecialPokePic(TRUE, gMonSpritesGfxPtr->spritesGfx[1], species, (data->isFemale ? FEMALE_PERSONALITY : MALE_PERSONALITY));
         BattleLoadOpponentMonSpriteGfxCustom(species, data->isFemale, data->isShiny, 1);
         SetMultiuseSpriteTemplateToPokemon(species, 1);
-        gMultiuseSpriteTemplate.paletteTag = species;
+        gMultiuseSpriteTemplate.paletteTag = SpeciesSpriteTag(species);
         front_y = GetBattlerSpriteFinal_YCustom(species, 0, 0);
         data->frontspriteId = CreateSprite(&gMultiuseSpriteTemplate, front_x, front_y, 0);
         gSprites[data->frontspriteId].oam.paletteNum = 1;
@@ -1454,7 +1528,7 @@ static void UpdateSubmenuOneOptionValue(u8 taskId, bool8 increment)
         {
             struct PokemonSpriteVisualizerModifyArrows *modArrows = &data->modifyArrows;
             u8 formId = GetFormIdFromFormSpeciesId(species);
-            const u16 *formTable = GetSpeciesFormTable(species);
+            const enum Species *formTable = GetSpeciesFormTable(species);
             if (increment)
             {
                 if (formTable[formId + 1] != FORM_SPECIES_END)
@@ -2032,12 +2106,12 @@ static void ReloadPokemonSprites(struct PokemonSpriteVisualizer *data)
 
     //Palettes
     palette = GetMonSpritePalFromSpecies(species, data->isShiny, data->isFemale);
-    LoadSpritePaletteWithTag(palette, species);
+    LoadSpritePaletteWithTag(palette, SpeciesSpriteTag(species));
     //Front
     HandleLoadSpecialPokePic(TRUE, gMonSpritesGfxPtr->spritesGfx[1], species, (data->isFemale ? FEMALE_PERSONALITY : MALE_PERSONALITY));
     BattleLoadOpponentMonSpriteGfxCustom(species, data->isFemale, data->isShiny, 1);
     SetMultiuseSpriteTemplateToPokemon(species, 1);
-    gMultiuseSpriteTemplate.paletteTag = species;
+    gMultiuseSpriteTemplate.paletteTag = SpeciesSpriteTag(species);
     front_y = GetBattlerSpriteFinal_YCustom(species, 0, 0);
     data->frontspriteId = CreateSprite(&gMultiuseSpriteTemplate, front_x, front_y, 0);
     gSprites[data->frontspriteId].oam.paletteNum = 1;
@@ -2095,7 +2169,15 @@ static void Exit_PokemonSpriteVisualizer(u8 taskId)
         Free(data);
         FreeMonSpritesGfx();
         DestroyTask(taskId);
-        SetMainCallback2(CB2_ReturnToFieldWithOpenMenu);
+        if (sADMG_VisualizerRequest.active)
+        {
+            sADMG_VisualizerRequest.active = FALSE;
+            SetMainCallback2(CB2_ReturnToField); // Return to the field that opened the visualizer
+        }
+        else
+        {
+            SetMainCallback2(CB2_ReturnToFieldWithOpenMenu);
+        }
         m4aMPlayVolumeControl(&gMPlayInfo_BGM, TRACKS_ALL, 0x100);
     }
 }

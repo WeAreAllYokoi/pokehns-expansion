@@ -1,4 +1,11 @@
 #include "global.h"
+#include "admg_character.h"
+#include "admg_feature_settings.h"
+#include "admg_feature_bindings.h"
+#include "constants/event_object_movement.h"
+#include "admg_rematch_movement.h"
+#include "admg_state.h"
+#include "trig.h"
 #include "malloc.h"
 #include "battle_anim.h"
 #include "battle_pyramid.h"
@@ -9,6 +16,8 @@
 #include "decoration.h"
 #include "decompress.h"
 #include "event_data.h"
+#include "admg_state.h"
+#include "admg_script.h"
 #include "event_object_movement.h"
 #include "event_scripts.h"
 #include "faraway_island.h"
@@ -175,15 +184,15 @@ static void ApplyLevitateMovement(u8);
 static bool8 MovementType_Disguise_Callback(struct ObjectEvent *, struct Sprite *);
 static bool8 MovementType_Buried_Callback(struct ObjectEvent *, struct Sprite *);
 static void CreateReflectionEffectSprites(void);
-static u8 GetObjectEventIdByLocalIdAndMapInternal(u8, u8, u8);
-static u32 GetAvailableObjectEventId(u16, u8, u8);
+static u8 GetObjectEventIdByLocalIdAndMapInternal(u8, MapId);
+static u32 GetAvailableObjectEventId(u16, MapId);
 static void SetObjectEventDynamicGraphicsId(struct ObjectEvent *);
 static void RemoveObjectEventInternal(struct ObjectEvent *);
 static u16 GetObjectEventFlagIdByObjectEventId(u8);
 static void UpdateObjectEventVisibility(struct ObjectEvent *, struct Sprite *);
 static void MakeSpriteTemplateFromObjectEventTemplate(const struct ObjectEventTemplate *, struct SpriteTemplate *, const struct SubspriteTable **);
 static void GetObjectEventMovingCameraOffset(s16 *, s16 *);
-const struct ObjectEventTemplate *GetObjectEventTemplateByLocalIdAndMap(u8 localId, u8 mapNum, u8 mapGroup);
+const struct ObjectEventTemplate *GetObjectEventTemplateByLocalIdAndMap(u8 localId, MapId mapId);
 u8 LoadObjectEventPalette(u16);
 static void RemoveObjectEventIfOutsideView(struct ObjectEvent *);
 static void SpawnObjectEventOnReturnToField(u8, s16, s16);
@@ -192,6 +201,7 @@ static u8 UpdateSpritePalette(const struct SpritePalette *spritePalette, struct 
 static void ResetObjectEventFldEffData(struct ObjectEvent *);
 static u8 LoadSpritePaletteIfTagExists(const struct SpritePalette *);
 static u8 FindObjectEventPaletteIndexByTag(u16);
+static const struct SpritePalette *FindObjectEventPaletteByTag(u16 tag);
 static bool8 ObjectEventDoesElevationMatch(struct ObjectEvent *, u8);
 static void SpriteCB_CameraObject(struct Sprite *);
 static void CameraObject_Init(struct Sprite *);
@@ -259,6 +269,12 @@ static void (*const sCameraObjectFuncs[])(struct Sprite *) = {
 
 #include "data/object_events/object_event_graphics.h"
 
+void MovementType_RaiseHandAndStop(struct Sprite *);
+static u8 MovementType_RaiseHandAndStop_Callback(struct ObjectEvent *, struct Sprite *);
+void MovementType_RaiseHandAndJump(struct Sprite *);
+static u8 MovementType_RaiseHandAndJump_Callback(struct ObjectEvent *, struct Sprite *);
+void MovementType_RaiseHandAndSwim(struct Sprite *);
+static u8 MovementType_RaiseHandAndSwim_Callback(struct ObjectEvent *, struct Sprite *);
 // movement type callbacks
 static void (*const sMovementTypeCallbacks[])(struct Sprite *) =
 {
@@ -352,6 +368,9 @@ static void (*const sMovementTypeCallbacks[])(struct Sprite *) =
     [MOVEMENT_TYPE_WATCH_PLAYER_OWE] = MovementType_OverworldWildEncounter_WatchPlayer,
     [MOVEMENT_TYPE_APPROACH_PLAYER_OWE] = MovementType_OverworldWildEncounter_ApproachPlayer,
     [MOVEMENT_TYPE_DESPAWN_OWE] = MovementType_OverworldWildEncounter_Despawn,
+    [MOVEMENT_TYPE_RAISE_HAND_AND_STOP] = MovementType_RaiseHandAndStop,
+    [MOVEMENT_TYPE_RAISE_HAND_AND_JUMP] = MovementType_RaiseHandAndJump,
+    [MOVEMENT_TYPE_RAISE_HAND_AND_SWIM] = MovementType_RaiseHandAndSwim,
 };
 
 static const bool8 sMovementTypeHasRange[NUM_MOVEMENT_TYPES] = {
@@ -487,6 +506,10 @@ const u8 gInitialMovementTypeFacingDirections[NUM_MOVEMENT_TYPES] = {
     [MOVEMENT_TYPE_WATCH_PLAYER_OWE] = DIR_SOUTH,
     [MOVEMENT_TYPE_APPROACH_PLAYER_OWE] = DIR_SOUTH,
     [MOVEMENT_TYPE_DESPAWN_OWE] = DIR_SOUTH,
+    [MOVEMENT_TYPE_RAISE_HAND_AND_STOP] = DIR_SOUTH,
+    [MOVEMENT_TYPE_RAISE_HAND_AND_JUMP] = DIR_SOUTH,
+    [MOVEMENT_TYPE_RAISE_HAND_AND_SWIM] = DIR_SOUTH,
+    [MOVEMENT_TYPE_TOWER_BEAM] = DIR_SOUTH,
 };
 
 #include "data/object_events/object_event_graphics_info_pointers.h"
@@ -496,6 +519,8 @@ const u8 gInitialMovementTypeFacingDirections[NUM_MOVEMENT_TYPES] = {
 #include "data/object_events/base_oam.h"
 #include "data/object_events/object_event_subsprites.h"
 #include "data/object_events/object_event_graphics_info.h"
+#include "admg_retention.h"
+#include "data/admg_object_roots.h"
 #include "data/object_events/object_event_graphics_info_followers.h"
 
 static const struct SpritePalette sObjectEventSpritePalettes[] = {
@@ -534,7 +559,6 @@ static const struct SpritePalette sObjectEventSpritePalettes[] = {
     {gObjectEventPal_Lugia,                 OBJ_EVENT_PAL_TAG_LUGIA},
     {gObjectEventPal_RubySapphireBrendan,   OBJ_EVENT_PAL_TAG_RS_BRENDAN},
     {gObjectEventPal_RubySapphireMay,       OBJ_EVENT_PAL_TAG_RS_MAY},
-#if IS_FRLG
     {gObjectEventPal_PlayerFrlg,            OBJ_EVENT_PAL_TAG_PLAYER_RED},
     {gObjectEventPal_PlayerReflectionFrlg,  OBJ_EVENT_PAL_TAG_PLAYER_RED_REFLECTION},
     {gObjectEventPal_PlayerFrlg,            OBJ_EVENT_PAL_TAG_PLAYER_GREEN},
@@ -550,7 +574,6 @@ static const struct SpritePalette sObjectEventSpritePalettes[] = {
     {gObjectEventPal_Meteorite,             OBJ_EVENT_PAL_TAG_METEORITE},
     {gObjectEventPal_SSAnne,                OBJ_EVENT_PAL_TAG_SS_ANNE},
     {gObjectEventPal_Seagallop,             OBJ_EVENT_PAL_TAG_SEAGALLOP},
-#endif // IS_FRLG
 #if IS_HNS
     {gObjectEventPal_BirthIslandStone_hns, OBJ_EVENT_PAL_TAG_BIRTH_ISLAND_STONE_HNS},
     {gObjectEventPal_Bugsy_hns, OBJ_EVENT_PAL_TAG_BUGSY_HNS},
@@ -596,7 +619,7 @@ static const struct SpritePalette sObjectEventSpritePalettes[] = {
     {gObjectEventPal_KrisReflection_hns, OBJ_EVENT_PAL_TAG_KRIS_REFLECTION_HNS},
     {gObjectEventPal_AlolaOak_hns, OBJ_EVENT_PAL_TAG_ALOLA_OAK_HNS},
 #endif // IS_HNS
-#if OW_FOLLOWERS_POKEBALLS
+#if ADMG_DEFAULT_OW_FOLLOWERS_POKEBALLS // Build these palette entries when enabled by default; ObjectEventSetPokeballGfx checks the runtime setting
     {gObjectEventPal_MasterBall,            OBJ_EVENT_PAL_TAG_BALL_MASTER},
     {gObjectEventPal_UltraBall,             OBJ_EVENT_PAL_TAG_BALL_ULTRA},
     {gObjectEventPal_GreatBall,             OBJ_EVENT_PAL_TAG_BALL_GREAT},
@@ -625,12 +648,13 @@ static const struct SpritePalette sObjectEventSpritePalettes[] = {
     {gObjectEventPal_BeastBall,             OBJ_EVENT_PAL_TAG_BALL_BEAST},
     // Gen VIII
     {gObjectEventPal_StrangeBall,           OBJ_EVENT_PAL_TAG_BALL_STRANGE},
-#endif //OW_FOLLOWERS_POKEBALLS
+#endif //ADMG_DEFAULT_OW_FOLLOWERS_POKEBALLS
     {gObjectEventPal_Substitute,            OBJ_EVENT_PAL_TAG_SUBSTITUTE},
     {gObjectEventPaletteLight,              OBJ_EVENT_PAL_TAG_LIGHT},
     {gObjectEventPaletteLight2,             OBJ_EVENT_PAL_TAG_LIGHT_2},
     {gObjectEventPaletteEmotes,             OBJ_EVENT_PAL_TAG_EMOTES},
     {gObjectEventPaletteNeonLight,          OBJ_EVENT_PAL_TAG_NEON_LIGHT},
+    {gCharacterSurfBlobPalette,             OBJ_EVENT_PAL_TAG_CHARACTER_SURF_BLOB},
 #ifdef BUGFIX
     {NULL,                                  OBJ_EVENT_PAL_TAG_NONE},
 #else
@@ -1501,8 +1525,7 @@ void ClearObjectEvent(struct ObjectEvent *objectEvent)
 {
     *objectEvent = (struct ObjectEvent){};
     objectEvent->localId = LOCALID_PLAYER;
-    objectEvent->mapNum = MAP_NUM(MAP_UNDEFINED);
-    objectEvent->mapGroup = MAP_GROUP(MAP_UNDEFINED);
+    objectEvent->mapId = MAP_UNDEFINED;
     objectEvent->movementActionId = MOVEMENT_ACTION_NONE;
 }
 
@@ -1549,17 +1572,17 @@ u8 GetFirstInactiveObjectEventId(void)
     return i;
 }
 
-u8 GetObjectEventIdByLocalIdAndMap(u8 localId, u8 mapNum, u8 mapGroupId)
+u8 GetObjectEventIdByLocalIdAndMap(u8 localId, MapId mapId)
 {
     if (localId < OBJ_EVENT_ID_DYNAMIC_BASE)
-        return GetObjectEventIdByLocalIdAndMapInternal(localId, mapNum, mapGroupId);
+        return GetObjectEventIdByLocalIdAndMapInternal(localId, mapId);
 
     return GetObjectEventIdByLocalId(localId);
 }
 
-bool8 TryGetObjectEventIdByLocalIdAndMap(u8 localId, u8 mapNum, u8 mapGroupId, u8 *objectEventId)
+bool8 TryGetObjectEventIdByLocalIdAndMap(u8 localId, MapId mapId, u8 *objectEventId)
 {
-    *objectEventId = GetObjectEventIdByLocalIdAndMap(localId, mapNum, mapGroupId);
+    *objectEventId = GetObjectEventIdByLocalIdAndMap(localId, mapId);
     if (*objectEventId == OBJECT_EVENTS_COUNT)
         return TRUE;
     else
@@ -1578,12 +1601,12 @@ u8 GetObjectEventIdByXY(s16 x, s16 y)
     return i;
 }
 
-static u8 GetObjectEventIdByLocalIdAndMapInternal(u8 localId, u8 mapNum, u8 mapGroupId)
+static u8 GetObjectEventIdByLocalIdAndMapInternal(u8 localId, MapId mapId)
 {
     u8 i;
     for (i = 0; i < OBJECT_EVENTS_COUNT; i++)
     {
-        if (gObjectEvents[i].active && gObjectEvents[i].localId == localId && gObjectEvents[i].mapNum == mapNum && gObjectEvents[i].mapGroup == mapGroupId)
+        if (gObjectEvents[i].active && gObjectEvents[i].localId == localId && gObjectEvents[i].mapId == mapId)
             return i;
     }
 
@@ -1679,7 +1702,50 @@ static bool8 ShouldInitObjectEventStateFromTemplate(const struct ObjectEventTemp
     return TRUE;
 }
 
-static u8 InitObjectEventStateFromTemplate(const struct ObjectEventTemplate *template, u8 mapNum, u8 mapGroup)
+static bool8 ADMG_TryReadObjectTemplateState(const struct ObjectEventTemplate *template, MapId mapId, u32 *shinyState)
+{
+    u32 graphicsId;
+    *shinyState = 0;
+    if (template == NULL || gSaveBlock1Ptr == NULL || !ADMG_IsMapIdValid(mapId)
+     || !ADMG_IsMapIdValid(gSaveBlock1Ptr->location.mapId))
+    {
+        ADMG_StateAccessRejected(mapId, __func__);
+        return FALSE;
+    }
+    if (template->kind == OBJ_KIND_CLONE)
+    {
+        if (!ADMG_IsMapIdValid(template->targetMapId))
+            return FALSE;
+        const struct MapHeader *header = GetMapHeader(template->targetMapId);
+        u32 localId = template->targetLocalId;
+        if (header == NULL || header->events == NULL || header->events->objectEvents == NULL
+         || localId == 0 || localId > header->events->objectEventCount)
+        {
+            ADMG_StateAccessRejected(localId, __func__);
+            return FALSE;
+        }
+        template = &header->events->objectEvents[localId - 1];
+    }
+    if (template->movementType >= ARRAY_COUNT(gInitialMovementTypeFacingDirections)
+     || template->movementType >= ARRAY_COUNT(sMovementTypeHasRange)
+     || !ADMG_IsFlagIdValid(template->flagId))
+    {
+        ADMG_StateAccessRejected(template->movementType, __func__);
+        return FALSE;
+    }
+    graphicsId = template->graphicsId;
+    if (graphicsId >= OBJ_EVENT_GFX_VARS && graphicsId <= OBJ_EVENT_GFX_VAR_F
+     && !ADMG_TryReadObjectGraphicsVar(graphicsId - OBJ_EVENT_GFX_VARS, &graphicsId))
+        return FALSE;
+    if (template->trainerType != TRAINER_TYPE_OW_WILD_ENCOUNTER
+     && (graphicsId & OBJ_EVENT_MON) && !(template->script && template->script[0] == 0x7d)
+     && template->trainerRange_berryTreeId
+     && !ADMG_TryReadVar(template->trainerRange_berryTreeId, shinyState, TRUE))
+        return FALSE;
+    return TRUE;
+}
+
+static u8 InitObjectEventStateFromTemplate(const struct ObjectEventTemplate *template, MapId mapId)
 {
     struct ObjectEvent *objectEvent;
     const struct MapHeader *mapHeader;
@@ -1692,26 +1758,38 @@ static u8 InitObjectEventStateFromTemplate(const struct ObjectEventTemplate *tem
     s16 y2 = 0;
     s16 x3 = 0;
     s16 y3 = 0;
+    u32 shinyState = 0;
+    if (!ADMG_TryReadObjectTemplateState(template, mapId, &shinyState))
+        return OBJECT_EVENTS_COUNT;
 
     if (template->kind == OBJ_KIND_CLONE)
     {
+        if (!ADMG_IsMapIdValid(template->targetMapId))
+            return OBJECT_EVENTS_COUNT;
         isClone = TRUE;
         localId = template->targetLocalId;
-        mapNum = template->targetMapNum;
-        mapGroup = template->targetMapGroup;
+        mapId = template->targetMapId;
         x2 = template->x;
         y2 = template->y;
         x3 = template->x;
         y3 = template->y;
-        mapHeader = Overworld_GetMapHeaderByGroupAndId(mapGroup, mapNum);
+        mapHeader = GetMapHeader(mapId);
+        if (mapHeader == NULL || mapHeader->events == NULL || mapHeader->events->objectEvents == NULL
+         || localId == 0 || localId > mapHeader->events->objectEventCount)
+        {
+            ADMG_StateAccessRejected(localId, __func__);
+            return OBJECT_EVENTS_COUNT;
+        }
         template = &(mapHeader->events->objectEvents[localId - 1]);
     }
 
-    objectEventId = GetAvailableObjectEventId(template->localId, mapNum, mapGroup);
+    objectEventId = GetAvailableObjectEventId(template->localId, mapId);
     if (objectEventId == OBJECT_EVENTS_COUNT)
         return OBJECT_EVENTS_COUNT;
 
-    if (!ShouldInitObjectEventStateFromTemplate(template, isClone, x3, y3))
+    u64 generation = ADMG_BeginStateAccessCheck();
+    if (!ShouldInitObjectEventStateFromTemplate(template, isClone, x3, y3)
+     || !ADMG_EndStateAccessCheck(generation))
         return OBJECT_EVENTS_COUNT;
     objectEvent = &gObjectEvents[objectEventId];
     ClearObjectEvent(objectEvent);
@@ -1731,17 +1809,16 @@ static u8 InitObjectEventStateFromTemplate(const struct ObjectEventTemplate *tem
     objectEvent->graphicsId = template->graphicsId;
     SetObjectEventDynamicGraphicsId(objectEvent);
     objectEvent->disableFloorGroundEffects = (GetObjectEventGraphicsInfo(objectEvent->graphicsId)->tracks == TRACKS_NONE);
-    if (IS_OW_MON_OBJ(objectEvent))
+    if (IS_OW_MON_OBJ(objectEvent) && template->trainerType != TRAINER_TYPE_OW_WILD_ENCOUNTER)
     {
         if (template->script && template->script[0] == 0x7d)
             objectEvent->shiny = T1_READ_16(&template->script[2]) >> 15;
         else if (template->trainerRange_berryTreeId)
-            objectEvent->shiny = VarGet(template->trainerRange_berryTreeId) >> 5;
+            objectEvent->shiny = shinyState >> 5;
     }
     objectEvent->movementType = template->movementType;
     objectEvent->localId = template->localId;
-    objectEvent->mapNum = mapNum;
-    objectEvent->mapGroup = mapGroup;
+    objectEvent->mapId = mapId;
     objectEvent->initialCoords.x = x;
     objectEvent->initialCoords.y = y;
     objectEvent->currentCoords.x = x;
@@ -1753,7 +1830,7 @@ static u8 InitObjectEventStateFromTemplate(const struct ObjectEventTemplate *tem
     objectEvent->range.rangeX = template->movementRangeX;
     objectEvent->range.rangeY = template->movementRangeY;
     objectEvent->trainerType = template->trainerType;
-    objectEvent->mapNum = mapNum;
+    objectEvent->mapId = mapId;
     objectEvent->trainerRange_berryTreeId = template->trainerRange_berryTreeId;
     objectEvent->previousMovementDirection = gInitialMovementTypeFacingDirections[template->movementType];
     SetObjectEventDirection(objectEvent, objectEvent->previousMovementDirection);
@@ -1767,7 +1844,7 @@ static u8 InitObjectEventStateFromTemplate(const struct ObjectEventTemplate *tem
     return objectEventId;
 }
 
-static u32 GetAvailableObjectEventId(u16 localId, u8 mapNum, u8 mapGroup)
+static u32 GetAvailableObjectEventId(u16 localId, MapId mapId)
 // Looks for an empty slot.
 // Returns the location of the first available slot
 // If no slots are available, or if the object is already
@@ -1782,7 +1859,7 @@ static u32 GetAvailableObjectEventId(u16 localId, u8 mapNum, u8 mapGroup)
         // check if object is already loaded
         if (gObjectEvents[i].active)
         {
-            if (gObjectEvents[i].localId == localId && gObjectEvents[i].mapNum == mapNum && gObjectEvents[i].mapGroup == mapGroup)
+            if (gObjectEvents[i].localId == localId && gObjectEvents[i].mapId == mapId)
                 return OBJECT_EVENTS_COUNT;
         }
         else
@@ -1805,12 +1882,28 @@ void RemoveObjectEvent(struct ObjectEvent *objectEvent)
     objectEvent->graphicsId = objectEvent->shiny = 0;
 }
 
-void RemoveObjectEventByLocalIdAndMap(u8 localId, u8 mapNum, u8 mapGroup)
+void RemoveObjectEventByLocalIdAndMap(u8 localId, MapId mapId)
 {
     u8 objectEventId;
-    if (!TryGetObjectEventIdByLocalIdAndMap(localId, mapNum, mapGroup, &objectEventId))
+    if (!TryGetObjectEventIdByLocalIdAndMap(localId, mapId, &objectEventId))
     {
-        FlagSet(GetObjectEventFlagIdByObjectEventId(objectEventId));
+        u16 flagId;
+        if (GetObjectEventTemplateByLocalIdAndMap(localId, mapId) == NULL)
+        {
+            // Objects spawned without a map template (the script camera used by
+            // SpawnCameraObject, for instance) have no flag to set. Vanilla
+            // treats the missing template as flag 0, which is a no-op, so remove
+            // the object without a flag lookup or a state-access rejection.
+            RemoveObjectEvent(&gObjectEvents[objectEventId]);
+            return;
+        }
+        flagId = GetObjectEventFlagIdByObjectEventId(objectEventId);
+        if (!ADMG_IsFlagIdValid(flagId))
+        {
+            ADMG_StateAccessRejected(flagId, __func__);
+            return;
+        }
+        FlagSet(flagId);
         RemoveObjectEvent(&gObjectEvents[objectEventId]);
     }
 }
@@ -1956,7 +2049,7 @@ u16 LoadSheetGraphicsInfo(const struct ObjectEventGraphicsInfo *info, u16 uuid, 
     return tag;
 }
 
-static u8 TrySetupObjectEventSprite(const struct ObjectEventTemplate *objectEventTemplate, struct SpriteTemplate *spriteTemplate, u8 mapNum, u8 mapGroup, s16 cameraX, s16 cameraY)
+static u8 TrySetupObjectEventSprite(const struct ObjectEventTemplate *objectEventTemplate, struct SpriteTemplate *spriteTemplate, MapId mapId, s16 cameraX, s16 cameraY)
 {
     u8 spriteId;
     u8 objectEventId;
@@ -1964,7 +2057,7 @@ static u8 TrySetupObjectEventSprite(const struct ObjectEventTemplate *objectEven
     struct ObjectEvent *objectEvent;
     const struct ObjectEventGraphicsInfo *graphicsInfo;
 
-    objectEventId = InitObjectEventStateFromTemplate(objectEventTemplate, mapNum, mapGroup);
+    objectEventId = InitObjectEventStateFromTemplate(objectEventTemplate, mapId);
     if (objectEventId == OBJECT_EVENTS_COUNT)
         return OBJECT_EVENTS_COUNT;
 
@@ -2019,21 +2112,29 @@ static u8 TrySetupObjectEventSprite(const struct ObjectEventTemplate *objectEven
     return objectEventId;
 }
 
-u8 TrySpawnObjectEventTemplate(const struct ObjectEventTemplate *objectEventTemplate, u8 mapNum, u8 mapGroup, s16 cameraX, s16 cameraY)
+static u8 TrySpawnObjectEventTemplateInternal(const struct ObjectEventTemplate *objectEventTemplate, MapId mapId, s16 cameraX, s16 cameraY, bool32 resolveOverworldEncounter)
 {
+    u32 shinyState;
+    if (!ADMG_TryReadObjectTemplateState(objectEventTemplate, mapId, &shinyState))
+        return OBJECT_EVENTS_COUNT;
+    if (objectEventTemplate->movementType >= ARRAY_COUNT(sMovementTypeCallbacks))
+    {
+        ADMG_StateAccessRejected(objectEventTemplate->movementType, __func__);
+        return OBJECT_EVENTS_COUNT;
+    }
     u8 objectEventId;
-    struct SpriteTemplate spriteTemplate;
+    struct SpriteTemplate spriteTemplate = {0};
     struct SpriteFrameImage spriteFrameImage;
     const struct ObjectEventGraphicsInfo *graphicsInfo;
     const struct SubspriteTable *subspriteTables = NULL;
-    const struct ObjectEventTemplate objectEventTemplateLocal = TryGetObjectEventTemplateForOWE(objectEventTemplate);
+    const struct ObjectEventTemplate objectEventTemplateLocal = resolveOverworldEncounter ? TryGetObjectEventTemplateForOWE(objectEventTemplate) : *objectEventTemplate;
     u16 graphicsId = objectEventTemplateLocal.graphicsId;
 
     graphicsInfo = GetObjectEventGraphicsInfo(graphicsId);
     CopyObjectGraphicsInfoToSpriteTemplate_WithMovementType(graphicsId, objectEventTemplateLocal.movementType, &spriteTemplate, &subspriteTables);
     spriteFrameImage.size = graphicsInfo->size;
     spriteTemplate.images = &spriteFrameImage;
-    objectEventId = TrySetupObjectEventSprite(&objectEventTemplateLocal, &spriteTemplate, mapNum, mapGroup, cameraX, cameraY);
+    objectEventId = TrySetupObjectEventSprite(&objectEventTemplateLocal, &spriteTemplate, mapId, cameraX, cameraY);
     if (objectEventId == OBJECT_EVENTS_COUNT)
         return OBJECT_EVENTS_COUNT;
 
@@ -2055,18 +2156,42 @@ u8 TrySpawnObjectEventTemplate(const struct ObjectEventTemplate *objectEventTemp
     return objectEventId;
 }
 
+u8 TrySpawnObjectEventTemplate(const struct ObjectEventTemplate *objectEventTemplate, MapId mapId, s16 cameraX, s16 cameraY)
+{
+    return TrySpawnObjectEventTemplateInternal(objectEventTemplate, mapId, cameraX, cameraY, TRUE);
+}
+
+u8 ADMG_SpawnResolvedManualOverworldEncounter(const struct ObjectEventTemplate *objectEventTemplate)
+{
+    s16 cameraX, cameraY;
+    if (objectEventTemplate == NULL || gSaveBlock1Ptr == NULL
+     || objectEventTemplate->trainerType != TRAINER_TYPE_OW_WILD_ENCOUNTER
+     || IS_LOCALID_GENERATED_OWE(objectEventTemplate->localId))
+        return OBJECT_EVENTS_COUNT;
+    GetObjectEventMovingCameraOffset(&cameraX, &cameraY);
+    return TrySpawnObjectEventTemplateInternal(objectEventTemplate, gSaveBlock1Ptr->location.mapId, cameraX, cameraY, FALSE);
+}
+
 u8 SpawnSpecialObjectEvent(struct ObjectEventTemplate *objectEventTemplate)
 {
+    if (gSaveBlock1Ptr == NULL)
+    {
+        ADMG_StateAccessRejected(0, __func__);
+        return OBJECT_EVENTS_COUNT;
+    }
+    u32 shinyState;
+    if (!ADMG_TryReadObjectTemplateState(objectEventTemplate, gSaveBlock1Ptr->location.mapId, &shinyState))
+        return OBJECT_EVENTS_COUNT;
     s16 cameraX;
     s16 cameraY;
 
     GetObjectEventMovingCameraOffset(&cameraX, &cameraY);
-    return TrySpawnObjectEventTemplate(objectEventTemplate, gSaveBlock1Ptr->location.mapNum, gSaveBlock1Ptr->location.mapGroup, cameraX, cameraY);
+    return TrySpawnObjectEventTemplate(objectEventTemplate, gSaveBlock1Ptr->location.mapId, cameraX, cameraY);
 }
 
 u8 SpawnSpecialObjectEventParameterized(u16 graphicsId, u8 movementBehavior, u8 localId, s16 x, s16 y, u8 elevation)
 {
-    struct ObjectEventTemplate objectEventTemplate;
+    struct ObjectEventTemplate objectEventTemplate = {0};
 
     x -= MAP_OFFSET;
     y -= MAP_OFFSET;
@@ -2084,17 +2209,17 @@ u8 SpawnSpecialObjectEventParameterized(u16 graphicsId, u8 movementBehavior, u8 
     return SpawnSpecialObjectEvent(&objectEventTemplate);
 }
 
-u8 TrySpawnObjectEvent(u8 localId, u8 mapNum, u8 mapGroup)
+u8 TrySpawnObjectEvent(u8 localId, MapId mapId)
 {
     const struct ObjectEventTemplate *objectEventTemplate;
     s16 cameraX, cameraY;
 
-    objectEventTemplate = GetObjectEventTemplateByLocalIdAndMap(localId, mapNum, mapGroup);
+    objectEventTemplate = GetObjectEventTemplateByLocalIdAndMap(localId, mapId);
     if (!objectEventTemplate)
         return OBJECT_EVENTS_COUNT;
 
     GetObjectEventMovingCameraOffset(&cameraX, &cameraY);
-    return TrySpawnObjectEventTemplate(objectEventTemplate, mapNum, mapGroup, cameraX, cameraY);
+    return TrySpawnObjectEventTemplate(objectEventTemplate, mapId, cameraX, cameraY);
 }
 
 void CopyObjectGraphicsInfoToSpriteTemplate(u16 graphicsId, void (*callback)(struct Sprite *), struct SpriteTemplate *spriteTemplate, const struct SubspriteTable **subspriteTables)
@@ -2200,7 +2325,7 @@ u8 CreateVirtualObject(u16 graphicsId, u8 virtualObjId, s16 x, s16 y, u8 elevati
 {
     u8 spriteId;
     struct Sprite *sprite;
-    struct SpriteTemplate spriteTemplate;
+    struct SpriteTemplate spriteTemplate = {0};
     const struct SubspriteTable *subspriteTables;
     const struct ObjectEventGraphicsInfo *graphicsInfo;
 
@@ -2259,9 +2384,12 @@ struct Pokemon *GetFirstLiveMon(void)
         if (species == SPECIES_NONE)
             continue;
 
-        if ((OW_FOLLOWERS_ALLOWED_SPECIES && species != VarGet(OW_FOLLOWERS_ALLOWED_SPECIES))
-         || (OW_FOLLOWERS_ALLOWED_MET_LVL && GetMonData(mon, MON_DATA_MET_LEVEL) != VarGet(OW_FOLLOWERS_ALLOWED_MET_LVL))
-         || (OW_FOLLOWERS_ALLOWED_MET_LOC && GetMonData(mon, MON_DATA_MET_LOCATION) != VarGet(OW_FOLLOWERS_ALLOWED_MET_LOC)))
+        u32 allowedSpecies = ADMG_GetFeatureBinding(ADMG_BINDING_OW_FOLLOWERS_ALLOWED_SPECIES);
+        u32 allowedMetLevel = ADMG_GetFeatureBinding(ADMG_BINDING_OW_FOLLOWERS_ALLOWED_MET_LVL);
+        u32 allowedMetLocation = ADMG_GetFeatureBinding(ADMG_BINDING_OW_FOLLOWERS_ALLOWED_MET_LOC);
+        if ((allowedSpecies && species != VarGet(allowedSpecies))
+         || (allowedMetLevel && GetMonData(mon, MON_DATA_MET_LEVEL) != VarGet(allowedMetLevel))
+         || (allowedMetLocation && GetMonData(mon, MON_DATA_MET_LOCATION) != VarGet(allowedMetLocation)))
             continue;
 
         if (gParties[B_TRAINER_PLAYER][i].hp > 0 && !(gParties[B_TRAINER_PLAYER][i].box.isEgg || gParties[B_TRAINER_PLAYER][i].box.isBadEgg))
@@ -2282,24 +2410,36 @@ struct ObjectEvent *GetFollowerObject(void)
     return NULL;
 }
 
+// Treat forms marked overworldBattleOnly as having no overworld data when OW_BATTLE_ONLY_FORMS is FALSE
+bool32 ADMG_IsSpeciesOverworldDataHidden(enum Species species)
+{
+    return !OW_BATTLE_ONLY_FORMS && gSpeciesInfo[species].overworldBattleOnly;
+}
+
 // Return graphicsInfo for a Pokémon species & form
 const struct ObjectEventGraphicsInfo *SpeciesToGraphicsInfo(enum Species species, bool32 shiny, bool32 female)
 {
     const struct ObjectEventGraphicsInfo *graphicsInfo = NULL;
-#if OW_POKEMON_OBJECT_EVENTS
+#if ADMG_DEFAULT_OW_POKEMON_OBJECT_EVENTS
+    if (!OW_POKEMON_OBJECT_EVENTS) // Return no species graphics when OW_POKEMON_OBJECT_EVENTS is off
+        return NULL;
+    /* Bound the common species lookup before any table access. */
+    if (!IsSpeciesIdValid(species) || species == SPECIES_EGG)
+    {
+        ADMG_StateAccessRejected(species, "object graphics species");
+        return OW_SUBSTITUTE_PLACEHOLDER ? &gSpeciesInfo[SPECIES_NONE].overworldData : NULL;
+    }
     switch (species)
     {
     case SPECIES_UNOWN: // Deal with Unown forms later
         graphicsInfo = &gSpeciesInfo[species].overworldData;
         break;
     default:
-    #if P_GENDER_DIFFERENCES
-        if (female && gSpeciesInfo[species].overworldDataFemale.paletteTag == OBJ_EVENT_PAL_TAG_DYNAMIC)
+        if (P_GENDER_DIFFERENCES && female && gSpeciesInfo[species].overworldDataFemale.paletteTag == OBJ_EVENT_PAL_TAG_DYNAMIC)
         {
             graphicsInfo = &gSpeciesInfo[species].overworldDataFemale;
         }
         else
-    #endif
         {
             graphicsInfo = &gSpeciesInfo[species].overworldData;
         }
@@ -2307,13 +2447,14 @@ const struct ObjectEventGraphicsInfo *SpeciesToGraphicsInfo(enum Species species
     }
 
     // Try to avoid OOB or undefined access
-    if ((graphicsInfo->tileTag == 0 && species < NUM_SPECIES) || (graphicsInfo->tileTag != TAG_NONE && species >= NUM_SPECIES))
+    if ((graphicsInfo->tileTag == 0 && species < NUM_SPECIES) || (graphicsInfo->tileTag != TAG_NONE && species >= NUM_SPECIES)
+     || ADMG_IsSpeciesOverworldDataHidden(species))
     {
         if (OW_SUBSTITUTE_PLACEHOLDER)
             return &gSpeciesInfo[SPECIES_NONE].overworldData;
         return NULL;
     }
-#endif // OW_POKEMON_OBJECT_EVENTS
+#endif // ADMG_DEFAULT_OW_POKEMON_OBJECT_EVENTS
     return graphicsInfo;
 }
 
@@ -2322,22 +2463,20 @@ static u32 LoadDynamicFollowerPalette(enum Species species, bool32 shiny, bool32
 {
     u32 paletteNum;
     // Use standalone palette, unless entry is OOB or NULL (fallback to front-sprite-based)
-#if OW_POKEMON_OBJECT_EVENTS == TRUE && OW_PKMN_OBJECTS_SHARE_PALETTES == FALSE
-    if ((shiny && gSpeciesInfo[species].overworldPalette)
+#if ADMG_DEFAULT_OW_POKEMON_OBJECT_EVENTS == TRUE && ADMG_DEFAULT_OW_PKMN_OBJECTS_SHARE_PALETTES == FALSE
+    if (OW_POKEMON_OBJECT_EVENTS && !OW_PKMN_OBJECTS_SHARE_PALETTES && ((shiny && gSpeciesInfo[species].overworldPalette)
     || (!shiny && gSpeciesInfo[species].overworldShinyPalette))
+     && !ADMG_IsSpeciesOverworldDataHidden(species))
     {
         struct SpritePalette spritePalette;
         u16 palTag = species + OBJ_EVENT_MON + (shiny ? OBJ_EVENT_MON_SHINY : 0);
-    #if P_GENDER_DIFFERENCES
-        if (female && gSpeciesInfo[species].overworldShinyPaletteFemale != NULL)
+        if (P_GENDER_DIFFERENCES && female && gSpeciesInfo[species].overworldShinyPaletteFemale != NULL)
             palTag += OBJ_EVENT_MON_FEMALE;
-    #endif
         // palette already loaded
         if ((paletteNum = IndexOfSpritePaletteTag(palTag)) < 16)
             return paletteNum;
         spritePalette.tag = palTag;
-    #if P_GENDER_DIFFERENCES
-        if (female && gSpeciesInfo[species].overworldPaletteFemale != NULL)
+        if (P_GENDER_DIFFERENCES && female && gSpeciesInfo[species].overworldPaletteFemale != NULL)
         {
             if (shiny)
                 spritePalette.data = gSpeciesInfo[species].overworldShinyPaletteFemale;
@@ -2345,7 +2484,6 @@ static u32 LoadDynamicFollowerPalette(enum Species species, bool32 shiny, bool32
                 spritePalette.data = gSpeciesInfo[species].overworldPaletteFemale;
         }
         else
-    #endif
         {
             if (shiny)
             {
@@ -2363,18 +2501,16 @@ static u32 LoadDynamicFollowerPalette(enum Species species, bool32 shiny, bool32
         paletteNum = LoadSpritePalette(&spritePalette);
     }
     else
-#endif //OW_POKEMON_OBJECT_EVENTS == TRUE && OW_PKMN_OBJECTS_SHARE_PALETTES == FALSE
+#endif //ADMG_DEFAULT_OW_POKEMON_OBJECT_EVENTS == TRUE && ADMG_DEFAULT_OW_PKMN_OBJECTS_SHARE_PALETTES == FALSE
     {
-        // Note that the shiny palette tag is `species + SPECIES_SHINY_TAG`, which must be increased with more Pokémon
-        // so that palette tags do not overlap
         const u16 *palette = GetMonSpritePalFromSpecies(species, shiny, female); //ETODO
         // palette already loaded
-        if ((paletteNum = IndexOfSpritePaletteTag(species)) < 16)
+        if ((paletteNum = IndexOfSpritePaletteTag(SpeciesSpriteTag(species))) < 16)
             return paletteNum;
         // Use matching front sprite's normal/shiny palettes
         // Load compressed palette
-        LoadSpritePaletteWithTag(palette, species);
-        paletteNum = IndexOfSpritePaletteTag(species); // Tag is always present
+        LoadSpritePaletteWithTag(palette, SpeciesSpriteTag(species));
+        paletteNum = IndexOfSpritePaletteTag(SpeciesSpriteTag(species)); // 0xFF if no palette slot was available
     }
 
     if (gWeatherPtr->currWeather != WEATHER_FOG_HORIZONTAL) // don't want to weather blend in fog
@@ -2409,7 +2545,7 @@ static void RefreshFollowerGraphics(struct ObjectEvent *objEvent)
     bool32 female = OW_FEMALE(objEvent);
     const struct ObjectEventGraphicsInfo *graphicsInfo = SpeciesToGraphicsInfo(species, shiny, female);
     struct Sprite *sprite = &gSprites[objEvent->spriteId];
-    u32 i = FindObjectEventPaletteIndexByTag(graphicsInfo->paletteTag);
+    const struct SpritePalette *palette = FindObjectEventPaletteByTag(graphicsInfo->paletteTag);
 
     if (graphicsInfo->oam->size != sprite->oam.size)
     {
@@ -2440,9 +2576,9 @@ static void RefreshFollowerGraphics(struct ObjectEvent *objEvent)
         sprite->inUse = TRUE;
         sprite->oam.paletteNum = LoadDynamicFollowerPalette(species, shiny, female);
     }
-    else if (i != 0xFF)
+    else if (palette != NULL)
     {
-        UpdateSpritePalette(&sObjectEventSpritePalettes[i], sprite);
+        UpdateSpritePalette(palette, sprite);
         if (gWeatherPtr->currWeather != WEATHER_FOG_HORIZONTAL) // don't want to weather blend in fog
             UpdateSpritePaletteWithWeather(sprite->oam.paletteNum, FALSE);
     }
@@ -2513,7 +2649,7 @@ void UpdateFollowingPokemon(void)
     // 4. a follower NPC is present
     if (OW_POKEMON_OBJECT_EVENTS == FALSE
      || OW_FOLLOWERS_ENABLED == FALSE
-     || FlagGet(B_FLAG_FOLLOWERS_DISABLED)
+     || FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_B_FLAG_FOLLOWERS_DISABLED))
      || gSaveBlock3Ptr->challengeSettings.followerEnable == 1
      || !GetFollowerInfo(&species, &shiny, &female)
      || SpeciesToGraphicsInfo(species, shiny, female) == NULL
@@ -2589,7 +2725,7 @@ static bool8 SpeciesHasType(enum Species species, u8 type)
 static void ObjectEventEmote(struct ObjectEvent *objEvent, u8 emotion)
 {
     emotion %= FOLLOWER_EMOTION_LENGTH;
-    ObjectEventGetLocalIdAndMap(objEvent, &gFieldEffectArguments[0], &gFieldEffectArguments[1], &gFieldEffectArguments[2]);
+    ObjectEventGetLocalIdAndMap(objEvent, &gFieldEffectArguments[0], &gFieldEffectArguments[1]);
     gFieldEffectArguments[7] = emotion;
     FieldEffectStart(FLDEFF_EMOTE);
 }
@@ -2657,8 +2793,8 @@ bool32 CheckMsgCondition(const struct MsgCondition *cond, struct Pokemon *mon, e
     case MSG_COND_MAPSEC:
         return (cond->data.raw == gMapHeader.regionMapSectionId);
     case MSG_COND_MAP:
-        return (gSaveBlock1Ptr->location.mapGroup == cond->data.bytes[0] &&
-                gSaveBlock1Ptr->location.mapNum == cond->data.bytes[1]);
+        return (MAP_GROUP(gSaveBlock1Ptr->location.mapId) == cond->data.bytes[0] &&
+                MAP_NUM(gSaveBlock1Ptr->location.mapId) == cond->data.bytes[1]);
     case MSG_COND_ON_MB:
         return (obj->currentMetatileBehavior == cond->data.bytes[0] ||
                 obj->currentMetatileBehavior == cond->data.bytes[1]);
@@ -2871,8 +3007,7 @@ void GetFollowerAction(struct ScriptContext *ctx) // Essentially a big switch fo
 #if IS_HNS
         // The Fighting Dojo shares Saffron City's map section with Sabrina's gym, but holds
         // EV-training NPCs rather than trainer battles, so there's no type to hint at.
-        if (gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_SAFFRON_CITY_FIGHTING_DOJO_HNS)
-         && gSaveBlock1Ptr->location.mapNum == MAP_NUM(MAP_SAFFRON_CITY_FIGHTING_DOJO_HNS))
+        if (gSaveBlock1Ptr->location.mapId == MAP_SAFFRON_CITY_FIGHTING_DOJO_HNS)
             multi = NUMBER_OF_MON_TYPES;
 #endif
         if (multi < NUMBER_OF_MON_TYPES)
@@ -3014,13 +3149,13 @@ void UpdateLightSprite(struct Sprite *sprite)
         {
             sprite->invisible = FALSE;
             if (GetSpritePaletteTagByPaletteNum(sprite->oam.paletteNum) == OBJ_EVENT_PAL_TAG_LIGHT_2)
-                LoadSpritePaletteInSlot(&sObjectEventSpritePalettes[FindObjectEventPaletteIndexByTag(OBJ_EVENT_PAL_TAG_LIGHT)], sprite->oam.paletteNum);
+                LoadSpritePaletteInSlot(FindObjectEventPaletteByTag(OBJ_EVENT_PAL_TAG_LIGHT), sprite->oam.paletteNum);
         }
         else if ((sprite->invisible = gTimeUpdateCounter & 1))
         {
             sprite->invisible = FALSE;
             if (GetSpritePaletteTagByPaletteNum(sprite->oam.paletteNum) == OBJ_EVENT_PAL_TAG_LIGHT_2)
-                LoadSpritePaletteInSlot(&sObjectEventSpritePalettes[FindObjectEventPaletteIndexByTag(OBJ_EVENT_PAL_TAG_LIGHT)], sprite->oam.paletteNum);
+                LoadSpritePaletteInSlot(FindObjectEventPaletteByTag(OBJ_EVENT_PAL_TAG_LIGHT), sprite->oam.paletteNum);
         }
     } else {
         sprite->invisible = FALSE;
@@ -3139,7 +3274,7 @@ void TrySpawnLightSprites(s16 camX, s16 camY)
         s16 npcY = template->y + MAP_OFFSET;
         if (top <= npcY && bottom >= npcY
          && left <= npcX && right >= npcX
-         && !FlagGet(template->flagId)
+         && ADMG_IsFlagClear(template->flagId)
          && IsLightSpriteGfxId(template->graphicsId))
             SpawnLightSprite(npcX, npcY, camX, camY, GetLightTypeFromTemplate(template));
     }
@@ -3170,12 +3305,12 @@ void TrySpawnObjectEvents(s16 cameraX, s16 cameraY)
             s16 npcX = template->x + MAP_OFFSET;
             s16 npcY = template->y + MAP_OFFSET;
 
-            if (top <= npcY && bottom >= npcY && left <= npcX && right >= npcX && !FlagGet(template->flagId))
+            if (top <= npcY && bottom >= npcY && left <= npcX && right >= npcX && ADMG_IsFlagClear(template->flagId))
             {
                 if (IsLightSpriteGfxId(template->graphicsId))
                     SpawnLightSprite(npcX, npcY, cameraX, cameraY, GetLightTypeFromTemplate(template));
                 else
-                    TrySpawnObjectEventTemplate(template, gSaveBlock1Ptr->location.mapNum, gSaveBlock1Ptr->location.mapGroup, cameraX, cameraY);
+                    TrySpawnObjectEventTemplate(template, gSaveBlock1Ptr->location.mapId, cameraX, cameraY);
             }
         }
     }
@@ -3252,7 +3387,7 @@ static void SpawnObjectEventOnReturnToField(u8 objectEventId, s16 x, s16 y)
     u32 i;
     struct Sprite *sprite;
     struct ObjectEvent *objectEvent;
-    struct SpriteTemplate spriteTemplate;
+    struct SpriteTemplate spriteTemplate = {0};
     struct SpriteFrameImage spriteFrameImage;
     const struct SubspriteTable *subspriteTables;
     const struct ObjectEventGraphicsInfo *graphicsInfo;
@@ -3368,19 +3503,19 @@ static u8 UpdateSpritePalette(const struct SpritePalette *spritePalette, struct 
 // Find and update based on template's paletteTag
 u8 UpdateSpritePaletteByTemplate(const struct SpriteTemplate *template, struct Sprite *sprite)
 {
-    u8 i = FindObjectEventPaletteIndexByTag(template->paletteTag);
-    if (i == 0xFF)
-        return i;
-    return UpdateSpritePalette(&sObjectEventSpritePalettes[i], sprite);
+    const struct SpritePalette *palette = FindObjectEventPaletteByTag(template->paletteTag);
+    if (palette == NULL)
+        return 0xFF;
+    return UpdateSpritePalette(palette, sprite);
 }
 
 // Set graphics *by info*
 static void ObjectEventSetGraphics(struct ObjectEvent *objectEvent, const struct ObjectEventGraphicsInfo *graphicsInfo)
 {
     struct Sprite *sprite = &gSprites[objectEvent->spriteId];
-    u32 i = FindObjectEventPaletteIndexByTag(graphicsInfo->paletteTag);
-    if (i != 0xFF)
-        UpdateSpritePalette(&sObjectEventSpritePalettes[i], sprite);
+    const struct SpritePalette *palette = FindObjectEventPaletteByTag(graphicsInfo->paletteTag);
+    if (palette != NULL)
+        UpdateSpritePalette(palette, sprite);
 
     // If frame size changes, we need to reallocate tiles.
     if (OW_LARGE_OW_SUPPORT && OW_GFX_COMPRESS != OGC_SMALL && graphicsInfo->images->size != sprite->images->size)
@@ -3424,11 +3559,11 @@ void ObjectEventTurn(struct ObjectEvent *objectEvent, enum Direction direction)
     }
 }
 
-void ObjectEventTurnByLocalIdAndMap(u8 localId, u8 mapNum, u8 mapGroup, enum Direction direction)
+void ObjectEventTurnByLocalIdAndMap(u8 localId, MapId mapId, enum Direction direction)
 {
     u8 objectEventId;
 
-    if (!TryGetObjectEventIdByLocalIdAndMap(localId, mapNum, mapGroup, &objectEventId))
+    if (!TryGetObjectEventIdByLocalIdAndMap(localId, mapId, &objectEventId))
         ObjectEventTurn(&gObjectEvents[objectEventId], direction);
 }
 
@@ -3489,19 +3624,33 @@ static void SetBerryTreeGraphics(struct ObjectEvent *objectEvent, struct Sprite 
     }
 }
 
-const struct ObjectEventGraphicsInfo *GetObjectEventGraphicsInfo(u16 graphicsId)
+const struct ObjectEventGraphicsInfo *GetObjectEventGraphicsInfo(u32 graphicsId)
 {
-    if (graphicsId >= OBJ_EVENT_GFX_VARS && graphicsId <= OBJ_EVENT_GFX_VAR_F)
-        graphicsId = VarGetObjectEventGraphicsId(graphicsId - OBJ_EVENT_GFX_VARS);
+    const struct ObjectEventGraphicsInfo *playerCharacter;
+
+    if (graphicsId >= OBJ_EVENT_GFX_VARS && graphicsId <= OBJ_EVENT_GFX_VAR_F
+     && !ADMG_TryReadObjectGraphicsVar(graphicsId - OBJ_EVENT_GFX_VARS, &graphicsId))
+        return gObjectEventGraphicsInfoPointers[OBJ_EVENT_GFX_NINJA_BOY];
 
     if (graphicsId == OBJ_EVENT_GFX_BARD)
         return gMauvilleOldManGraphicsInfoPointers[GetCurrentMauvilleOldMan()];
 
     if (graphicsId & OBJ_EVENT_MON)
-        return SpeciesToGraphicsInfo(graphicsId & OBJ_EVENT_MON_SPECIES_MASK, graphicsId & OBJ_EVENT_MON_SHINY, graphicsId & OBJ_EVENT_MON_FEMALE);
+    {
+        const struct ObjectEventGraphicsInfo *info = SpeciesToGraphicsInfo(graphicsId & OBJ_EVENT_MON_SPECIES_MASK, graphicsId & OBJ_EVENT_MON_SHINY, graphicsId & OBJ_EVENT_MON_FEMALE);
+        return info != NULL ? info : gObjectEventGraphicsInfoPointers[OBJ_EVENT_GFX_NINJA_BOY];
+    }
+
+    if (graphicsId >= FIRST_ADDED_OBJ_EVENT_GFX && graphicsId - FIRST_ADDED_OBJ_EVENT_GFX < RUNTIME_ADDED_OBJ_EVENT_GFX_COUNT
+     && gADMG_AddedObjectEventGraphics[graphicsId - FIRST_ADDED_OBJ_EVENT_GFX] != NULL)
+        return gADMG_AddedObjectEventGraphics[graphicsId - FIRST_ADDED_OBJ_EVENT_GFX];
 
     if (graphicsId >= NUM_OBJ_EVENT_GFX)
         graphicsId = OBJ_EVENT_GFX_NINJA_BOY;
+
+    playerCharacter = ADMG_GetPlayerCharacterGraphicsInfo(graphicsId);
+    if (playerCharacter != NULL)
+        return playerCharacter;
 
     return gObjectEventGraphicsInfoPointers[graphicsId];
 }
@@ -3509,22 +3658,26 @@ const struct ObjectEventGraphicsInfo *GetObjectEventGraphicsInfo(u16 graphicsId)
 static void SetObjectEventDynamicGraphicsId(struct ObjectEvent *objectEvent)
 {
     if (objectEvent->graphicsId >= OBJ_EVENT_GFX_VARS && objectEvent->graphicsId <= OBJ_EVENT_GFX_VAR_F)
-        objectEvent->graphicsId = VarGetObjectEventGraphicsId(objectEvent->graphicsId - OBJ_EVENT_GFX_VARS);
+    {
+        u32 graphicsId;
+        if (ADMG_TryReadObjectGraphicsVar(objectEvent->graphicsId - OBJ_EVENT_GFX_VARS, &graphicsId))
+            objectEvent->graphicsId = graphicsId;
+    }
 }
 
-void SetObjectInvisibility(u8 localId, u8 mapNum, u8 mapGroup, bool8 invisible)
+void SetObjectInvisibility(u8 localId, MapId mapId, bool8 invisible)
 {
     u8 objectEventId;
 
-    if (!TryGetObjectEventIdByLocalIdAndMap(localId, mapNum, mapGroup, &objectEventId))
+    if (!TryGetObjectEventIdByLocalIdAndMap(localId, mapId, &objectEventId))
         gObjectEvents[objectEventId].invisible = invisible;
 }
 
-void ObjectEventGetLocalIdAndMap(struct ObjectEvent *objectEvent, void *localId, void *mapNum, void *mapGroup)
+// Writes the object's local ID and its whole MapId into two field-effect arguments (s32 each).
+void ObjectEventGetLocalIdAndMap(struct ObjectEvent *objectEvent, void *localId, void *mapId)
 {
     *(u8 *)(localId) = objectEvent->localId;
-    *(u8 *)(mapNum) = objectEvent->mapNum;
-    *(u8 *)(mapGroup) = objectEvent->mapGroup;
+    *(MapId *)(mapId) = objectEvent->mapId;
 }
 
 void AllowObjectAtPosTriggerGroundEffects(s16 x, s16 y)
@@ -3540,13 +3693,13 @@ void AllowObjectAtPosTriggerGroundEffects(s16 x, s16 y)
     }
 }
 
-void SetObjectSubpriority(u8 localId, u8 mapNum, u8 mapGroup, u8 subpriority)
+void SetObjectSubpriority(u8 localId, MapId mapId, u8 subpriority)
 {
     u8 objectEventId;
     struct ObjectEvent *objectEvent;
     struct Sprite *sprite;
 
-    if (!TryGetObjectEventIdByLocalIdAndMap(localId, mapNum, mapGroup, &objectEventId))
+    if (!TryGetObjectEventIdByLocalIdAndMap(localId, mapId, &objectEventId))
     {
         objectEvent = &gObjectEvents[objectEventId];
         sprite = &gSprites[objectEvent->spriteId];
@@ -3555,12 +3708,12 @@ void SetObjectSubpriority(u8 localId, u8 mapNum, u8 mapGroup, u8 subpriority)
     }
 }
 
-void ResetObjectSubpriority(u8 localId, u8 mapNum, u8 mapGroup)
+void ResetObjectSubpriority(u8 localId, MapId mapId)
 {
     u8 objectEventId;
     struct ObjectEvent *objectEvent;
 
-    if (!TryGetObjectEventIdByLocalIdAndMap(localId, mapNum, mapGroup, &objectEventId))
+    if (!TryGetObjectEventIdByLocalIdAndMap(localId, mapId, &objectEventId))
     {
         objectEvent = &gObjectEvents[objectEventId];
         objectEvent->fixedPriority = FALSE;
@@ -3568,12 +3721,12 @@ void ResetObjectSubpriority(u8 localId, u8 mapNum, u8 mapGroup)
     }
 }
 
-void SetObjectEventSpritePosByLocalIdAndMap(u8 localId, u8 mapNum, u8 mapGroup, s16 x, s16 y)
+void SetObjectEventSpritePosByLocalIdAndMap(u8 localId, MapId mapId, s16 x, s16 y)
 {
     u8 objectEventId;
     struct Sprite *sprite;
 
-    if (!TryGetObjectEventIdByLocalIdAndMap(localId, mapNum, mapGroup, &objectEventId))
+    if (!TryGetObjectEventIdByLocalIdAndMap(localId, mapId, &objectEventId))
     {
         sprite = &gSprites[gObjectEvents[objectEventId].spriteId];
         sprite->x2 = x;
@@ -3589,16 +3742,20 @@ void FreeAndReserveObjectSpritePalettes(void)
 
 u8 LoadObjectEventPalette(u16 paletteTag)
 {
-    u16 i = FindObjectEventPaletteIndexByTag(paletteTag);
-    if (i == 0xFF)
-        return i;
-    return LoadSpritePaletteIfTagExists(&sObjectEventSpritePalettes[i]);
+    const struct SpritePalette *palette = FindObjectEventPaletteByTag(paletteTag);
+    if (palette == NULL)
+        return 0xFF;
+    return LoadSpritePaletteIfTagExists(palette);
 }
 
 u8 LoadObjectEventPaletteCopy(u16 originalTag, u16 copyTag)
 {
-    u32 i = FindObjectEventPaletteIndexByTag(originalTag);
-    const struct SpritePalette palette = {sObjectEventSpritePalettes[i].data, copyTag};
+    const struct SpritePalette *original = FindObjectEventPaletteByTag(originalTag);
+    struct SpritePalette palette;
+    if (original == NULL)
+        return 0xFF;
+    palette.data = original->data;
+    palette.tag = copyTag;
     return LoadSpritePalette(&palette);
 }
 
@@ -3652,10 +3809,11 @@ static u8 LoadSpritePaletteIfTagExists(const struct SpritePalette *spritePalette
 
 void PatchObjectPalette(u16 paletteTag, u8 paletteSlot)
 {
-    // paletteTag is assumed to exist in sObjectEventSpritePalettes
-    u8 paletteIndex = FindObjectEventPaletteIndexByTag(paletteTag);
+    // Look in both palette tables; leave the slot alone if the tag is unavailable
+    const struct SpritePalette *palette = FindObjectEventPaletteByTag(paletteTag);
 
-    LoadPalette(sObjectEventSpritePalettes[paletteIndex].data, OBJ_PLTT_ID(paletteSlot), PLTT_SIZE_4BPP);
+    if (palette != NULL)
+        LoadPalette(palette->data, OBJ_PLTT_ID(paletteSlot), PLTT_SIZE_4BPP);
 }
 
 void PatchObjectPaletteRange(const u16 *paletteTags, u8 minSlot, u8 maxSlot)
@@ -3678,6 +3836,21 @@ static u8 FindObjectEventPaletteIndexByTag(u16 tag)
             return i;
     }
     return 0xFF;
+}
+
+// Look up a built-in or added object palette by tag; return NULL if neither has it
+static const struct SpritePalette *FindObjectEventPaletteByTag(u16 tag)
+{
+    u32 i = FindObjectEventPaletteIndexByTag(tag);
+
+    if (i != 0xFF)
+        return &sObjectEventSpritePalettes[i];
+    if (tag >= FIRST_ADDED_OBJ_EVENT_PAL_TAG && tag - FIRST_ADDED_OBJ_EVENT_PAL_TAG < RUNTIME_ADDED_OBJ_EVENT_PALS_COUNT
+     && gADMG_AddedObjectEventPalettes[tag - FIRST_ADDED_OBJ_EVENT_PAL_TAG].data != NULL)
+        return &gADMG_AddedObjectEventPalettes[tag - FIRST_ADDED_OBJ_EVENT_PAL_TAG];
+    if (tag == OBJ_EVENT_PAL_TAG_PLAYER_CHARACTER)
+        return ADMG_GetPlayerCharacterPalette();
+    return NULL;
 }
 
 static void UNUSED IncrementObjectEventCoords(struct ObjectEvent *objectEvent, s16 x, s16 y)
@@ -3722,10 +3895,10 @@ void MoveObjectEventToMapCoords(struct ObjectEvent *objectEvent, s16 x, s16 y)
         CameraObjectReset();
 }
 
-void TryMoveObjectEventToMapCoords(u8 localId, u8 mapNum, u8 mapGroup, s16 x, s16 y)
+void TryMoveObjectEventToMapCoords(u8 localId, MapId mapId, s16 x, s16 y)
 {
     u8 objectEventId;
-    if (!TryGetObjectEventIdByLocalIdAndMap(localId, mapNum, mapGroup, &objectEventId))
+    if (!TryGetObjectEventIdByLocalIdAndMap(localId, mapId, &objectEventId))
     {
         x += MAP_OFFSET;
         y += MAP_OFFSET;
@@ -3956,37 +4129,48 @@ void SetObjectEventDirection(struct ObjectEvent *objectEvent, enum Direction dir
     objectEvent->movementDirection = direction;
 }
 
-static const u8 *GetObjectEventScriptPointerByLocalIdAndMap(u8 localId, u8 mapNum, u8 mapGroup)
+static const u8 *GetObjectEventScriptPointerByLocalIdAndMap(u8 localId, MapId mapId)
 {
-    return GetObjectEventTemplateByLocalIdAndMap(localId, mapNum, mapGroup)->script;
+    const struct ObjectEventTemplate *template = GetObjectEventTemplateByLocalIdAndMap(localId, mapId);
+    if (template == NULL)
+    {
+        ADMG_StateAccessRejected(localId, __func__);
+        return NULL;
+    }
+    return template->script;
 }
 
 const u8 *GetObjectEventScriptPointerByObjectEventId(u8 objectEventId)
 {
-    return GetObjectEventScriptPointerByLocalIdAndMap(gObjectEvents[objectEventId].localId, gObjectEvents[objectEventId].mapNum, gObjectEvents[objectEventId].mapGroup);
+    if (objectEventId >= OBJECT_EVENTS_COUNT)
+    {
+        ADMG_StateAccessRejected(objectEventId, __func__);
+        return NULL;
+    }
+    return GetObjectEventScriptPointerByLocalIdAndMap(gObjectEvents[objectEventId].localId, gObjectEvents[objectEventId].mapId);
 }
 
-u16 GetObjectEventFlagIdByLocalIdAndMap(u8 localId, u8 mapNum, u8 mapGroup)
+u16 GetObjectEventFlagIdByLocalIdAndMap(u8 localId, MapId mapId)
 {
-    const struct ObjectEventTemplate *obj = GetObjectEventTemplateByLocalIdAndMap(localId, mapNum, mapGroup);
-#ifdef UBFIX
-    // BUG: The function may return NULL, and attempting to read from NULL may freeze the game using modern compilers.
+    const struct ObjectEventTemplate *obj = GetObjectEventTemplateByLocalIdAndMap(localId, mapId);
     if (obj == NULL)
+    {
+        ADMG_StateAccessRejected(localId, __func__);
         return 0;
-#endif // UBFIX
+    }
     return obj->flagId;
 }
 
 static u16 GetObjectEventFlagIdByObjectEventId(u8 objectEventId)
 {
-    return GetObjectEventFlagIdByLocalIdAndMap(gObjectEvents[objectEventId].localId, gObjectEvents[objectEventId].mapNum, gObjectEvents[objectEventId].mapGroup);
+    return GetObjectEventFlagIdByLocalIdAndMap(gObjectEvents[objectEventId].localId, gObjectEvents[objectEventId].mapId);
 }
 
-static u8 UNUSED GetObjectTrainerTypeByLocalIdAndMap(u8 localId, u8 mapNum, u8 mapGroup)
+static u8 UNUSED GetObjectTrainerTypeByLocalIdAndMap(u8 localId, MapId mapId)
 {
     u8 objectEventId;
 
-    if (TryGetObjectEventIdByLocalIdAndMap(localId, mapNum, mapGroup, &objectEventId))
+    if (TryGetObjectEventIdByLocalIdAndMap(localId, mapId, &objectEventId))
         return 0xFF;
 
     return gObjectEvents[objectEventId].trainerType;
@@ -4002,20 +4186,32 @@ u8 GetObjectEventBerryTreeId(u8 objectEventId)
     return gObjectEvents[objectEventId].trainerRange_berryTreeId;
 }
 
-const struct ObjectEventTemplate *GetObjectEventTemplateByLocalIdAndMap(u8 localId, u8 mapNum, u8 mapGroup)
+const struct ObjectEventTemplate *GetObjectEventTemplateByLocalIdAndMap(u8 localId, MapId mapId)
 {
     const struct ObjectEventTemplate *templates;
     const struct MapHeader *mapHeader;
     u8 count;
 
-    if (gSaveBlock1Ptr->location.mapNum == mapNum && gSaveBlock1Ptr->location.mapGroup == mapGroup)
+    if (!ADMG_IsMapIdValid(mapId))
+        return NULL;
+    if (gSaveBlock1Ptr != NULL && gSaveBlock1Ptr->location.mapId == mapId)
     {
+        if (gMapHeader.events == NULL || gMapHeader.events->objectEventCount > ARRAY_COUNT(gSaveBlock1Ptr->objectEventTemplates))
+        {
+            ADMG_StateAccessRejected(localId, __func__);
+            return NULL;
+        }
         templates = gSaveBlock1Ptr->objectEventTemplates;
         count = gMapHeader.events->objectEventCount;
     }
     else
     {
-        mapHeader = Overworld_GetMapHeaderByGroupAndId(mapGroup, mapNum);
+        mapHeader = GetMapHeader(mapId);
+        if (mapHeader == NULL || mapHeader->events == NULL)
+        {
+            ADMG_StateAccessRejected(localId, __func__);
+            return NULL;
+        }
         templates = mapHeader->events->objectEvents;
         count = mapHeader->events->objectEventCount;
     }
@@ -4024,6 +4220,11 @@ const struct ObjectEventTemplate *GetObjectEventTemplateByLocalIdAndMap(u8 local
 
 const struct ObjectEventTemplate *FindObjectEventTemplateByLocalId(u8 localId, const struct ObjectEventTemplate *templates, u8 count)
 {
+    if (templates == NULL && count != 0)
+    {
+        ADMG_StateAccessRejected(localId, __func__);
+        return NULL;
+    }
     u8 i;
 
     for (i = 0; i < count; i++)
@@ -4038,8 +4239,7 @@ struct ObjectEventTemplate *GetBaseTemplateForObjectEvent(const struct ObjectEve
 {
     int i;
 
-    if (objectEvent->mapNum != gSaveBlock1Ptr->location.mapNum
-     || objectEvent->mapGroup != gSaveBlock1Ptr->location.mapGroup)
+    if (objectEvent->mapId != gSaveBlock1Ptr->location.mapId)
         return NULL;
 
     for (i = 0; i < OBJECT_EVENT_TEMPLATES_COUNT; i++)
@@ -4080,17 +4280,17 @@ void TryOverrideTemplateCoordsForObjectEvent(const struct ObjectEvent *objectEve
         objectEventTemplate->movementType = movementType;
 }
 
-void TryOverrideObjectEventTemplateCoords(u8 localId, u8 mapNum, u8 mapGroup)
+void TryOverrideObjectEventTemplateCoords(u8 localId, MapId mapId)
 {
     u8 objectEventId;
-    if (!TryGetObjectEventIdByLocalIdAndMap(localId, mapNum, mapGroup, &objectEventId))
+    if (!TryGetObjectEventIdByLocalIdAndMap(localId, mapId, &objectEventId))
         OverrideTemplateCoordsForObjectEvent(&gObjectEvents[objectEventId]);
 }
 
-void OverrideSecretBaseDecorationSpriteScript(u8 localId, u8 mapNum, u8 mapGroup, u8 decorationCategory)
+void OverrideSecretBaseDecorationSpriteScript(u8 localId, MapId mapId, u8 decorationCategory)
 {
     u8 objectEventId;
-    if (!TryGetObjectEventIdByLocalIdAndMap(localId, mapNum, mapGroup, &objectEventId))
+    if (!TryGetObjectEventIdByLocalIdAndMap(localId, mapId, &objectEventId))
     {
         switch (decorationCategory)
         {
@@ -6364,7 +6564,7 @@ void MovementType_TreeDisguise(struct Sprite *sprite)
     objectEvent = &gObjectEvents[sprite->sObjEventId];
     if (objectEvent->directionSequenceIndex == 0 || (objectEvent->directionSequenceIndex == 1 && !sprite->data[7]))
     {
-        ObjectEventGetLocalIdAndMap(objectEvent, &gFieldEffectArguments[0], &gFieldEffectArguments[1], &gFieldEffectArguments[2]);
+        ObjectEventGetLocalIdAndMap(objectEvent, &gFieldEffectArguments[0], &gFieldEffectArguments[1]);
         objectEvent->fieldEffectSpriteId = FieldEffectStart(FLDEFF_TREE_DISGUISE);
         objectEvent->directionSequenceIndex = 1;
         sprite->data[7]++;
@@ -6385,7 +6585,7 @@ void MovementType_MountainDisguise(struct Sprite *sprite)
     objectEvent = &gObjectEvents[sprite->sObjEventId];
     if (objectEvent->directionSequenceIndex == 0 || (objectEvent->directionSequenceIndex == 1 && !sprite->data[7]))
     {
-        ObjectEventGetLocalIdAndMap(objectEvent, &gFieldEffectArguments[0], &gFieldEffectArguments[1], &gFieldEffectArguments[2]);
+        ObjectEventGetLocalIdAndMap(objectEvent, &gFieldEffectArguments[0], &gFieldEffectArguments[1]);
         objectEvent->fieldEffectSpriteId = FieldEffectStart(FLDEFF_MOUNTAIN_DISGUISE);
         objectEvent->directionSequenceIndex = 1;
         sprite->data[7]++;
@@ -6650,16 +6850,14 @@ enum Direction GetDirectionToFace(s16 x, s16 y, s16 targetX, s16 targetY)
 void GetDirectionToFaceScript(struct ScriptContext *ctx)
 {
     u32 varId = ScriptReadHalfword(ctx);
+    u32 *var = ADMG_SCRIPT_POINTER(ctx, varId);
     u8 sourceId = GetObjectEventIdByLocalId(ScriptReadByte(ctx));
     u8 targetId = GetObjectEventIdByLocalId(ScriptReadByte(ctx));
 
     Script_RequestEffects(SCREFF_V1);
     Script_RequestWriteVar(varId);
 
-    u16 *var = GetVarPointer(varId);
 
-    if (var == NULL)
-        return;
     if (sourceId >= OBJECT_EVENTS_COUNT || targetId >= OBJECT_EVENTS_COUNT)
         *var = DIR_NONE;
     else
@@ -6674,16 +6872,14 @@ void GetDirectionToFaceScript(struct ScriptContext *ctx)
 void IsFollowerFieldMoveUser(struct ScriptContext *ctx)
 {
     u32 varId = ScriptReadHalfword(ctx);
+    u32 *var = ADMG_SCRIPT_POINTER(ctx, varId);
 
     Script_RequestEffects(SCREFF_V1);
     Script_RequestWriteVar(varId);
 
-    u16 *var = GetVarPointer(varId);
     u16 userIndex = gFieldEffectArguments[0]; // field move user index
     struct Pokemon *follower = GetFirstLiveMon();
     struct ObjectEvent *obj = GetFollowerObject();
-    if (var == NULL)
-        return;
     *var = FALSE;
     if (follower && obj && !obj->invisible)
     {
@@ -6694,6 +6890,12 @@ void IsFollowerFieldMoveUser(struct ScriptContext *ctx)
 
 void SetTrainerMovementType(struct ObjectEvent *objectEvent, u8 movementType)
 {
+    if (objectEvent != NULL && objectEvent->spriteId < MAX_SPRITES
+     && gSprites[objectEvent->spriteId].anims == gADMG_NativeRematchAnimations
+     && !ADMG_IsNativeRematchMovement(movementType)
+     && !ADMG_TryRestoreNativeRematchSprite(objectEvent, &gSprites[objectEvent->spriteId]))
+        return;
+
     objectEvent->movementType = movementType;
     objectEvent->directionSequenceIndex = 0;
     objectEvent->playerCopyableMovement = 0;
@@ -6814,10 +7016,8 @@ enum Collision GetCollisionAtCoords(struct ObjectEvent *objectEvent, s16 x, s16 
     u8 nextBehavior = MapGridGetMetatileBehaviorAt(x, y);
     enum Collision collision;
 
-    #if OW_FLAG_NO_COLLISION != 0
-    if (FlagGet(OW_FLAG_NO_COLLISION))
+    if (FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_OW_FLAG_NO_COLLISION)))
         return COLLISION_NONE;
-    #endif
 
     objectEvent->directionOverwrite = DIR_NONE;
 
@@ -6959,22 +7159,22 @@ static bool8 DoesObjectCollideWithObjectAt(struct ObjectEvent *objectEvent, s16 
     return (GetObjectObjectCollidesWith(objectEvent, x, y, FALSE) < OBJECT_EVENTS_COUNT);
 }
 
-bool8 IsBerryTreeSparkling(u8 localId, u8 mapNum, u8 mapGroup)
+bool8 IsBerryTreeSparkling(u8 localId, MapId mapId)
 {
     u8 objectEventId;
 
-    if (!TryGetObjectEventIdByLocalIdAndMap(localId, mapNum, mapGroup, &objectEventId)
+    if (!TryGetObjectEventIdByLocalIdAndMap(localId, mapId, &objectEventId)
         && gSprites[gObjectEvents[objectEventId].spriteId].sBerryTreeFlags & BERRY_FLAG_SPARKLING)
         return TRUE;
 
     return FALSE;
 }
 
-void SetBerryTreeJustPicked(u8 localId, u8 mapNum, u8 mapGroup)
+void SetBerryTreeJustPicked(u8 localId, MapId mapId)
 {
     u8 objectEventId;
 
-    if (!TryGetObjectEventIdByLocalIdAndMap(localId, mapNum, mapGroup, &objectEventId))
+    if (!TryGetObjectEventIdByLocalIdAndMap(localId, mapId, &objectEventId))
         gSprites[gObjectEvents[objectEventId].spriteId].sBerryTreeFlags |= BERRY_FLAG_JUST_PICKED;
 }
 
@@ -8074,7 +8274,7 @@ static u8 LoadFillColorPalette(u16 color, u16 paletteTag, struct Sprite *sprite)
 
 static void ObjectEventSetPokeballGfx(struct ObjectEvent *objEvent)
 {
-    #if OW_FOLLOWERS_POKEBALLS
+    #if ADMG_DEFAULT_OW_FOLLOWERS_POKEBALLS
     enum PokeBall ball = BALL_POKE;
     if (objEvent->localId == OBJ_EVENT_ID_FOLLOWER)
     {
@@ -8085,16 +8285,16 @@ static void ObjectEventSetPokeballGfx(struct ObjectEvent *objEvent)
             ball = BALL_STRANGE;
     }
 
-    if (ball != BALL_POKE && ball < POKEBALL_COUNT)
+    if (OW_FOLLOWERS_POKEBALLS && ball != BALL_POKE && IsBallIdValid(ball))
     {
-        const struct ObjectEventGraphicsInfo *info = &gPokeballGraphics[ball];
-        if (info->tileTag == TAG_NONE)
+        const struct ObjectEventGraphicsInfo *info = GetBallFollowerGraphics(ball);
+        if (info != NULL && info->tileTag == TAG_NONE)
         {
             ObjectEventSetGraphics(objEvent, info);
             return;
         }
     }
-    #endif //OW_FOLLOWERS_POKEBALLS
+    #endif //ADMG_DEFAULT_OW_FOLLOWERS_POKEBALLS
     ObjectEventSetGraphicsId(objEvent, OBJ_EVENT_GFX_POKE_BALL);
 }
 
@@ -8751,7 +8951,7 @@ bool8 MovementAction_FacePlayer_Step0(struct ObjectEvent *objectEvent, struct Sp
 {
     u8 playerObjectId;
 
-    if (!TryGetObjectEventIdByLocalIdAndMap(LOCALID_PLAYER, 0, 0, &playerObjectId))
+    if (!TryGetObjectEventIdByLocalIdAndMap(LOCALID_PLAYER, 0, &playerObjectId))
         FaceDirection(objectEvent, sprite, GetDirectionToFace(objectEvent->currentCoords.x,
                                                               objectEvent->currentCoords.y,
                                                               gObjectEvents[playerObjectId].currentCoords.x,
@@ -8764,7 +8964,7 @@ bool8 MovementAction_FaceAwayPlayer_Step0(struct ObjectEvent *objectEvent, struc
 {
     u8 playerObjectId;
 
-    if (!TryGetObjectEventIdByLocalIdAndMap(LOCALID_PLAYER, 0, 0, &playerObjectId))
+    if (!TryGetObjectEventIdByLocalIdAndMap(LOCALID_PLAYER, 0, &playerObjectId))
         FaceDirection(objectEvent, sprite, GetOppositeDirection(GetDirectionToFace(objectEvent->currentCoords.x,
                                                                                    objectEvent->currentCoords.y,
                                                                                    gObjectEvents[playerObjectId].currentCoords.x,
@@ -9047,7 +9247,7 @@ bool8 MovementAction_SetVisible_Step0(struct ObjectEvent *objectEvent, struct Sp
 
 bool8 MovementAction_EmoteExclamationMark_Step0(struct ObjectEvent *objectEvent, struct Sprite *sprite)
 {
-    ObjectEventGetLocalIdAndMap(objectEvent, &gFieldEffectArguments[0], &gFieldEffectArguments[1], &gFieldEffectArguments[2]);
+    ObjectEventGetLocalIdAndMap(objectEvent, &gFieldEffectArguments[0], &gFieldEffectArguments[1]);
     FieldEffectStart(FLDEFF_EXCLAMATION_MARK_ICON);
     sprite->sActionFuncId = 1;
     return TRUE;
@@ -9055,7 +9255,7 @@ bool8 MovementAction_EmoteExclamationMark_Step0(struct ObjectEvent *objectEvent,
 
 bool8 MovementAction_EmoteQuestionMark_Step0(struct ObjectEvent *objectEvent, struct Sprite *sprite)
 {
-    ObjectEventGetLocalIdAndMap(objectEvent, &gFieldEffectArguments[0], &gFieldEffectArguments[1], &gFieldEffectArguments[2]);
+    ObjectEventGetLocalIdAndMap(objectEvent, &gFieldEffectArguments[0], &gFieldEffectArguments[1]);
     gFieldEffectArguments[7] = -1;
     FieldEffectStart(FLDEFF_QUESTION_MARK_ICON);
     sprite->sActionFuncId = 1;
@@ -9064,7 +9264,7 @@ bool8 MovementAction_EmoteQuestionMark_Step0(struct ObjectEvent *objectEvent, st
 
 bool8 MovementAction_EmoteHeart_Step0(struct ObjectEvent *objectEvent, struct Sprite *sprite)
 {
-    ObjectEventGetLocalIdAndMap(objectEvent, &gFieldEffectArguments[0], &gFieldEffectArguments[1], &gFieldEffectArguments[2]);
+    ObjectEventGetLocalIdAndMap(objectEvent, &gFieldEffectArguments[0], &gFieldEffectArguments[1]);
     FieldEffectStart(FLDEFF_HEART_ICON);
     sprite->sActionFuncId = 1;
     return TRUE;
@@ -10434,11 +10634,17 @@ bool8 AreElevationsCompatible(u8 a, u8 b)
 
 void ScriptFaceEachOther(struct ScriptContext *ctx)
 {
-    u32 localIdOne = VarGet(ScriptReadHalfword(ctx));
-    u32 localIdTwo = VarGet(ScriptReadHalfword(ctx));
-    struct ObjectEvent *objectOne = &gObjectEvents[GetObjectEventIdByLocalId(localIdOne)];
-    struct ObjectEvent *objectTwo = &gObjectEvents[GetObjectEventIdByLocalId(localIdTwo)];
-
+    u32 localIdOne = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx));
+    u32 localIdTwo = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx));
+    ADMG_SCRIPT_REQUIRE_INDEX(ctx, localIdOne, 256);
+    ADMG_SCRIPT_REQUIRE_INDEX(ctx, localIdTwo, 256);
+    u32 objectIdOne = GetObjectEventIdByLocalId(localIdOne);
+    u32 objectIdTwo = GetObjectEventIdByLocalId(localIdTwo);
+    ADMG_SCRIPT_REQUIRE_INDEX(ctx, objectIdOne, OBJECT_EVENTS_COUNT);
+    ADMG_SCRIPT_REQUIRE_INDEX(ctx, objectIdTwo, OBJECT_EVENTS_COUNT);
+    struct ObjectEvent *objectOne = &gObjectEvents[objectIdOne];
+    struct ObjectEvent *objectTwo = &gObjectEvents[objectIdTwo];
+    
     Script_RequestEffects(SCREFF_V1 | SCREFF_HARDWARE);
 
     ObjectEventsTurnToEachOther(objectOne, objectTwo);
@@ -10469,9 +10675,9 @@ void GroundEffect_SpawnOnTallGrass(struct ObjectEvent *objEvent, struct Sprite *
     gFieldEffectArguments[1] = objEvent->currentCoords.y;
     gFieldEffectArguments[2] = objEvent->previousElevation;
     gFieldEffectArguments[3] = 2; // priority
-    gFieldEffectArguments[4] = objEvent->localId << 8 | objEvent->mapNum;
-    gFieldEffectArguments[5] = objEvent->mapGroup;
-    gFieldEffectArguments[6] = (u8)gSaveBlock1Ptr->location.mapNum << 8 | (u8)gSaveBlock1Ptr->location.mapGroup;
+    gFieldEffectArguments[4] = objEvent->localId;
+    gFieldEffectArguments[5] = objEvent->mapId;
+    gFieldEffectArguments[6] = gSaveBlock1Ptr->location.mapId;
     gFieldEffectArguments[7] = TRUE; // skip to end of anim
     FieldEffectStart(FLDEFF_TALL_GRASS);
 }
@@ -10482,9 +10688,9 @@ void GroundEffect_StepOnTallGrass(struct ObjectEvent *objEvent, struct Sprite *s
     gFieldEffectArguments[1] = objEvent->currentCoords.y;
     gFieldEffectArguments[2] = objEvent->previousElevation;
     gFieldEffectArguments[3] = 2; // priority
-    gFieldEffectArguments[4] = objEvent->localId << 8 | objEvent->mapNum;
-    gFieldEffectArguments[5] = objEvent->mapGroup;
-    gFieldEffectArguments[6] = (u8)gSaveBlock1Ptr->location.mapNum << 8 | (u8)gSaveBlock1Ptr->location.mapGroup;
+    gFieldEffectArguments[4] = objEvent->localId;
+    gFieldEffectArguments[5] = objEvent->mapId;
+    gFieldEffectArguments[6] = gSaveBlock1Ptr->location.mapId;
     gFieldEffectArguments[7] = FALSE; // don't skip to end of anim
     FieldEffectStart(FLDEFF_TALL_GRASS);
 }
@@ -10495,9 +10701,9 @@ void GroundEffect_SpawnOnLongGrass(struct ObjectEvent *objEvent, struct Sprite *
     gFieldEffectArguments[1] = objEvent->currentCoords.y;
     gFieldEffectArguments[2] = objEvent->previousElevation;
     gFieldEffectArguments[3] = 2;
-    gFieldEffectArguments[4] = objEvent->localId << 8 | objEvent->mapNum;
-    gFieldEffectArguments[5] = objEvent->mapGroup;
-    gFieldEffectArguments[6] = (u8)gSaveBlock1Ptr->location.mapNum << 8 | (u8)gSaveBlock1Ptr->location.mapGroup;
+    gFieldEffectArguments[4] = objEvent->localId;
+    gFieldEffectArguments[5] = objEvent->mapId;
+    gFieldEffectArguments[6] = gSaveBlock1Ptr->location.mapId;
     gFieldEffectArguments[7] = 1;
     FieldEffectStart(FLDEFF_LONG_GRASS);
 }
@@ -10508,9 +10714,9 @@ void GroundEffect_StepOnLongGrass(struct ObjectEvent *objEvent, struct Sprite *s
     gFieldEffectArguments[1] = objEvent->currentCoords.y;
     gFieldEffectArguments[2] = objEvent->previousElevation;
     gFieldEffectArguments[3] = 2;
-    gFieldEffectArguments[4] = (objEvent->localId << 8) | objEvent->mapNum;
-    gFieldEffectArguments[5] = objEvent->mapGroup;
-    gFieldEffectArguments[6] = (u8)gSaveBlock1Ptr->location.mapNum << 8 | (u8)gSaveBlock1Ptr->location.mapGroup;
+    gFieldEffectArguments[4] = objEvent->localId;
+    gFieldEffectArguments[5] = objEvent->mapId;
+    gFieldEffectArguments[6] = gSaveBlock1Ptr->location.mapId;
     gFieldEffectArguments[7] = 0;
     FieldEffectStart(FLDEFF_LONG_GRASS);
 }
@@ -10711,8 +10917,7 @@ void GroundEffect_JumpOnTallGrass(struct ObjectEvent *objEvent, struct Sprite *s
 
     spriteId = FindTallGrassFieldEffectSpriteId(
         objEvent->localId,
-        objEvent->mapNum,
-        objEvent->mapGroup,
+        objEvent->mapId,
         objEvent->currentCoords.x,
         objEvent->currentCoords.y);
 
@@ -11441,9 +11646,9 @@ void SetVirtualObjectGraphics(u8 virtualObjId, u16 graphicsId)
         struct Sprite *sprite = &gSprites[spriteId];
         const struct ObjectEventGraphicsInfo *graphicsInfo = GetObjectEventGraphicsInfo(graphicsId);
         u16 tileNum = sprite->oam.tileNum;
-        u8 i = FindObjectEventPaletteIndexByTag(graphicsInfo->paletteTag);
-        if (i != 0xFF)
-            UpdateSpritePalette(&sObjectEventSpritePalettes[i], sprite);
+        const struct SpritePalette *palette = FindObjectEventPaletteByTag(graphicsInfo->paletteTag);
+        if (palette != NULL)
+            UpdateSpritePalette(palette, sprite);
 
         sprite->oam = *graphicsInfo->oam;
         sprite->oam.tileNum = tileNum;
@@ -11569,7 +11774,7 @@ bool32 IsVirtualObjectAnimating(u8 virtualObjId)
 
 u32 StartFieldEffectForObjectEvent(u8 fieldEffectId, struct ObjectEvent *objectEvent)
 {
-    ObjectEventGetLocalIdAndMap(objectEvent, &gFieldEffectArguments[0], &gFieldEffectArguments[1], &gFieldEffectArguments[2]);
+    ObjectEventGetLocalIdAndMap(objectEvent, &gFieldEffectArguments[0], &gFieldEffectArguments[1]);
     return FieldEffectStart(fieldEffectId);
 }
 
@@ -11790,7 +11995,7 @@ u8 MovementAction_Fly_Finish(struct ObjectEvent *objectEvent, struct Sprite *spr
 
 bool8 MovementAction_EmoteX_Step0(struct ObjectEvent *objectEvent, struct Sprite *sprite)
 {
-    ObjectEventGetLocalIdAndMap(objectEvent, &gFieldEffectArguments[0], &gFieldEffectArguments[1], &gFieldEffectArguments[2]);
+    ObjectEventGetLocalIdAndMap(objectEvent, &gFieldEffectArguments[0], &gFieldEffectArguments[1]);
     FieldEffectStart(FLDEFF_X_ICON);
     sprite->sActionFuncId = 1;
     return TRUE;
@@ -11798,7 +12003,7 @@ bool8 MovementAction_EmoteX_Step0(struct ObjectEvent *objectEvent, struct Sprite
 
 bool8 MovementAction_EmoteDoubleExclamationMark_Step0(struct ObjectEvent *objectEvent, struct Sprite *sprite)
 {
-    ObjectEventGetLocalIdAndMap(objectEvent, &gFieldEffectArguments[0], &gFieldEffectArguments[1], &gFieldEffectArguments[2]);
+    ObjectEventGetLocalIdAndMap(objectEvent, &gFieldEffectArguments[0], &gFieldEffectArguments[1]);
     FieldEffectStart(FLDEFF_DOUBLE_EXCL_MARK_ICON);
     sprite->sActionFuncId = 1;
     return TRUE;
@@ -11813,6 +12018,15 @@ void GetDaycareGraphics(struct ScriptContext *ctx)
     bool32 shiny;
     bool32 female;
     s32 i;
+
+    ADMG_SCRIPT_REQUIRE_BACKING(ctx, gSaveBlock1Ptr);
+    for (i = 0; i < 2; ++i)
+    {
+        if (varGfx[i] != 0)
+            (void)ADMG_SCRIPT_POINTER(ctx, varGfx[i]);
+        if (varForm[i] != 0)
+            (void)ADMG_SCRIPT_POINTER(ctx, varForm[i]);
+    }
 
     Script_RequestEffects(SCREFF_V1);
     Script_RequestWriteVar(varGfx[0]);
@@ -12353,7 +12567,7 @@ bool8 MovementType_OverworldWildEncounter_FleePlayer_Step8(struct ObjectEvent *o
 
 bool8 MovementType_OverworldWildEncounter_FleePlayer_Step10(struct ObjectEvent *objectEvent, struct Sprite *sprite)
 {
-    if (WE_OWE_FLEE_DESPAWN && sCollisionTimer >= OWE_FLEE_COLLISION_TIME && CanRemoveObjectForOWEMovement(objectEvent))
+    if (ADMG_GetFeatureSetting(ADMG_SETTING_OWE_FLEE_DESPAWN) && sCollisionTimer >= OWE_FLEE_COLLISION_TIME && CanRemoveObjectForOWEMovement(objectEvent))
     {
         RemoveObjectEvent(objectEvent);
         return FALSE;
@@ -12563,3 +12777,176 @@ bool8 MovementType_OverworldWildEncounter_Despawn_Step11(struct ObjectEvent *obj
 }
 
 #undef sDespawnTimer
+
+/* Original native readiness movements; existing Expansion movement IDs remain unchanged. */
+static bool8 NativeRematchCanStart(struct ObjectEvent *object, struct Sprite *sprite)
+{
+    const struct ADMG_NativeRematchGraphics *graphics;
+    u16 graphicsId;
+    if (!ADMG_IsNativeRematchSpritePair(object, sprite))
+        return FALSE;
+    graphicsId = object->graphicsId;
+    if (!ADMG_TryGetNativeRematchGraphics(graphicsId, &graphics))
+        return FALSE;
+    return ADMG_IsNativeRematchSpritePair(object, sprite) && object->graphicsId == graphicsId;
+}
+static bool8 NativeRematchActionIsCurrent(struct ObjectEvent *object, struct Sprite *sprite, u8 action)
+{
+    if (!ADMG_IsNativeRematchSpritePair(object, sprite)
+     || object->movementActionId != action || sprite->data[2] < 0 || sprite->data[2] > 1)
+    {
+        ADMG_StateAccessRejected(action, __func__);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+void MovementType_RaiseHandAndStop(struct Sprite *sprite)
+{
+    struct ObjectEvent *object;
+    if (ADMG_TryGetNativeRematchObjectForSprite(sprite, &object))
+        UpdateObjectEventCurrentMovement(object, sprite, MovementType_RaiseHandAndStop_Callback);
+}
+
+void MovementType_RaiseHandAndJump(struct Sprite *sprite)
+{
+    struct ObjectEvent *object;
+    if (ADMG_TryGetNativeRematchObjectForSprite(sprite, &object))
+        UpdateObjectEventCurrentMovement(object, sprite, MovementType_RaiseHandAndJump_Callback);
+}
+
+void MovementType_RaiseHandAndSwim(struct Sprite *sprite)
+{
+    struct ObjectEvent *object;
+    if (ADMG_TryGetNativeRematchObjectForSprite(sprite, &object))
+        UpdateObjectEventCurrentMovement(object, sprite, MovementType_RaiseHandAndSwim_Callback);
+}
+
+static u8 MovementType_RaiseHandAndStop_Callback(struct ObjectEvent *object, struct Sprite *sprite)
+{
+    if (!ADMG_IsNativeRematchSpritePair(object, sprite)) return FALSE;
+    if (sprite->data[1] < 0 || sprite->data[1] >= ARRAY_COUNT(gMovementTypeFuncs_RaiseHandAndStop))
+    { ADMG_StateAccessRejected((u32)sprite->data[1], __func__); return FALSE; }
+    return gMovementTypeFuncs_RaiseHandAndStop[sprite->data[1]](object, sprite);
+}
+static u8 MovementType_RaiseHandAndJump_Callback(struct ObjectEvent *object, struct Sprite *sprite)
+{
+    if (!ADMG_IsNativeRematchSpritePair(object, sprite)) return FALSE;
+    if (sprite->data[1] < 0 || sprite->data[1] >= ARRAY_COUNT(gMovementTypeFuncs_RaiseHandAndJump))
+    { ADMG_StateAccessRejected((u32)sprite->data[1], __func__); return FALSE; }
+    return gMovementTypeFuncs_RaiseHandAndJump[sprite->data[1]](object, sprite);
+}
+static u8 MovementType_RaiseHandAndSwim_Callback(struct ObjectEvent *object, struct Sprite *sprite)
+{
+    if (!ADMG_IsNativeRematchSpritePair(object, sprite)) return FALSE;
+    if (sprite->data[1] < 0 || sprite->data[1] >= ARRAY_COUNT(gMovementTypeFuncs_RaiseHandAndSwim))
+    { ADMG_StateAccessRejected((u32)sprite->data[1], __func__); return FALSE; }
+    return gMovementTypeFuncs_RaiseHandAndSwim[sprite->data[1]](object, sprite);
+}
+
+u8 MovementType_RaiseHandAndStop_Step0(struct ObjectEvent *object, struct Sprite *sprite)
+{
+    if (!NativeRematchCanStart(object, sprite)) return FALSE;
+    ClearObjectEventMovement(object, sprite);
+    ObjectEventSetSingleMovement(object, sprite, MOVEMENT_ACTION_RAISE_HAND_AND_STOP);
+    sprite->data[1] = 1;
+    return TRUE;
+}
+u8 MovementType_RaiseHandAndStop_Step1(struct ObjectEvent *object, struct Sprite *sprite)
+{
+    if (!NativeRematchActionIsCurrent(object, sprite, MOVEMENT_ACTION_RAISE_HAND_AND_STOP)) return FALSE;
+    if (ObjectEventExecSingleMovementAction(object, sprite)) {sprite->data[1] = 2; return TRUE;}
+    return FALSE;
+}
+u8 MovementType_RaiseHandAndStop_Step2(struct ObjectEvent *object, struct Sprite *sprite)
+{
+    if (ADMG_IsNativeRematchSpritePair(object, sprite)) object->singleMovementActive = FALSE;
+    return FALSE;
+}
+u8 MovementType_RaiseHandAndJump_Step0(struct ObjectEvent *object, struct Sprite *sprite)
+{
+    if (!NativeRematchCanStart(object, sprite)) return FALSE;
+    ClearObjectEventMovement(object, sprite);
+    ObjectEventSetSingleMovement(object, sprite, MOVEMENT_ACTION_RAISE_HAND_AND_JUMP);
+    sprite->data[1] = 1;
+    return FALSE;
+}
+u8 MovementType_RaiseHandAndSwim_Step0(struct ObjectEvent *object, struct Sprite *sprite)
+{
+    if (!NativeRematchCanStart(object, sprite)) return FALSE;
+    ClearObjectEventMovement(object, sprite);
+    ObjectEventSetSingleMovement(object, sprite, MOVEMENT_ACTION_RAISE_HAND_AND_SWIM);
+    sprite->data[1] = 1;
+    return FALSE;
+}
+u8 MovementType_RaiseHandAndMove_Step1(struct ObjectEvent *object, struct Sprite *sprite)
+{
+    if (!ADMG_IsNativeRematchSpritePair(object, sprite)) return FALSE;
+    u8 action = object->movementType == MOVEMENT_TYPE_RAISE_HAND_AND_JUMP
+        ? MOVEMENT_ACTION_RAISE_HAND_AND_JUMP : MOVEMENT_ACTION_RAISE_HAND_AND_SWIM;
+    if (!NativeRematchActionIsCurrent(object, sprite, action)) return FALSE;
+    if (ObjectEventExecSingleMovementAction(object, sprite)) sprite->data[1] = 0;
+    return FALSE;
+}
+
+u8 MovementAction_RaiseHand_Step0(struct ObjectEvent *object, struct Sprite *sprite)
+{
+    if (!ADMG_TryPrepareNativeRematchSprite(object, sprite)) return FALSE;
+    StartSpriteAnim(sprite, ANIM_RAISE_HAND);
+    sprite->animPaused = FALSE; object->disableAnim = FALSE;
+    sprite->data[2] = 1;
+    sprite->data[4] = sprite->data[5] = sprite->data[6] = sprite->data[7] = 0;
+    return FALSE;
+}
+u8 MovementAction_RaiseHandAndStop_Step1(struct ObjectEvent *object, struct Sprite *sprite)
+{ return ADMG_IsNativeRematchSpritePair(object, sprite) && sprite->animEnded; }
+u8 MovementAction_RaiseHandAndJump_Step1(struct ObjectEvent *object, struct Sprite *sprite)
+{
+    if (!ADMG_IsNativeRematchSpritePair(object, sprite)) return FALSE;
+    if (sprite->data[7] < 0 || sprite->data[7] > 2 || sprite->data[6] < 0 || sprite->data[6] > 127
+     || sprite->data[5] < 0 || sprite->data[5] > 2
+     || (sprite->data[7] == 0 && (sprite->data[5] > 1 || sprite->data[4] != 0))
+     || (sprite->data[7] == 1 && (sprite->data[5] != 1 || sprite->data[4] < 0 || sprite->data[4] > 16))
+     || (sprite->data[7] == 2 && (sprite->data[5] != 2 || sprite->data[4] < 0 || sprite->data[4] > 80)))
+    { ADMG_StateAccessRejected((u32)sprite->data[7], __func__); return FALSE; }
+    switch (sprite->data[7])
+    {
+    case 0:
+        sprite->data[6] += 10;
+        if (sprite->data[6] > 127)
+        {
+            sprite->data[6] = 0;
+            sprite->data[5]++;
+            sprite->data[7] = sprite->data[5];
+            StartSpriteAnim(sprite, ANIM_STD_FACE_SOUTH);
+            sprite->animPaused = FALSE; object->disableAnim = FALSE;
+        }
+        sprite->y2 = -(3 * gSineTable[sprite->data[6]] >> 7);
+        object->singleMovementActive = sprite->y2 != 0;
+        return FALSE;
+    case 1:
+        if (++sprite->data[4] > 16)
+        {
+            sprite->data[4] = 0;
+            StartSpriteAnim(sprite, ANIM_RAISE_HAND);
+            sprite->animPaused = FALSE; object->disableAnim = FALSE;
+            sprite->data[7] = 0;
+        }
+        else object->singleMovementActive = FALSE;
+        return FALSE;
+    case 2:
+        object->singleMovementActive = FALSE;
+        if (++sprite->data[4] > 80) {sprite->data[4] = 0; return TRUE;}
+        return FALSE;
+    }
+    return FALSE;
+}
+u8 MovementAction_RaiseHandAndSwim_Step1(struct ObjectEvent *object, struct Sprite *sprite)
+{
+    if (!ADMG_IsNativeRematchSpritePair(object, sprite)) return FALSE;
+    if (sprite->data[7] < 0 || sprite->data[7] > 252 || (sprite->data[7] & 3) != 0)
+    { ADMG_StateAccessRejected((u32)sprite->data[7], __func__); return FALSE; }
+    sprite->data[7] = (sprite->data[7] + 4) & 0xFF;
+    sprite->x2 = gSineTable[sprite->data[7]] >> 7;
+    return sprite->data[7] == 0;
+}

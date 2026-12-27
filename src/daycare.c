@@ -1,5 +1,7 @@
 #include "global.h"
+#include "admg_state.h"
 #include "pokemon.h"
+#include "pokeball.h"
 #include "battle.h"
 #include "challenge_menu.h"
 #include "daycare.h"
@@ -181,7 +183,7 @@ s8 Daycare_FindEmptySpot(struct DayCare *daycare)
 // for the same Pokémon: moves it already knows are left alone, so pools may overlap.
 static void TransferEggMovesFromPool(struct BoxPokemon *receiver, struct BoxPokemon *giver, enum Species poolSpecies)
 {
-    const u16 *eggMoveLearnset = GetSpeciesEggMoves(poolSpecies);
+    const enum Move *eggMoveLearnset = GetSpeciesEggMoves(poolSpecies);
     for (u32 i = 0; eggMoveLearnset[i] != MOVE_UNAVAILABLE; i++)
     {
         if (BoxMonKnowsMove(giver, eggMoveLearnset[i])
@@ -339,7 +341,7 @@ static u32 GetExpAtLevelCap(struct Pokemon *mon)
     return gExperienceTables[gSpeciesInfo[GetMonData(mon, MON_DATA_SPECIES)].growthRate][GetCurrentLevelCap()];
 }
 
-static u16 TakeSelectedPokemonFromDaycare(struct DaycareMon *daycareMon)
+static enum Species TakeSelectedPokemonFromDaycare(struct DaycareMon *daycareMon)
 {
     u32 experience;
     struct Pokemon pokemon;
@@ -373,14 +375,14 @@ static u16 TakeSelectedPokemonFromDaycare(struct DaycareMon *daycareMon)
     return GetMonData(&pokemon, MON_DATA_SPECIES);
 }
 
-static u16 TakeSelectedPokemonMonFromDaycareShiftSlots(struct DayCare *daycare, u8 slotId)
+static enum Species TakeSelectedPokemonMonFromDaycareShiftSlots(struct DayCare *daycare, u8 slotId)
 {
     enum Species species = TakeSelectedPokemonFromDaycare(&daycare->mons[slotId]);
     ShiftDaycareSlots(daycare);
     return species;
 }
 
-u16 TakePokemonFromDaycare(void)
+enum Species TakePokemonFromDaycare(void)
 {
     return TakeSelectedPokemonMonFromDaycareShiftSlots(&gSaveBlock1Ptr->daycare, gSpecialVar_0x8004);
 }
@@ -497,7 +499,7 @@ enum Species GetEggSpecies(enum Species species)
     for (i = 0; i < 5; i++)
     {
         found = FALSE;
-        for (j = 1; j < NUM_SPECIES; j++)
+        for (j = 1; j < RUNTIME_SPECIES_COUNT; j = NEXT_SPECIES_ID(j))
         {
             if (!IsSpeciesEnabled(j))
                 continue;
@@ -518,7 +520,7 @@ enum Species GetEggSpecies(enum Species species)
                 break;
         }
 
-        if (j == NUM_SPECIES)
+        if (j >= RUNTIME_SPECIES_COUNT)
             break;
     }
 
@@ -724,7 +726,7 @@ static void InheritPokeball(struct Pokemon *egg, struct DayCare *daycare)
                 inheritBall = GetBoxMonData(&daycare->mons[i].mon, MON_DATA_POKEBALL);
         }
     }
-    if (inheritBall == BALL_MASTER || inheritBall == BALL_CHERISH || inheritBall == BALL_STRANGE)
+    if (!IsBallPassedToEggs(inheritBall))
         inheritBall = BALL_POKE;
     SetMonData(egg, MON_DATA_POKEBALL, &inheritBall);
 }
@@ -774,7 +776,7 @@ void InheritAbility(struct Pokemon *egg, struct DayCare *daycare)
 
 static void GiveParentEggMoves(struct Pokemon *egg, enum Move *parentMoves, enum Species species)
 {
-    const u16 *eggMoveLearnset = GetSpeciesEggMoves(species);
+    const enum Move *eggMoveLearnset = GetSpeciesEggMoves(species);
     for (u32 i = 0; i < MAX_MON_MOVES; i++)
     {
         if (parentMoves[i] == MOVE_NONE)
@@ -885,7 +887,7 @@ static void BuildEggMoveset(struct Pokemon *egg, struct BoxPokemon *father, stru
         motherMoves[i] = GetBoxMonData(mother, MON_DATA_MOVE1 + i);
     }
 
-    if (P_MOVE_INHERITANCE < GEN_6)
+    if (GetConfig(MOVE_INHERITANCE) < GEN_6)
     {
         GiveMonInitialMoveset(egg);
         GiveParentEggMoves(egg, fatherMoves, eggSpecies);
@@ -940,7 +942,8 @@ static void AlterEggSpeciesWithIncenseItem(enum Species *species, struct DayCare
     }
 }
 
-STATIC_ASSERT(P_SCATTERBUG_LINE_FORM_BREED == SPECIES_SCATTERBUG_ICY_SNOW || (P_SCATTERBUG_LINE_FORM_BREED >= SPECIES_SCATTERBUG_POLAR && P_SCATTERBUG_LINE_FORM_BREED <= SPECIES_SCATTERBUG_POKEBALL), ScatterbugLineFormBreedMustBeAValidScatterbugForm);
+// Check the default Scatterbug form at build time; breeding reads P_SCATTERBUG_LINE_FORM_BREED at runtime
+STATIC_ASSERT(ADMG_DEFAULT_P_SCATTERBUG_LINE_FORM_BREED == SPECIES_SCATTERBUG_ICY_SNOW || (ADMG_DEFAULT_P_SCATTERBUG_LINE_FORM_BREED >= SPECIES_SCATTERBUG_POLAR && ADMG_DEFAULT_P_SCATTERBUG_LINE_FORM_BREED <= SPECIES_SCATTERBUG_POKEBALL), ScatterbugLineFormBreedMustBeAValidScatterbugForm);
 
 
 static const enum Species sGenderDivergentSpecies[][2] =
@@ -1131,10 +1134,8 @@ static void _IncrementDaycareSteps(struct DayCare *daycare)
 
 void IncrementDaycareSteps(void)
 {
-#if IS_FRLG
-    if (GetBoxMonData(&gSaveBlock1Ptr->route5DayCareMon.mon, MON_DATA_SANITY_HAS_SPECIES))
-        gSaveBlock1Ptr->route5DayCareMon.steps++;
-#endif
+    if (GetBoxMonData(&ADMG_ROUTE5_DAYCARE_MON.mon, MON_DATA_SANITY_HAS_SPECIES))
+        ADMG_ROUTE5_DAYCARE_MON.steps++;
 
     _IncrementDaycareSteps(&gSaveBlock1Ptr->daycare);
 }
@@ -1556,46 +1557,30 @@ static u8 ModifyBreedingScoreForOvalCharm(u8 score)
 
 void PutMonInRoute5Daycare(void)
 {
-#if IS_FRLG
     u8 monIdx = GetCursorSelectionMonId();
-    StorePokemonInDaycare(&gParties[B_TRAINER_PLAYER][monIdx], &gSaveBlock1Ptr->route5DayCareMon);
-#endif
+    StorePokemonInDaycare(&gParties[B_TRAINER_PLAYER][monIdx], &ADMG_ROUTE5_DAYCARE_MON);
 }
 
 void GetCostToWithdrawRoute5DaycareMon(void)
 {
-#if IS_FRLG
-    u16 cost = PrepareDaycareCostStringForSelectedMon(&gSaveBlock1Ptr->route5DayCareMon);
-#else
-    u16 cost = 100;
-#endif
+    u16 cost = PrepareDaycareCostStringForSelectedMon(&ADMG_ROUTE5_DAYCARE_MON);
     gSpecialVar_0x8005 = cost;
 }
 
 bool8 IsThereMonInRoute5Daycare(void)
 {
-#if IS_FRLG
-    if (GetBoxMonData(&gSaveBlock1Ptr->route5DayCareMon.mon, MON_DATA_SPECIES) != SPECIES_NONE)
+    if (GetBoxMonData(&ADMG_ROUTE5_DAYCARE_MON.mon, MON_DATA_SPECIES) != SPECIES_NONE)
         return TRUE;
-#endif
 
     return FALSE;
 }
 
 u8 GetNumLevelsGainedForRoute5DaycareMon(void)
 {
-#if IS_FRLG
-    return GetNumLevelsGainedForDaycareMon(&gSaveBlock1Ptr->route5DayCareMon);
-#else
-    return 0;
-#endif
+    return GetNumLevelsGainedForDaycareMon(&ADMG_ROUTE5_DAYCARE_MON);
 }
 
-u16 TakePokemonFromRoute5Daycare(void)
+enum Species TakePokemonFromRoute5Daycare(void)
 {
-#if IS_FRLG
-    return TakeSelectedPokemonFromDaycare(&gSaveBlock1Ptr->route5DayCareMon);
-#else
-    return SPECIES_NONE;
-#endif
+    return TakeSelectedPokemonFromDaycare(&ADMG_ROUTE5_DAYCARE_MON);
 }

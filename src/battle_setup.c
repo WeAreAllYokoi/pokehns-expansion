@@ -1,4 +1,10 @@
 #include "global.h"
+#include "admg_feature_bindings.h"
+#include "admg_script.h"
+#include "admg_trainer_actor.h"
+#include "admg_rematch.h"
+#include "admg_rematch_battle.h"
+#include "admg_trainer.h"
 #include "data.h"
 #include "main.h"
 #include "battle.h"
@@ -13,6 +19,7 @@
 #include "battle_tower.h"
 #include "battle_transition.h"
 #include "event_data.h"
+#include "admg_state.h"
 #include "event_object_movement.h"
 #include "event_scripts.h"
 #include "fieldmap.h"
@@ -34,6 +41,7 @@
 #include "mirage_tower.h"
 #include "nuzlocke.h"
 #include "palette.h"
+#include "party_menu.h"
 #include "random.h"
 #include "randomizer.h"
 #include "roamer.h"
@@ -54,6 +62,10 @@
 #include "overworld.h"
 #include "vs_seeker.h"
 #include "wild_encounter_ow.h"
+#include "admg_trainer_script.h"
+#include "admg_registry.h"
+#include "admg_battle_request.h"
+#include "admg_retention.h"
 #include "window.h"
 #include "constants/battle_frontier.h"
 #include "constants/battle_special.h"
@@ -95,23 +107,24 @@ static void HandleBattleVariantEndParty(void);
 static void CB2_EndTrainerBattle(void);
 static void CB2_EndSafariBattle(void);
 static bool32 IsPlayerDefeated(u32 battleOutcome);
-#if FREE_MATCH_CALL == FALSE
-static u16 GetRematchTrainerId(u16 trainerId);
-#endif //FREE_MATCH_CALL
+u16 GetRematchTrainerId(enum TrainerId trainerId);
 static void RegisterTrainerInMatchCall(void);
 static void HandleRematchVarsOnBattleEnd(void);
 static const u8 *GetIntroSpeechOfApproachingTrainer(void);
 static const u8 *GetTrainerCantBattleSpeech(void);
-static void CreateNPCTrainerParty(struct Pokemon *party, u16 trainerNum);
-static void DoTrainerBattle(void);
+static void CreateNPCTrainerParty(struct Pokemon *party, enum TrainerId trainerNum);
+static bool8 DoTrainerBattle(void);
+static bool8 IsNativeTrainerContent(u32 trainerId);
+static bool8 IsNativeTrainerBattleContent(u32 trainerId);
+static bool8 NativeBattleDefeatPairValid(void);
 
 EWRAM_DATA TrainerBattleParameter gTrainerBattleParameter = {0};
-EWRAM_DATA u16 gPartnerTrainerId = 0;
+EWRAM_DATA enum TrainerId gPartnerTrainerId = 0;
 EWRAM_DATA static u8 *sTrainerBattleEndScript = NULL;
 EWRAM_DATA static bool8 sShouldCheckTrainerBScript = FALSE;
 EWRAM_DATA static u8 sNoOfPossibleTrainerRetScripts = 0;
 
-// The first transition is used if the enemy Pokémon are lower level than our Pokémon.
+// The first transition is used if the enemy PokÃ©mon are lower level than our PokÃ©mon.
 // Otherwise, the second transition is used.
 static const u8 sBattleTransitionTable_Wild[][2] =
 {
@@ -164,8 +177,7 @@ static const u8 sBattleTransitionTable_BattleDome[] =
 #define REMATCH(trainer1, trainer2, trainer3, trainer4, trainer5, map)  \
 {                                                                       \
     .trainerIds = {trainer1, trainer2, trainer3, trainer4, trainer5},   \
-    .mapGroup = MAP_GROUP(map),                                         \
-    .mapNum = MAP_NUM(map),                                             \
+    .mapId = map,                                                       \
 }
 
 #if IS_HNS
@@ -299,91 +311,237 @@ const struct RematchTrainer gRematchTable[REMATCH_TABLE_ENTRIES] =
 #define tState data[0]
 #define tTransition data[1]
 
+/* Original task state/transition stay in data[0..1]; the rest is transient. */
+enum ADMG_FieldBattleTaskData
+{
+    ADMG_FB_FLAGS = 2, ADMG_FB_USES = 4, ADMG_FB_PARTNER = 6, // the partner's trainer ID, as a word
+    ADMG_FB_SAVED_CALLBACK = 8, ADMG_FB_TAG = 10,
+};
+
+// The opponents' trainer IDs are in the task's content slots.
+enum { ADMG_FB_CONTENT_A, ADMG_FB_CONTENT_B };
+
+static void Task_BattleStart(u8 taskId);
+static void Task_BattleStart_Debug(u8 taskId);
+static void CB2_EndMultiBattle(void);
+static void GiveBackPartyAfterMultiBattle(void);
+
+static bool8 ADMG_TrySelectFieldBattlePartner(bool8 prepareFollower, enum TrainerId *identity, bool8 *deferred)
+{
+    *deferred = prepareFollower && (gBattleTypeFlags & BATTLE_TYPE_INGAME_PARTNER)
+        && FollowerNPCIsBattlePartner();
+    *identity = gPartnerTrainerId;
+    if (*deferred)
+    {
+        u32 partner = GetFollowerNPCData(FNPC_DATA_BATTLE_PARTNER);
+        if (partner <= PARTNER_NONE || partner >= PARTNER_COUNT)
+        { ADMG_StateAccessRejected(partner, __func__); return FALSE; }
+        *identity = TRAINER_PARTNER(partner);
+    }
+    return TRUE;
+}
+
+static bool8 ADMG_FieldBattleActorsCurrent(const struct ADMG_BattleTrainerActors *snapshot)
+{
+    enum TrainerId partner; bool8 deferred;
+    if (!ADMG_TrySelectFieldBattlePartner(TRUE, &partner, &deferred)) return FALSE;
+    return ADMG_BattleTrainerActorsCurrent(snapshot, gBattleTypeFlags,
+        TRAINER_BATTLE_PARAM.opponentA, TRAINER_BATTLE_PARAM.opponentB, partner);
+}
+
+static bool8 ADMG_FieldBattleTaskOwned(u8 taskId)
+{
+    return taskId < NUM_TASKS && gTasks[taskId].isActive
+        && (gTasks[taskId].func == Task_BattleStart || gTasks[taskId].func == Task_BattleStart_Debug)
+        && (u16)gTasks[taskId].data[ADMG_FB_TAG] == 0x4B35;
+}
+
+static bool8 ADMG_FieldBattleContextCurrent(u8 taskId, u64 generation)
+{
+    if (!ADMG_FieldBattleTaskOwned(taskId))
+    { ADMG_StateAccessRejected(taskId, __func__); return FALSE; }
+    const s16 *data = gTasks[taskId].data;
+    if (data[0] < 0 || data[0] > 1)
+    { ADMG_StateAccessRejected((u16)data[0], __func__); return FALSE; }
+    struct ADMG_BattleTrainerActors snapshot;
+    snapshot.flags = GetWordTaskArg(taskId, ADMG_FB_FLAGS);
+    snapshot.opponentA = gTasks[taskId].contentIds[ADMG_FB_CONTENT_A]; snapshot.opponentB = gTasks[taskId].contentIds[ADMG_FB_CONTENT_B];
+    snapshot.partner = GetWordTaskArg(taskId, ADMG_FB_PARTNER); snapshot.uses = data[ADMG_FB_USES] & 7;
+    enum TrainerId partner; bool8 deferred;
+    if (!ADMG_TrySelectFieldBattlePartner(gTasks[taskId].func == Task_BattleStart, &partner, &deferred)) return FALSE;
+    if (deferred != ((data[ADMG_FB_USES] & 8) != 0)
+     || (deferred && partner != snapshot.partner)
+     || (u32)gMain.savedCallback != GetWordTaskArg(taskId, ADMG_FB_SAVED_CALLBACK))
+    { ADMG_StateAccessRejected(partner, __func__); return FALSE; }
+    if (!deferred || (data[ADMG_FB_USES] & 16)) partner = gPartnerTrainerId;
+    return ADMG_EndStateAccessCheck(generation)
+        && ADMG_BattleTrainerActorsCurrent(&snapshot, gBattleTypeFlags,
+            TRAINER_BATTLE_PARAM.opponentA, TRAINER_BATTLE_PARAM.opponentB, partner);
+}
+
+static void ADMG_RejectFieldBattleTask(u8 taskId)
+{
+    if (!ADMG_FieldBattleTaskOwned(taskId)) return;
+    // The task's own record, because a changed gMain.savedCallback is one of the reasons to refuse
+    bool8 isMultiBattle = GetWordTaskArg(taskId, ADMG_FB_SAVED_CALLBACK) == (u32)CB2_EndMultiBattle;
+    DestroyTask(taskId);
+    ADMG_DiscardNativeBattleAssociation();
+    if (isMultiBattle)
+    {
+        // The script goes on as after a battle, but without CB2_EndMultiBattle the party would stay as short as it was made
+        GiveBackPartyAfterMultiBattle();
+        gSpecialVar_Result = ADMG_BATTLE_REQUEST_REFUSED;
+    }
+    SetMainCallback2(CB2_ReturnToFieldContinueScriptPlayMapMusic);
+}
+
+static bool8 ADMG_QueueFieldBattleTask(TaskFunc func, enum BattleTransition transition, u16 song)
+{
+    u64 generation = ADMG_BeginStateAccessCheck();
+    struct ADMG_BattleTrainerActors snapshot;
+    enum TrainerId partner; bool8 deferred;
+    if (!ADMG_TrySelectFieldBattlePartner(func == Task_BattleStart, &partner, &deferred)
+     || !ADMG_TryCaptureBattleTrainerActors(gBattleTypeFlags, TRAINER_BATTLE_PARAM.opponentA,
+        TRAINER_BATTLE_PARAM.opponentB, partner, &snapshot)
+     || !ADMG_EndStateAccessCheck(generation)) return FALSE;
+    u32 freeSlot;
+    for (freeSlot = 0; freeSlot < NUM_TASKS && gTasks[freeSlot].isActive; ++freeSlot) {}
+    if (freeSlot == NUM_TASKS)
+    { ADMG_StateAccessRejected(freeSlot, __func__); return FALSE; }
+    u8 taskId = CreateTask(func, 1);
+    if (taskId != freeSlot || !gTasks[taskId].isActive || gTasks[taskId].func != func)
+    { ADMG_StateAccessRejected(taskId, __func__); return FALSE; }
+    gTasks[taskId].tTransition = transition;
+    SetWordTaskArg(taskId, ADMG_FB_FLAGS, snapshot.flags);
+    gTasks[taskId].contentIds[ADMG_FB_CONTENT_A] = snapshot.opponentA;
+    gTasks[taskId].contentIds[ADMG_FB_CONTENT_B] = snapshot.opponentB;
+    SetWordTaskArg(taskId, ADMG_FB_PARTNER, snapshot.partner);
+    gTasks[taskId].data[ADMG_FB_USES] = snapshot.uses | (deferred << 3);
+    SetWordTaskArg(taskId, ADMG_FB_SAVED_CALLBACK, (u32)gMain.savedCallback);
+    gTasks[taskId].data[ADMG_FB_TAG] = 0x4B35;
+    PlayMapChosenOrBattleBGM(song);
+    if (!ADMG_FieldBattleContextCurrent(taskId, generation))
+    { ADMG_RejectFieldBattleTask(taskId); return FALSE; }
+    return TRUE;
+}
+
 static void Task_BattleStart(u8 taskId)
 {
+    if (taskId >= NUM_TASKS || !gTasks[taskId].isActive
+     || gTasks[taskId].func != Task_BattleStart)
+    { ADMG_StateAccessRejected(taskId, __func__); return; }
+    u64 generation = ADMG_BeginStateAccessCheck();
+    if (!ADMG_FieldBattleContextCurrent(taskId, generation)) goto rejected;
     s16 *data = gTasks[taskId].data;
 
     switch (tState)
     {
     case 0:
-        if (!FldEffPoison_IsActive()) // is poison not active?
+        bool8 poison = FldEffPoison_IsActive();
+        if (!ADMG_FieldBattleContextCurrent(taskId, generation)) goto rejected;
+        if (!poison) // is poison not active?
         {
             BattleTransition_StartOnField(tTransition);
+            if (!ADMG_FieldBattleContextCurrent(taskId, generation)) goto rejected;
             ClearMirageTowerPulseBlendEffect();
+            if (!ADMG_FieldBattleContextCurrent(taskId, generation)) goto rejected;
             tState++; // go to case 1.
         }
         break;
     case 1:
-        if (IsBattleTransitionDone() == TRUE)
+        bool8 done = IsBattleTransitionDone();
+        if (!ADMG_FieldBattleContextCurrent(taskId, generation)) goto rejected;
+        if (done == TRUE)
         {
             PrepareForFollowerNPCBattle();
+            data[ADMG_FB_USES] |= 16;
+            if (!ADMG_FieldBattleContextCurrent(taskId, generation)) goto rejected;
             CleanupOverworldWindowsAndTilemaps();
+            if (!ADMG_FieldBattleContextCurrent(taskId, generation)) goto rejected;
             SetMainCallback2(CB2_InitBattle);
+            if (!ADMG_FieldBattleContextCurrent(taskId, generation)) goto rejected;
             RestartWildEncounterImmunitySteps();
+            if (!ADMG_FieldBattleContextCurrent(taskId, generation)) goto rejected;
             ClearPoisonStepCounter();
+            if (!ADMG_FieldBattleContextCurrent(taskId, generation)) goto rejected;
             DespawnOWEOnBattleStart();
+            if (!ADMG_FieldBattleContextCurrent(taskId, generation)) goto rejected;
             DestroyTask(taskId);
         }
         break;
     }
+    return;
+rejected:
+    ADMG_RejectFieldBattleTask(taskId);
 }
 
 static void CreateBattleStartTask(enum BattleTransition transition, u16 song)
 {
-    u8 taskId = CreateTask(Task_BattleStart, 1);
-
-    gTasks[taskId].tTransition = transition;
-    PlayMapChosenOrBattleBGM(song);
+    (void)ADMG_QueueFieldBattleTask(Task_BattleStart, transition, song);
 }
 
 static void Task_BattleStart_Debug(u8 taskId)
 {
+    if (taskId >= NUM_TASKS || !gTasks[taskId].isActive
+     || gTasks[taskId].func != Task_BattleStart_Debug)
+    { ADMG_StateAccessRejected(taskId, __func__); return; }
+    u64 generation = ADMG_BeginStateAccessCheck();
+    if (!ADMG_FieldBattleContextCurrent(taskId, generation)) goto rejected;
     s16 *data = gTasks[taskId].data;
 
     switch (tState)
     {
     case 0:
-        if (!FldEffPoison_IsActive()) // is poison not active?
+        bool8 poison = FldEffPoison_IsActive();
+        if (!ADMG_FieldBattleContextCurrent(taskId, generation)) goto rejected;
+        if (!poison) // is poison not active?
         {
             BattleTransition_StartOnField(tTransition);
+            if (!ADMG_FieldBattleContextCurrent(taskId, generation)) goto rejected;
             ClearMirageTowerPulseBlendEffect();
+            if (!ADMG_FieldBattleContextCurrent(taskId, generation)) goto rejected;
             tState++; // go to case 1.
         }
         break;
     case 1:
-        if (IsBattleTransitionDone() == TRUE)
+        bool8 done = IsBattleTransitionDone();
+        if (!ADMG_FieldBattleContextCurrent(taskId, generation)) goto rejected;
+        if (done == TRUE)
         {
             CleanupOverworldWindowsAndTilemaps();
+            if (!ADMG_FieldBattleContextCurrent(taskId, generation)) goto rejected;
             SetMainCallback2(CB2_InitBattle);
+            if (!ADMG_FieldBattleContextCurrent(taskId, generation)) goto rejected;
             RestartWildEncounterImmunitySteps();
+            if (!ADMG_FieldBattleContextCurrent(taskId, generation)) goto rejected;
             ClearPoisonStepCounter();
+            if (!ADMG_FieldBattleContextCurrent(taskId, generation)) goto rejected;
             DestroyTask(taskId);
         }
         break;
     }
+    return;
+rejected:
+    ADMG_RejectFieldBattleTask(taskId);
 }
 
 static void CreateBattleStartTask_Debug(u8 transition, u16 song)
 {
-    u8 taskId = CreateTask(Task_BattleStart_Debug, 1);
-
-    gTasks[taskId].tTransition = transition;
-    PlayMapChosenOrBattleBGM(song);
+    (void)ADMG_QueueFieldBattleTask(Task_BattleStart_Debug, transition, song);
 }
 
 #undef tState
 #undef tTransition
 
-static bool8 CheckSilphScopeInPokemonTower(u16 mapGroup, u16 mapNum)
+static bool8 CheckSilphScopeInPokemonTower(MapId mapId)
 {
-    if (mapGroup == MAP_GROUP(MAP_POKEMON_TOWER_1F)
-     && (mapNum == MAP_NUM(MAP_POKEMON_TOWER_1F)
-      || mapNum == MAP_NUM(MAP_POKEMON_TOWER_2F)
-      || mapNum == MAP_NUM(MAP_POKEMON_TOWER_3F)
-      || mapNum == MAP_NUM(MAP_POKEMON_TOWER_4F)
-      || mapNum == MAP_NUM(MAP_POKEMON_TOWER_5F)
-      || mapNum == MAP_NUM(MAP_POKEMON_TOWER_6F)
-      || mapNum == MAP_NUM(MAP_POKEMON_TOWER_7F))
+    if ((mapId == MAP_POKEMON_TOWER_1F
+      || mapId == MAP_POKEMON_TOWER_2F
+      || mapId == MAP_POKEMON_TOWER_3F
+      || mapId == MAP_POKEMON_TOWER_4F
+      || mapId == MAP_POKEMON_TOWER_5F
+      || mapId == MAP_POKEMON_TOWER_6F
+      || mapId == MAP_POKEMON_TOWER_7F)
      && !(CheckBagHasItem(ITEM_SILPH_SCOPE, 1)))
         return TRUE;
     else
@@ -397,7 +555,7 @@ void BattleSetup_StartWildBattle(void)
         DoSafariBattle();
     else if (GetBugContestFlag())
         DoBugContestBattle();
-    else if (CheckSilphScopeInPokemonTower(gSaveBlock1Ptr->location.mapGroup, gSaveBlock1Ptr->location.mapNum))
+    else if (CheckSilphScopeInPokemonTower(gSaveBlock1Ptr->location.mapId))
         DoGhostBattle();
     else
         DoStandardWildBattle(FALSE);
@@ -408,41 +566,192 @@ void BattleSetup_StartDoubleWildBattle(void)
     DoStandardWildBattle(TRUE);
 }
 
-void BattleSetup_StartMultiBattle(void)
+static bool8 ADMG_StartMultiBattle(enum MultiBattleType multiType);
+
+// Resume the script so a refused start doesn't leave the multi-battle macros stuck at waitstate
+// BattleSetup_StartMultiBattle sets VAR_RESULT to ADMG_BATTLE_REQUEST_REFUSED before queuing this task
+static void Task_ADMG_ResumeRefusedBattleScript(u8 taskId)
 {
-    gBattleScripting.specialTrainerBattleType = SPECIAL_BATTLE_MULTI;
-    gMain.savedCallback = CB2_EndSpecialTrainerBattle;
+    DestroyTask(taskId);
+    ScriptContext_Enable();
+}
 
-    if (gSpecialVar_0x8005 & MULTI_BATTLE_2_VS_WILD) // Player + AI against wild mon
+void BattleSetup_StartMultiBattle(struct ScriptContext *ctx)
+{
+    enum MultiBattleType multiType = ScriptReadByte(ctx);
+
+    if (ADMG_StartMultiBattle(multiType))
+        return;
+    gSpecialVar_Result = ADMG_BATTLE_REQUEST_REFUSED;
+    CreateTask(Task_ADMG_ResumeRefusedBattleScript, 80);
+}
+
+static bool8 ADMG_HasUsableMultiBattleMon(void)
+{
+    // Look for a living, non-Egg Pokémon in the first half of the player's party
+    for (u32 i = 0; i < PARTY_SIZE / 2; i++)
     {
-        gBattleTypeFlags = BATTLE_TYPE_DOUBLE | BATTLE_TYPE_MULTI | BATTLE_TYPE_INGAME_PARTNER;
+        if (GetMonData(&gPlayerParty[i], MON_DATA_SPECIES) != SPECIES_NONE && !GetMonData(&gPlayerParty[i], MON_DATA_IS_EGG)
+         && GetMonData(&gPlayerParty[i], MON_DATA_HP) != 0)
+            return TRUE;
     }
-    else if (gSpecialVar_0x8005 & MULTI_BATTLE_2_VS_1) // Player + AI against one trainer
+    return FALSE;
+}
+
+ADMG_NATIVE_ENTRY void ADMG_ScriptStartMultiBattle(struct ScriptContext *ctx)
+{
+    if (ctx == NULL || ctx->scriptPtr == NULL) { ADMG_StateAccessRejected(0, __func__); ADMG_StopInvalidStateCommand(ctx); return; }
+    u32 format = ScriptReadHalfword(ctx);
+    u32 opponentA = ScriptReadWord(ctx);
+    const u8 *defeatTextA = (const u8 *)ScriptReadWord(ctx);
+    u32 opponentB = ScriptReadWord(ctx);
+    const u8 *defeatTextB = (const u8 *)ScriptReadWord(ctx);
+    u32 partner = ScriptReadHalfword(ctx);
+    u32 flags;
+    enum MultiBattleType type;
+
+    switch (format)
     {
-        TRAINER_BATTLE_PARAM.opponentB = 0xFFFF;
-        gBattleTypeFlags = BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOUBLE | BATTLE_TYPE_MULTI | BATTLE_TYPE_INGAME_PARTNER;
+    case ADMG_MULTI_BATTLE_TWO_VS_TWO:
+        flags = BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOUBLE | BATTLE_TYPE_TWO_OPPONENTS | BATTLE_TYPE_MULTI | BATTLE_TYPE_INGAME_PARTNER;
+        type = MULTI_BATTLE_2_VS_2;
+        break;
+    case ADMG_MULTI_BATTLE_TWO_VS_ONE:
+        flags = BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOUBLE | BATTLE_TYPE_MULTI | BATTLE_TYPE_INGAME_PARTNER;
+        type = MULTI_BATTLE_2_VS_1;
+        break;
+    default:
+        gSpecialVar_Result = ADMG_BATTLE_REQUEST_INVALID_FORMAT;
+        return;
     }
-    else // MULTI_BATTLE_2_VS_2
+    if (partner == PARTNER_NONE || partner >= PARTNER_COUNT)
     {
-        gBattleTypeFlags = BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOUBLE | BATTLE_TYPE_TWO_OPPONENTS | BATTLE_TYPE_MULTI | BATTLE_TYPE_INGAME_PARTNER;
+        gSpecialVar_Result = ADMG_BATTLE_REQUEST_INVALID_PARTNER;
+        return;
+    }
+    // In 2v1, both opposing Pokémon belong to opponentA
+    // Require TRAINER_NONE for opponentB, then use the battle setup's 0xFFFF sentinel
+    if (type == MULTI_BATTLE_2_VS_1 && opponentB != TRAINER_NONE)
+    {
+        gSpecialVar_Result = ADMG_BATTLE_REQUEST_INVALID_OPPONENT;
+        return;
+    }
+    if (type == MULTI_BATTLE_2_VS_1)
+        opponentB = 0xFFFF;
+    if (opponentA == TRAINER_NONE || (type == MULTI_BATTLE_2_VS_2 && (opponentB == TRAINER_NONE || opponentB == opponentA))
+     || !ADMG_TryValidateBattleTrainerActors(flags, opponentA, opponentB, TRAINER_PARTNER(partner)))
+    {
+        gSpecialVar_Result = ADMG_BATTLE_REQUEST_INVALID_OPPONENT;
+        return;
+    }
+    if (!ADMG_HasUsableMultiBattleMon())
+    {
+        gSpecialVar_Result = ADMG_BATTLE_REQUEST_NOT_ENOUGH_MONS;
+        return;
     }
 
+    TrainerBattleParameter previous = gTrainerBattleParameter;
+    u32 previousPartner = gPartnerTrainerId;
+    InitTrainerBattleParameter();
+    TRAINER_BATTLE_PARAM.opponentA = opponentA;
+    TRAINER_BATTLE_PARAM.defeatTextA = (u8 *)defeatTextA;
+    TRAINER_BATTLE_PARAM.opponentB = type == MULTI_BATTLE_2_VS_1 ? TRAINER_NONE : opponentB;
+    TRAINER_BATTLE_PARAM.defeatTextB = (u8 *)defeatTextB;
+    gPartnerTrainerId = TRAINER_PARTNER(partner);
+    // This battle takes the first half of the party, so an order chosen earlier doesn't count
+    ClearSelectedPartyOrder();
+    if (ADMG_StartMultiBattle(type))
+    {
+        gSpecialVar_Result = ADMG_BATTLE_REQUEST_STARTED;
+        return;
+    }
+    gTrainerBattleParameter = previous;
+    gPartnerTrainerId = previousPartner;
+    gBattleTypeFlags = 0;
+    gSpecialVar_Result = ADMG_BATTLE_REQUEST_REFUSED;
+}
+
+static bool8 ADMG_StartMultiBattle(enum MultiBattleType multiType)
+{
+    MainCallback savedCallback = gMain.savedCallback;
+    bool8 started;
+
+    gBattleTypeFlags = BATTLE_TYPE_DOUBLE | BATTLE_TYPE_MULTI | BATTLE_TYPE_INGAME_PARTNER;
+    if (multiType != MULTI_BATTLE_2_VS_WILD)
+    {
+        gBattleTypeFlags |= BATTLE_TYPE_TRAINER;
+        if (multiType == MULTI_BATTLE_2_VS_2)
+            gBattleTypeFlags |= BATTLE_TYPE_TWO_OPPONENTS;
+        else
+            TRAINER_BATTLE_PARAM.opponentB = 0xFFFF;
+    }
+
+    if (gSelectedOrderFromParty[0])
+    {
+        SavePlayerParty();
+        ReducePlayerPartyToSelectedMons();
+    }
     FillPartnerParty(gPartnerTrainerId);
-    if (gSpecialVar_0x8005 & MULTI_BATTLE_CHOOSE_MONS) // Skip mons restoring(done in the script)
-        gBattleScripting.specialTrainerBattleType = 0xFF;
 
-    if (gSpecialVar_0x8005 & MULTI_BATTLE_2_VS_WILD)
+    // The start task remembers this callback and refuses the battle if it changes, so set it first
+    gMain.savedCallback = CB2_EndMultiBattle;
+
+    if (multiType == MULTI_BATTLE_2_VS_WILD)
     {
+        u64 queued = ADMG_BeginStateAccessCheck();
         CreateBattleStartTask(GetWildBattleTransition(), 0);
-        IncrementGameStat(GAME_STAT_TOTAL_BATTLES);
-        IncrementGameStat(GAME_STAT_WILD_BATTLES);
-        IncrementDailyWildBattles();
-        TryUpdateGymLeaderRematchFromWild();
+        started = ADMG_EndStateAccessCheck(queued);
+        if (started)
+        {
+            IncrementGameStat(GAME_STAT_TOTAL_BATTLES);
+            IncrementGameStat(GAME_STAT_WILD_BATTLES);
+            IncrementDailyWildBattles();
+            TryUpdateGymLeaderRematchFromWild();
+        }
     }
     else
     {
-        DoTrainerBattle();
+        started = DoTrainerBattle();
     }
+
+    if (!started)
+    {
+        GiveBackPartyAfterMultiBattle();
+        gMain.savedCallback = savedCallback;
+    }
+    return started;
+}
+
+static void GiveBackPartyAfterMultiBattle(void)
+{
+    if (gSelectedOrderFromParty[0])
+    {
+        for (u32 i = 0; i < PARTY_SIZE; i++)
+        {
+            if (gSelectedOrderFromParty[i])
+                SavePlayerPartyMon(gSelectedOrderFromParty[i] - 1, &gParties[B_TRAINER_PLAYER][i]);
+        }
+        LoadPlayerParty();
+        ClearSelectedPartyOrder();
+    }
+    else
+    {
+        // A script can save the party before the battle and load it afterwards, as the SDK's multi battle scripts do
+        for (u32 i = 0; i < PARTY_SIZE; i++)
+        {
+            if (GetMonData(&gParties[B_TRAINER_PLAYER][i], MON_DATA_SPECIES) != SPECIES_NONE)
+                SavePlayerPartyMon(i, &gParties[B_TRAINER_PLAYER][i]);
+        }
+        // More than before if the player caught one
+        if (gPartiesCount[B_TRAINER_PLAYER] > *GetSavedPlayerPartyCount())
+            *GetSavedPlayerPartyCount() = gPartiesCount[B_TRAINER_PLAYER];
+    }
+}
+
+static void CB2_EndMultiBattle(void)
+{
+    GiveBackPartyAfterMultiBattle();
+    SetMainCallback2(CB2_ReturnToFieldContinueScriptPlayMapMusic);
 }
 
 
@@ -472,7 +781,7 @@ static void DoStandardWildBattle(bool32 isDouble)
         VarSet(VAR_TEMP_E, 0);
         gBattleTypeFlags |= BATTLE_TYPE_PYRAMID;
     }
-    CreateBattleStartTask(GetWildBattleTransition(), 0);
+    { u64 queued = ADMG_BeginStateAccessCheck(); CreateBattleStartTask(GetWildBattleTransition(), 0); if (!ADMG_EndStateAccessCheck(queued)) return; }
     IncrementGameStat(GAME_STAT_TOTAL_BATTLES);
     IncrementGameStat(GAME_STAT_WILD_BATTLES);
     IncrementDailyWildBattles();
@@ -491,7 +800,7 @@ void DoStandardWildBattle_Debug(void)
         VarSet(VAR_TEMP_PLAYING_PYRAMID_MUSIC, 0);
         gBattleTypeFlags |= BATTLE_TYPE_PYRAMID;
     }
-    CreateBattleStartTask_Debug(GetWildBattleTransition(), 0);
+    { u64 queued = ADMG_BeginStateAccessCheck(); CreateBattleStartTask_Debug(GetWildBattleTransition(), 0); if (!ADMG_EndStateAccessCheck(queued)) return; }
     //IncrementGameStat(GAME_STAT_TOTAL_BATTLES);
     //IncrementGameStat(GAME_STAT_WILD_BATTLES);
     //IncrementDailyWildBattles();
@@ -521,7 +830,7 @@ void BattleSetup_StartRoamerBattle(void)
     else
         song = MUS_HG_VS_SUICUNE; 
 #endif
-    CreateBattleStartTask(GetWildBattleTransition(), song);
+    { u64 queued = ADMG_BeginStateAccessCheck(); CreateBattleStartTask(GetWildBattleTransition(), song); if (!ADMG_EndStateAccessCheck(queued)) return; }
     IncrementGameStat(GAME_STAT_TOTAL_BATTLES);
     IncrementGameStat(GAME_STAT_WILD_BATTLES);
     IncrementDailyWildBattles();
@@ -537,7 +846,7 @@ static void DoSafariBattle(void)
     gBattleTypeFlags = 0;
     if (!DoesSafariUsePlayerPokemon())
         gBattleTypeFlags |= BATTLE_TYPE_SAFARI;
-    CreateBattleStartTask(GetWildBattleTransition(), 0);
+    { u64 queued = ADMG_BeginStateAccessCheck(); CreateBattleStartTask(GetWildBattleTransition(), 0); if (!ADMG_EndStateAccessCheck(queued)) return; }
 }
 
 static void DoBugContestBattle(void)
@@ -561,7 +870,7 @@ static void DoGhostBattle(void)
     StopPlayerAvatar();
     gMain.savedCallback = CB2_EndWildBattle;
     gBattleTypeFlags = BATTLE_TYPE_GHOST;
-    CreateBattleStartTask(GetWildBattleTransition(), 0);
+    { u64 queued = ADMG_BeginStateAccessCheck(); CreateBattleStartTask(GetWildBattleTransition(), 0); if (!ADMG_EndStateAccessCheck(queued)) return; }
     SetMonData(&gParties[B_TRAINER_OPPONENT_A][0], MON_DATA_NICKNAME, gText_Ghost);
     IncrementGameStat(GAME_STAT_TOTAL_BATTLES);
     IncrementGameStat(GAME_STAT_WILD_BATTLES);
@@ -574,30 +883,51 @@ static void DoBattlePikeWildBattle(void)
     StopPlayerAvatar();
     gMain.savedCallback = CB2_EndWildBattle;
     gBattleTypeFlags = BATTLE_TYPE_PIKE;
-    CreateBattleStartTask(GetWildBattleTransition(), 0);
+    { u64 queued = ADMG_BeginStateAccessCheck(); CreateBattleStartTask(GetWildBattleTransition(), 0); if (!ADMG_EndStateAccessCheck(queued)) return; }
     IncrementGameStat(GAME_STAT_TOTAL_BATTLES);
     IncrementGameStat(GAME_STAT_WILD_BATTLES);
     IncrementDailyWildBattles();
     TryUpdateGymLeaderRematchFromWild();
 }
 
-static void DoTrainerBattle(void)
+static bool8 DoTrainerBattle(void)
 {
+    u64 generation = ADMG_BeginStateAccessCheck();
+    struct ADMG_BattleTrainerActors snapshot;
+    enum TrainerId partner; bool8 deferred;
+    if (!ADMG_TrySelectFieldBattlePartner(TRUE, &partner, &deferred)
+     || !ADMG_TryCaptureBattleTrainerActors(gBattleTypeFlags, TRAINER_BATTLE_PARAM.opponentA,
+        TRAINER_BATTLE_PARAM.opponentB, partner, &snapshot)
+     || !ADMG_EndStateAccessCheck(generation)) goto rejected;
+
+    if (IsNativeTrainerBattleContent(TRAINER_BATTLE_PARAM.opponentA))
+        ADMG_BeginNativeTrainerBattle(TRAINER_BATTLE_PARAM.opponentA);
+    else ADMG_DiscardNativeBattleAssociation();
+    if (!ADMG_EndStateAccessCheck(generation) || !ADMG_FieldBattleActorsCurrent(&snapshot)) goto rejected;
+
     CreateNPCTrainerParty(&gParties[B_TRAINER_OPPONENT_A][0], TRAINER_BATTLE_PARAM.opponentA);
+    if (!ADMG_EndStateAccessCheck(generation) || !ADMG_FieldBattleActorsCurrent(&snapshot)) goto rejected;
     if (HasAnyBattleFlags(BATTLE_TYPE_TWO_OPPONENTS) && !IsMultiVsOneOpponentBattle())
         CreateNPCTrainerParty(&gParties[B_TRAINER_OPPONENT_B][0], TRAINER_BATTLE_PARAM.opponentB);
-    CreateBattleStartTask(GetTrainerBattleTransition(), 0);
+    if (!ADMG_EndStateAccessCheck(generation) || !ADMG_FieldBattleActorsCurrent(&snapshot)) goto rejected;
+    enum BattleTransition transition = GetTrainerBattleTransition();
+    if (!ADMG_EndStateAccessCheck(generation) || !ADMG_FieldBattleActorsCurrent(&snapshot)) goto rejected;
+    { u64 queued = ADMG_BeginStateAccessCheck(); CreateBattleStartTask(transition, 0); if (!ADMG_EndStateAccessCheck(queued)) goto rejected; }
     IncrementGameStat(GAME_STAT_TOTAL_BATTLES);
     IncrementGameStat(GAME_STAT_TRAINER_BATTLES);
     TryUpdateGymLeaderRematchFromTrainer();
+    return TRUE;
+rejected:
+    ADMG_DiscardNativeBattleAssociation();
+    return FALSE;
 }
 
 static void DoBattlePyramidTrainerHillBattle(void)
 {
     if (CurrentBattlePyramidLocation() != PYRAMID_LOCATION_NONE)
-        CreateBattleStartTask(GetSpecialBattleTransition(B_TRANSITION_GROUP_B_PYRAMID), 0);
+        { u64 queued = ADMG_BeginStateAccessCheck(); CreateBattleStartTask(GetSpecialBattleTransition(B_TRANSITION_GROUP_B_PYRAMID), 0); if (!ADMG_EndStateAccessCheck(queued)) return; }
     else
-        CreateBattleStartTask(GetSpecialBattleTransition(B_TRANSITION_GROUP_TRAINER_HILL), 0);
+        { u64 queued = ADMG_BeginStateAccessCheck(); CreateBattleStartTask(GetSpecialBattleTransition(B_TRANSITION_GROUP_TRAINER_HILL), 0); if (!ADMG_EndStateAccessCheck(queued)) return; }
 
     IncrementGameStat(GAME_STAT_TOTAL_BATTLES);
     IncrementGameStat(GAME_STAT_TRAINER_BATTLES);
@@ -611,7 +941,7 @@ void StartWallyTutorialBattle(void)
     LockPlayerFieldControls();
     gMain.savedCallback = CB2_ReturnToFieldContinueScriptPlayMapMusic;
     gBattleTypeFlags = BATTLE_TYPE_CATCH_TUTORIAL;
-    CreateBattleStartTask(B_TRANSITION_SLICE, 0);
+    { u64 queued = ADMG_BeginStateAccessCheck(); CreateBattleStartTask(B_TRANSITION_SLICE, 0); if (!ADMG_EndStateAccessCheck(queued)) return; }
 }
 
 void StartOldManTutorialBattle(void)
@@ -620,7 +950,7 @@ void StartOldManTutorialBattle(void)
     LockPlayerFieldControls();
     gMain.savedCallback = CB2_ReturnToFieldContinueScriptPlayMapMusic;
     gBattleTypeFlags = BATTLE_TYPE_CATCH_TUTORIAL;
-    CreateBattleStartTask(B_TRANSITION_SLICE, 0);
+    { u64 queued = ADMG_BeginStateAccessCheck(); CreateBattleStartTask(B_TRANSITION_SLICE, 0); if (!ADMG_EndStateAccessCheck(queued)) return; }
 }
 
 void BattleSetup_StartScriptedWildBattle(void)
@@ -628,7 +958,7 @@ void BattleSetup_StartScriptedWildBattle(void)
     LockPlayerFieldControls();
     gMain.savedCallback = CB2_EndScriptedWildBattle;
     gBattleTypeFlags = 0;
-    CreateBattleStartTask(GetWildBattleTransition(), 0);
+    { u64 queued = ADMG_BeginStateAccessCheck(); CreateBattleStartTask(GetWildBattleTransition(), 0); if (!ADMG_EndStateAccessCheck(queued)) return; }
     IncrementGameStat(GAME_STAT_TOTAL_BATTLES);
     IncrementGameStat(GAME_STAT_WILD_BATTLES);
     IncrementDailyWildBattles();
@@ -640,7 +970,7 @@ void BattleSetup_StartScriptedDoubleWildBattle(void)
     LockPlayerFieldControls();
     gMain.savedCallback = CB2_EndScriptedWildBattle;
     gBattleTypeFlags = BATTLE_TYPE_DOUBLE;
-    CreateBattleStartTask(GetWildBattleTransition(), 0);
+    { u64 queued = ADMG_BeginStateAccessCheck(); CreateBattleStartTask(GetWildBattleTransition(), 0); if (!ADMG_EndStateAccessCheck(queued)) return; }
     IncrementGameStat(GAME_STAT_TOTAL_BATTLES);
     IncrementGameStat(GAME_STAT_WILD_BATTLES);
     IncrementDailyWildBattles();
@@ -660,7 +990,7 @@ void StartMarowakBattle(void)
         CreateMonWithIVsPersonality(&gParties[B_TRAINER_OPPONENT_A][0], SPECIES_MAROWAK, 30, 31, personality);
     }
 
-    CreateBattleStartTask(GetWildBattleTransition(), 0);
+    { u64 queued = ADMG_BeginStateAccessCheck(); CreateBattleStartTask(GetWildBattleTransition(), 0); if (!ADMG_EndStateAccessCheck(queued)) return; }
     SetMonData(&gParties[B_TRAINER_OPPONENT_A][0], MON_DATA_NICKNAME, gText_Ghost);
     IncrementGameStat(GAME_STAT_TOTAL_BATTLES);
     IncrementGameStat(GAME_STAT_WILD_BATTLES);
@@ -671,7 +1001,7 @@ void BattleSetup_StartLatiBattle(void)
     LockPlayerFieldControls();
     gMain.savedCallback = CB2_EndScriptedWildBattle;
     gBattleTypeFlags = BATTLE_TYPE_LEGENDARY;
-    CreateBattleStartTask(GetWildBattleTransition(), 0);
+    { u64 queued = ADMG_BeginStateAccessCheck(); CreateBattleStartTask(GetWildBattleTransition(), 0); if (!ADMG_EndStateAccessCheck(queued)) return; }
     IncrementGameStat(GAME_STAT_TOTAL_BATTLES);
     IncrementGameStat(GAME_STAT_WILD_BATTLES);
     IncrementDailyWildBattles();
@@ -694,27 +1024,27 @@ void BattleSetup_StartLegendaryBattle(void)
         break;
     case SPECIES_GROUDON:
     case SPECIES_GROUDON_PRIMAL:
-        CreateBattleStartTask(B_TRANSITION_GROUDON, MUS_VS_KYOGRE_GROUDON);
+        { u64 queued = ADMG_BeginStateAccessCheck(); CreateBattleStartTask(B_TRANSITION_GROUDON, MUS_VS_KYOGRE_GROUDON); if (!ADMG_EndStateAccessCheck(queued)) return; }
         break;
     case SPECIES_KYOGRE:
     case SPECIES_KYOGRE_PRIMAL:
-        CreateBattleStartTask(B_TRANSITION_KYOGRE, MUS_VS_KYOGRE_GROUDON);
+        { u64 queued = ADMG_BeginStateAccessCheck(); CreateBattleStartTask(B_TRANSITION_KYOGRE, MUS_VS_KYOGRE_GROUDON); if (!ADMG_EndStateAccessCheck(queued)) return; }
         break;
     case SPECIES_RAYQUAZA:
     case SPECIES_RAYQUAZA_MEGA:
-        CreateBattleStartTask(B_TRANSITION_RAYQUAZA, MUS_VS_RAYQUAZA);
+        { u64 queued = ADMG_BeginStateAccessCheck(); CreateBattleStartTask(B_TRANSITION_RAYQUAZA, MUS_VS_RAYQUAZA); if (!ADMG_EndStateAccessCheck(queued)) return; }
         break;
     case SPECIES_DEOXYS_NORMAL:
     case SPECIES_DEOXYS_ATTACK:
     case SPECIES_DEOXYS_DEFENSE:
     case SPECIES_DEOXYS_SPEED:
-        CreateBattleStartTask(B_TRANSITION_BLUR, MUS_RG_VS_DEOXYS);
+        { u64 queued = ADMG_BeginStateAccessCheck(); CreateBattleStartTask(B_TRANSITION_BLUR, MUS_RG_VS_DEOXYS); if (!ADMG_EndStateAccessCheck(queued)) return; }
         break;
     case SPECIES_HO_OH:
         CreateBattleStartTask(B_TRANSITION_BLUR, MUS_HG_VS_HO_OH);
         break;
     case SPECIES_LUGIA:
-        CreateBattleStartTask(B_TRANSITION_BLUR, MUS_HG_VS_LUGIA);
+        { u64 queued = ADMG_BeginStateAccessCheck(); CreateBattleStartTask(B_TRANSITION_BLUR, MUS_HG_VS_LUGIA); if (!ADMG_EndStateAccessCheck(queued)) return; }
         break;
     case SPECIES_SUICUNE:
         CreateBattleStartTask(B_TRANSITION_BLUR, MUS_HG_VS_SUICUNE);
@@ -726,7 +1056,7 @@ void BattleSetup_StartLegendaryBattle(void)
         CreateBattleStartTask(B_TRANSITION_GRID_SQUARES, MUS_VS_MEW);
         break;
     case SPECIES_MEW:
-        CreateBattleStartTask(B_TRANSITION_GRID_SQUARES, MUS_VS_MEW);
+        { u64 queued = ADMG_BeginStateAccessCheck(); CreateBattleStartTask(B_TRANSITION_GRID_SQUARES, MUS_VS_MEW); if (!ADMG_EndStateAccessCheck(queued)) return; }
         break;
     default:
         CreateBattleStartTask(B_TRANSITION_BLUR, MUS_RG_VS_LEGEND);
@@ -781,7 +1111,7 @@ void StartRegiBattle(void)
         transitionId = B_TRANSITION_GRID_SQUARES;
         break;
     }
-    CreateBattleStartTask(transitionId, MUS_VS_REGI);
+    { u64 queued = ADMG_BeginStateAccessCheck(); CreateBattleStartTask(transitionId, MUS_VS_REGI); if (!ADMG_EndStateAccessCheck(queued)) return; }
 
     IncrementGameStat(GAME_STAT_TOTAL_BATTLES);
     IncrementGameStat(GAME_STAT_WILD_BATTLES);
@@ -810,9 +1140,9 @@ static void CB2_EndWildBattle(void)
     if (IsNPCFollowerWildBattle())
     {
         RestorePartyAfterFollowerNPCBattle();
-        if (FNPC_FLAG_HEAL_AFTER_FOLLOWER_BATTLE != 0
-         && (FNPC_FLAG_HEAL_AFTER_FOLLOWER_BATTLE == FNPC_ALWAYS
-         || FlagGet(FNPC_FLAG_HEAL_AFTER_FOLLOWER_BATTLE)))
+        if (ADMG_GetFeatureBinding(ADMG_BINDING_FNPC_FLAG_HEAL_AFTER_FOLLOWER_BATTLE) != 0
+         && (ADMG_GetFeatureBinding(ADMG_BINDING_FNPC_FLAG_HEAL_AFTER_FOLLOWER_BATTLE) == FNPC_ALWAYS
+         || FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_FNPC_FLAG_HEAL_AFTER_FOLLOWER_BATTLE))))
             HealPlayerParty();
     }
 
@@ -1034,7 +1364,7 @@ enum BattleEnvironments BattleSetup_GetEnvironmentId(void)
     {
         if (gMapHeader.mapType == MAP_TYPE_UNDERGROUND)
         {
-            currentMap = (gSaveBlock1Ptr->location.mapGroup << 8) | gSaveBlock1Ptr->location.mapNum;
+            currentMap = gSaveBlock1Ptr->location.mapId;
             mapDefault = GetMapDefaultEnvironment(currentMap);
             if (mapDefault == BATTLE_ENVIRONMENT_GRAY_CAVE)
                 return BATTLE_ENVIRONMENT_GRAY_CAVE_WATER;
@@ -1048,7 +1378,7 @@ enum BattleEnvironments BattleSetup_GetEnvironmentId(void)
     {
         if (gMapHeader.mapType == MAP_TYPE_UNDERGROUND)
         {
-            currentMap = (gSaveBlock1Ptr->location.mapGroup << 8) | gSaveBlock1Ptr->location.mapNum;
+            currentMap = gSaveBlock1Ptr->location.mapId;
             mapDefault = GetMapDefaultEnvironment(currentMap);
             if (mapDefault == BATTLE_ENVIRONMENT_GRAY_CAVE)
                 return BATTLE_ENVIRONMENT_GRAY_CAVE_WATER;
@@ -1063,7 +1393,7 @@ enum BattleEnvironments BattleSetup_GetEnvironmentId(void)
         return BATTLE_ENVIRONMENT_UNDERWATER;
 
     // Per-map default: if this map is in the table, use its environment
-    currentMap = (gSaveBlock1Ptr->location.mapGroup << 8) | gSaveBlock1Ptr->location.mapNum;
+    currentMap = gSaveBlock1Ptr->location.mapId;
     mapDefault = GetMapDefaultEnvironment(currentMap);
     if (mapDefault >= 0)
         return mapDefault;
@@ -1097,7 +1427,7 @@ enum BattleEnvironments BattleSetup_GetEnvironmentId(void)
     }
     if (MetatileBehavior_IsMountain(tileBehavior))
         return BATTLE_ENVIRONMENT_MOUNTAIN;
-    if (gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_ROUTE113) && gSaveBlock1Ptr->location.mapNum == MAP_NUM(MAP_ROUTE113))
+    if (gSaveBlock1Ptr->location.mapId == MAP_ROUTE113)
         return BATTLE_ENVIRONMENT_SAND;
     if (GetSavedWeather() == WEATHER_SANDSTORM)
         return BATTLE_ENVIRONMENT_SAND;
@@ -1145,7 +1475,8 @@ static u16 GetSumOfPlayerPartyLevel(u8 numMons)
     return sum;
 }
 
-static u8 GetSumOfEnemyPartyLevel(u16 opponentId, u8 numMons)
+// Keep the full trainer ID; added trainers start at 0x10000
+static u8 GetSumOfEnemyPartyLevel(enum TrainerId opponentId, u8 numMons)
 {
     u8 i;
     u8 sum;
@@ -1219,7 +1550,7 @@ enum BattleTransition GetTrainerBattleTransition(void)
         minPartyCount = 1;
         break;
     case TRAINER_BATTLE_TYPE_DOUBLES:
-        minPartyCount = 2; // double battles always at least have 2 Pokémon.
+        minPartyCount = 2; // double battles always at least have 2 PokÃ©mon.
         break;
     }
 
@@ -1295,7 +1626,7 @@ static void CB2_GiveStarter(void)
 {
     u16 starterMon;
 
-    *GetVarPointer(VAR_STARTER_MON) = gSpecialVar_Result;
+    *ADMG_REQUIRE_VAR_SPAN(VAR_STARTER_MON, 1) = gSpecialVar_Result;
     starterMon = GetStarterPokemon(gSpecialVar_Result);
     ScriptGiveMon(starterMon, 5, ITEM_NONE);
     ResetTasks();
@@ -1343,14 +1674,18 @@ static void TryUpdateGymLeaderRematchFromTrainer(void)
         UpdateGymLeaderRematch();
 }
 
-static u16 GetTrainerAFlag(void)
+// Keep defeat flags 32-bit: added trainers use ADMG_ADDED_TRAINER_FLAGS_START (0x10000) and above
+// Returning u16 would truncate the flag ID
+static u32 GetTrainerAFlag(void)
 {
-    return TRAINER_FLAGS_START + TRAINER_BATTLE_PARAM.opponentA;
+    u32 id;
+    return ADMG_TryGetTrainerDefeatFlagId(TRAINER_BATTLE_PARAM.opponentA, &id) ? id : 0xFFFF;
 }
 
-static u16 GetTrainerBFlag(void)
+static u32 GetTrainerBFlag(void)
 {
-    return TRAINER_FLAGS_START + TRAINER_BATTLE_PARAM.opponentB;
+    u32 id;
+    return ADMG_TryGetTrainerDefeatFlagId(TRAINER_BATTLE_PARAM.opponentB, &id) ? id : 0xFFFF;
 }
 
 static bool32 IsPlayerDefeated(u32 battleOutcome)
@@ -1380,15 +1715,24 @@ void InitTrainerBattleParameter(void)
 
 void TrainerBattleLoadArgs(const u8 *data)
 {
+    TrainerBattleParameter decoded;
+    if (data == NULL) { ADMG_StateAccessRejected(0, __func__); return; }
+    memcpy(decoded.data, data, sizeof(decoded));
+    if (!ADMG_TryValidateOrdinaryTrainerOperands(decoded.params.opponentA, decoded.params.opponentB)) return;
     InitTrainerBattleParameter();
-    memcpy(gTrainerBattleParameter.data, data, sizeof(TrainerBattleParameter));
+    memcpy(gTrainerBattleParameter.data, decoded.data, sizeof(decoded));
     sTrainerBattleEndScript = (u8*)data + sizeof(TrainerBattleParameter);
 }
 
 // loads trainer A parameter to trainer B. Used for second trainer in trainer_see.c
 void TrainerBattleLoadArgsSecondTrainer(const u8 *data)
 {
-    TrainerBattleParameter *temp = (TrainerBattleParameter*)data;
+    if (data == NULL) { ADMG_StateAccessRejected(0, __func__); return; }
+    TrainerBattleParameter decoded;
+    memcpy(decoded.data, data, sizeof(decoded));
+    TrainerBattleParameter *temp = &decoded;
+    if (!ADMG_TryValidateOrdinaryTrainerOperands(temp->params.opponentA, TRAINER_NONE)
+     || !ADMG_TryValidateOrdinaryTrainerOperands(TRAINER_BATTLE_PARAM.opponentA, temp->params.opponentA)) return;
 
     TRAINER_BATTLE_PARAM.playMusicB = temp->params.playMusicA;
     TRAINER_BATTLE_PARAM.objEventLocalIdB = temp->params.objEventLocalIdA;
@@ -1403,7 +1747,7 @@ void SetMapVarsToTrainerA(void)
     if (TRAINER_BATTLE_PARAM.objEventLocalIdA != LOCALID_NONE)
     {
         gSpecialVar_LastTalked = TRAINER_BATTLE_PARAM.objEventLocalIdA;
-        gSelectedObjectEvent = GetObjectEventIdByLocalIdAndMap(TRAINER_BATTLE_PARAM.objEventLocalIdA, gSaveBlock1Ptr->location.mapNum, gSaveBlock1Ptr->location.mapGroup);
+        gSelectedObjectEvent = GetObjectEventIdByLocalIdAndMap(TRAINER_BATTLE_PARAM.objEventLocalIdA, gSaveBlock1Ptr->location.mapId);
     }
 }
 
@@ -1412,11 +1756,13 @@ void SetMapVarsToTrainerB(void)
     if (TRAINER_BATTLE_PARAM.objEventLocalIdB != LOCALID_NONE)
     {
         gSpecialVar_LastTalked = TRAINER_BATTLE_PARAM.objEventLocalIdB;
-        gSelectedObjectEvent = GetObjectEventIdByLocalIdAndMap(TRAINER_BATTLE_PARAM.objEventLocalIdB, gSaveBlock1Ptr->location.mapNum, gSaveBlock1Ptr->location.mapGroup);
+        gSelectedObjectEvent = GetObjectEventIdByLocalIdAndMap(TRAINER_BATTLE_PARAM.objEventLocalIdB, gSaveBlock1Ptr->location.mapId);
     }
 }
 
-#define PUSH(script) ScriptStackPush(scrStack, script);
+// If a snippet won't fit, reject the battle instead of silently dropping it
+static bool8 sADMG_TrainerScriptDropped;
+#define PUSH(script) { if (!ScriptStackPush(scrStack, script)) sADMG_TrainerScriptDropped = TRUE; }
 
 #define PUSH_IF_SET(script, cond) \
 if (cond)           \
@@ -1459,13 +1805,16 @@ static void BattleSetup_ConfigureApproachingFacilityTrainerBattle(TrainerBattleP
 
 static void BattleSetup_ConfigureFacilityTrainerBattle(TrainerBattleParameter *battleParams, struct ScriptStack *scrStack)
 {
+    bool8 defeated;
+    if (!ADMG_TryReadCurrentTrainerFlag(&defeated))
+        return;
     SetMapVarsToTrainerA();
 
     PUSH(EventSnippet_Lock)
     PUSH(EventSnippet_FacePlayer)
     PUSH(EventSnippet_RevealTrainer)
 
-    if (GetTrainerFlag()) {
+    if (defeated) {
         PUSH(EventSnippet_GotoPostBattleScript)
         return;
     }
@@ -1481,6 +1830,13 @@ static void BattleSetup_ConfigureFacilityTrainerBattle(TrainerBattleParameter *b
 
 static void BattleSetup_ConfigureApproachingTrainerBattle(TrainerBattleParameter *battleParams, struct ScriptStack *scrStack)
 {
+    const struct Trainer *checked;
+    if (!ADMG_TryGetTrainerStruct(battleParams->params.opponentA, &checked)
+     || (battleParams->params.opponentB != TRAINER_NONE
+      && battleParams->params.opponentB != 0xFFFF
+      && !ADMG_TryGetTrainerStruct(battleParams->params.opponentB, &checked)))
+        return;
+
     SetMapVarsToTrainerA();
 
     PUSH       (EventSnippet_StartTrainerApproach)
@@ -1505,13 +1861,25 @@ static void BattleSetup_ConfigureApproachingTrainerBattle(TrainerBattleParameter
 
 static void BattleSetup_ConfigureTrainerBattle(TrainerBattleParameter *battleParams, struct ScriptStack *scrStack)
 {
+    ADMG_DiscardNativeBattleAssociation();
+
+    const struct Trainer *checked;
+    if (!ADMG_TryGetTrainerStruct(battleParams->params.opponentA, &checked)
+     || (battleParams->params.opponentB != TRAINER_NONE
+      && battleParams->params.opponentB != 0xFFFF
+      && !ADMG_TryGetTrainerStruct(battleParams->params.opponentB, &checked)))
+        return;
+
+    bool8 defeated = FALSE;
+    if (!battleParams->params.skipFlagCheck && !ADMG_TryReadCurrentTrainerFlag(&defeated))
+        return;
     SetMapVarsToTrainerA();
 
     PUSH       (EventSnippet_Lock)
     PUSH_IF_SET(EventSnippet_FacePlayer, battleParams->params.facePlayer)
-    PUSH       (EventSnippet_RevealTrainer)
+    PUSH_IF_SET(EventSnippet_RevealTrainer, battleParams->params.facePlayer)
 
-    bool32 isTrainerDefeated = !battleParams->params.skipFlagCheck && GetTrainerFlag();
+    bool32 isTrainerDefeated = !battleParams->params.skipFlagCheck && defeated;
 
     if ((isTrainerDefeated && !battleParams->params.isRematch)
     || (!IsTrainerReadyForRematch() && battleParams->params.isRematch)) {
@@ -1531,12 +1899,34 @@ static void BattleSetup_ConfigureTrainerBattle(TrainerBattleParameter *battlePar
     }
 
 #if FREE_MATCH_CALL == FALSE
-    if (battleParams->params.isRematch)
+    if (battleParams->params.isRematch && !IsNativeTrainerContent(battleParams->params.opponentA))
     {
         battleParams->params.opponentA = GetRematchTrainerId(battleParams->params.opponentA);
     }
 #endif //FREE_MATCH_CALL
-
+    if (IsNativeTrainerContent(battleParams->params.opponentA))
+    {
+        if (battleParams->params.isRematch)
+        {
+            u16 selected = GetRematchTrainerId(battleParams->params.opponentA);
+            if (selected == TRAINER_NONE)
+            {
+                PUSH(EventSnippet_GotoPostBattleScript)
+                return;
+            }
+            battleParams->params.opponentA = selected;
+        }
+        /* Association comes from the explicit configured NPC operand.
+         * A direct battle never silently borrows ambient LastTalked state. */
+        if (battleParams->params.objEventLocalIdA != LOCALID_NONE)
+        {
+            struct ADMG_RematchContext context;
+            if (ADMG_TryCaptureNativeRematchContext(&context))
+                (void)ADMG_TryBindNativeBattleNpc(&context,
+                    battleParams->params.opponentA, battleParams->params.objEventLocalIdA);
+        }
+    }
+    
     PUSH_IF_SET(EventSnippet_PlayTrainerEncounterMusic, battleParams->params.playMusicA)
     PUSH_IF_SET(EventSnippet_SetTrainerFacingDirection, battleParams->params.facePlayer);
     PUSH_IF_SET(EventSnippet_ShowTrainerIntroMsg, battleParams->params.introTextA)
@@ -1546,27 +1936,83 @@ static void BattleSetup_ConfigureTrainerBattle(TrainerBattleParameter *battlePar
     return;
 }
 
+ADMG_NATIVE_ENTRY ADMG_Word ADMG_ComposeTrainerBattleScript(ADMG_Word kind, struct ScriptStack *stack, ADMG_Word contextDepth)
+{
+    return TRUE;
+}
+
+// Reject empty lists and dropped snippets before calling the composition provider
+// After composition, the list must still be nonempty and fit alongside the existing call frames
+// Each address must be in ROM or the native memory range
+// Replace a rejected list with the releaseall/end snippet
+static void ADMG_FinishTrainerBattleScript(u32 kind, struct ScriptStack *stack, u32 contextDepth)
+{
+    bool8 accepted = !sADMG_TrainerScriptDropped && stack->stackDepth != 0
+        && ADMG_ComposeTrainerBattleScript(kind, stack, contextDepth)
+        && stack->stackDepth != 0 && stack->stackDepth <= ADMG_TRAINER_SCRIPT_CAPACITY
+        && contextDepth + stack->stackDepth <= ADMG_TRAINER_SCRIPT_CAPACITY;
+    for (u32 i = 0; accepted && i < stack->stackDepth; i++)
+    {
+        u32 address = (u32)stack->stack[i];
+        if (!((address >= ROM_START && address < ROM_END) || ADMG_IsNativeAddress(address)))
+            accepted = FALSE;
+    }
+    sADMG_TrainerScriptDropped = FALSE;
+    if (accepted)
+        return;
+    ADMG_StateAccessRejected(kind, __func__);
+    InitScriptStack(stack);
+    ScriptStackPush(stack, EventSnippet_ADMG_RefusedTrainerBattle);
+}
+
 void ConfigureTrainerBattle(struct ScriptContext *ctx)
 {
-    InitTrainerBattleParameter();
-
+    TrainerBattleParameter decoded;
     struct ScriptStack trainerBattleScriptStack;
+    if (ctx == NULL || ctx->scriptPtr == NULL) { ADMG_StateAccessRejected(0, __func__); return; }
     InitScriptStack(&trainerBattleScriptStack);
+    sADMG_TrainerScriptDropped = FALSE;
+    memcpy(decoded.data, ctx->scriptPtr, sizeof(decoded));
+    if (!ADMG_TryValidateOrdinaryTrainerOperands(decoded.params.opponentA, decoded.params.opponentB))
+    {
+        // Select the refusal snippet instead of treating trainerbattle operands as script commands
+        ADMG_FinishTrainerBattleScript(ADMG_TRAINER_SCRIPT_TALK, &trainerBattleScriptStack, ctx->stackDepth);
+        ScriptContext_SetupContextFromStack(&trainerBattleScriptStack, ctx);
+        return;
+    }
+
+    InitTrainerBattleParameter();
 
     TrainerBattleParameter *battleParams = (TrainerBattleParameter*)(ctx->scriptPtr);
     TrainerBattleLoadArgs(battleParams->data);
 
     BattleSetup_ConfigureTrainerBattle(&gTrainerBattleParameter, &trainerBattleScriptStack);
+    ADMG_FinishTrainerBattleScript(ADMG_TRAINER_SCRIPT_TALK, &trainerBattleScriptStack, ctx->stackDepth);
     ScriptContext_SetupContextFromStack(&trainerBattleScriptStack, ctx);
     ScriptContext_Enable();
 }
 
 void ConfigureApproachingTrainerBattle(struct ApproachingTrainer *approachingTrainer)
 {
+    TrainerBattleParameter first, second;
+    if (approachingTrainer == NULL || gNoOfApproachingTrainers == 0
+     || gNoOfApproachingTrainers > NUM_APPROACHING_TRAINER || approachingTrainer[0].trainerScriptPtr == NULL)
+    { ADMG_StateAccessRejected(gNoOfApproachingTrainers, __func__); return; }
+    memcpy(first.data, approachingTrainer[0].trainerScriptPtr + TRAINERBATTLE_OPCODE_OFFSET, sizeof(first));
+    if (!ADMG_TryValidateOrdinaryTrainerOperands(first.params.opponentA, first.params.opponentB)) return;
+    if (gNoOfApproachingTrainers > 1)
+    {
+        if (approachingTrainer[1].trainerScriptPtr == NULL) { ADMG_StateAccessRejected(1, __func__); return; }
+        memcpy(second.data, approachingTrainer[1].trainerScriptPtr + TRAINERBATTLE_OPCODE_OFFSET, sizeof(second));
+        if (!ADMG_TryValidateOrdinaryTrainerOperands(second.params.opponentA, TRAINER_NONE)
+         || !ADMG_TryValidateOrdinaryTrainerOperands(first.params.opponentA, second.params.opponentA)) return;
+    }
+
     InitTrainerBattleParameter();
 
     struct ScriptStack trainerBattleScriptStack;
     InitScriptStack(&trainerBattleScriptStack);
+    sADMG_TrainerScriptDropped = FALSE;
 
     TrainerBattleParameter *battleParams = (TrainerBattleParameter*)(approachingTrainer[0].trainerScriptPtr + TRAINERBATTLE_OPCODE_OFFSET);
     TrainerBattleLoadArgs(battleParams->data);
@@ -1578,13 +2024,15 @@ void ConfigureApproachingTrainerBattle(struct ApproachingTrainer *approachingTra
     }
 
     BattleSetup_ConfigureApproachingTrainerBattle(&gTrainerBattleParameter, &trainerBattleScriptStack);
+    ADMG_FinishTrainerBattleScript(ADMG_TRAINER_SCRIPT_APPROACH, &trainerBattleScriptStack, ADMG_GetGlobalScriptStackDepth());
     ScriptContext_SetupGlobalContextFromStack(&trainerBattleScriptStack);
     ScriptContext_Enable();
 }
 
 static void SetFacilityOpponent(u8 facility, u8 localId, bool8 isTrainerA)
 {
-    u16 trainerId = TRAINER_NONE;
+    u64 generation = ADMG_BeginStateAccessCheck();
+    enum TrainerId trainerId = TRAINER_NONE;
 
     switch (facility) {
         case FACILITY_BATTLE_PYRAMID:
@@ -1595,6 +2043,15 @@ static void SetFacilityOpponent(u8 facility, u8 localId, bool8 isTrainerA)
             break;
         default:
             errorf("Invalid facility: %d", facility);
+            ADMG_StateAccessRejected(facility, __func__);
+            return;
+    } 
+
+    if (!ADMG_EndStateAccessCheck(generation)) return;
+    if (facility == FACILITY_BATTLE_PYRAMID)
+    {
+        const struct BattleFrontierTrainer *trainer;
+        if (!ADMG_TryGetActiveFacilityTrainerRow(trainerId, &trainer)) return;
     }
 
     if (isTrainerA) {
@@ -1609,22 +2066,67 @@ static void SetFacilityOpponent(u8 facility, u8 localId, bool8 isTrainerA)
 
 void ConfigureFacilityTrainerBattle(u8 facility, const u8* scriptEndPtr)
 {
+    if (gSpecialVar_LastTalked > UCHAR_MAX)
+    { ADMG_StateAccessRejected(gSpecialVar_LastTalked, __func__); return; }
+    TrainerBattleParameter previous = gTrainerBattleParameter;
+    const u8 *previousEnd = sTrainerBattleEndScript;
+    struct SaveBlock1 *save1 = gSaveBlock1Ptr;
+    struct SaveBlock2 *save2 = gSaveBlock2Ptr;
+    const struct BattleFrontierTrainer *table = gFacilityTrainers;
+    u16 inputLocalId = gSpecialVar_LastTalked;
+    u8 selectedObject = gSelectedObjectEvent;
+    u8 selectedLocal = selectedObject < OBJECT_EVENTS_COUNT ? gObjectEvents[selectedObject].localId : 0;
+    u64 generation = ADMG_BeginStateAccessCheck();
     InitTrainerBattleParameter();
 
     struct ScriptStack trainerBattleScriptStack;
     InitScriptStack(&trainerBattleScriptStack);
+    sADMG_TrainerScriptDropped = FALSE;
 
     SetFacilityOpponent(facility, gSpecialVar_LastTalked, TRUE);
+    if (!ADMG_EndStateAccessCheck(generation)) goto ADMG_reject;
+    if (gSaveBlock1Ptr != save1 || gSaveBlock2Ptr != save2 || gSpecialVar_LastTalked != inputLocalId
+        || gSelectedObjectEvent != selectedObject
+        || (selectedObject < OBJECT_EVENTS_COUNT && gObjectEvents[selectedObject].localId != selectedLocal)
+        || (facility == FACILITY_BATTLE_PYRAMID && gFacilityTrainers != table))
+    { ADMG_StateAccessRejected(inputLocalId, __func__); goto ADMG_reject; }
 
     sTrainerBattleEndScript = (u8*)scriptEndPtr;
 
     BattleSetup_ConfigureFacilityTrainerBattle(&gTrainerBattleParameter, &trainerBattleScriptStack);
+    if (!ADMG_EndStateAccessCheck(generation)) goto ADMG_reject;
+    ADMG_FinishTrainerBattleScript(ADMG_TRAINER_SCRIPT_FACILITY, &trainerBattleScriptStack, ADMG_GetGlobalScriptStackDepth());
     ScriptContext_SetupGlobalContextFromStack(&trainerBattleScriptStack);
     ScriptContext_Enable();
+    return;
+ADMG_reject:
+    gTrainerBattleParameter = previous;
+    sTrainerBattleEndScript = (u8 *)previousEnd;
 }
 
 void ConfigureApproachingFacilityTrainerBattle(struct ApproachingTrainer *approachingTrainer)
 {
+    if (approachingTrainer == NULL || gNoOfApproachingTrainers > NUM_APPROACHING_TRAINER
+        || approachingTrainer[0].trainerScriptPtr == NULL
+        || approachingTrainer[0].objectEventId >= OBJECT_EVENTS_COUNT
+        || (gNoOfApproachingTrainers > 1 && (approachingTrainer[1].trainerScriptPtr == NULL
+            || approachingTrainer[1].objectEventId >= OBJECT_EVENTS_COUNT
+            || gApproachingTrainerId + 1 >= NUM_APPROACHING_TRAINER)))
+    { ADMG_StateAccessRejected(gNoOfApproachingTrainers, __func__); return; }
+    TrainerBattleParameter previous = gTrainerBattleParameter;
+    const u8 *previousEnd = sTrainerBattleEndScript;
+    u8 previousApproaching = gApproachingTrainerId;
+    u8 inputCount = gNoOfApproachingTrainers;
+    u8 used = inputCount > 1 ? 2 : 1;
+    const u8 *scripts[NUM_APPROACHING_TRAINER];
+    u8 objects[NUM_APPROACHING_TRAINER], locals[NUM_APPROACHING_TRAINER];
+    for (u32 i = 0; i < used; i++)
+    {
+        scripts[i] = approachingTrainer[i].trainerScriptPtr;
+        objects[i] = approachingTrainer[i].objectEventId;
+        locals[i] = gObjectEvents[objects[i]].localId;
+    }
+    u64 generation = ADMG_BeginStateAccessCheck();
     u8 facility, localId;
     const u8 *scriptEndPtr;
 
@@ -1632,14 +2134,24 @@ void ConfigureApproachingFacilityTrainerBattle(struct ApproachingTrainer *approa
 
     struct ScriptStack trainerBattleScriptStack;
     InitScriptStack(&trainerBattleScriptStack);
+    sADMG_TrainerScriptDropped = FALSE;
 
     facility = *(approachingTrainer[0].trainerScriptPtr + FACILITYBATTLE_OPCODE_OFFSET);
     localId = gObjectEvents[approachingTrainer[0].objectEventId].localId;
     scriptEndPtr = approachingTrainer[0].trainerScriptPtr + FACILITYBATTLE_OPCODE_OFFSET + 1;
 
     SetFacilityOpponent(facility, localId, TRUE);
-
-    if (gNoOfApproachingTrainers > 1)
+    if (!ADMG_EndStateAccessCheck(generation)) goto ADMG_reject;
+    if (gNoOfApproachingTrainers != inputCount || gApproachingTrainerId != previousApproaching)
+    { ADMG_StateAccessRejected(inputCount, __func__); goto ADMG_reject; }
+    for (u32 i = 0; i < used; i++)
+    {
+        if (approachingTrainer[i].trainerScriptPtr != scripts[i] || approachingTrainer[i].objectEventId != objects[i]
+            || gObjectEvents[objects[i]].localId != locals[i])
+        { ADMG_StateAccessRejected(objects[i], __func__); goto ADMG_reject; }
+    }
+    
+    if (inputCount > 1)
     {
         gApproachingTrainerId++;
         facility = *(approachingTrainer[1].trainerScriptPtr + FACILITYBATTLE_OPCODE_OFFSET);
@@ -1647,20 +2159,39 @@ void ConfigureApproachingFacilityTrainerBattle(struct ApproachingTrainer *approa
         scriptEndPtr = approachingTrainer[1].trainerScriptPtr + FACILITYBATTLE_OPCODE_OFFSET + 1;
 
         SetFacilityOpponent(facility, localId, FALSE);
+        if (!ADMG_EndStateAccessCheck(generation)) goto ADMG_reject;
+        if (gNoOfApproachingTrainers != inputCount || gApproachingTrainerId != previousApproaching + 1)
+        { ADMG_StateAccessRejected(inputCount, __func__); goto ADMG_reject; }
+        for (u32 i = 0; i < used; i++)
+        {
+            if (approachingTrainer[i].trainerScriptPtr != scripts[i] || approachingTrainer[i].objectEventId != objects[i]
+                || gObjectEvents[objects[i]].localId != locals[i])
+            { ADMG_StateAccessRejected(objects[i], __func__); goto ADMG_reject; }
+        }
     }
 
     sTrainerBattleEndScript = (u8*)scriptEndPtr;
     gApproachingTrainerId = 0;
 
     BattleSetup_ConfigureApproachingFacilityTrainerBattle(&gTrainerBattleParameter, &trainerBattleScriptStack);
+    if (!ADMG_EndStateAccessCheck(generation)) goto ADMG_reject;
+    ADMG_FinishTrainerBattleScript(ADMG_TRAINER_SCRIPT_FACILITY_APPROACH, &trainerBattleScriptStack, ADMG_GetGlobalScriptStackDepth());
     ScriptContext_SetupGlobalContextFromStack(&trainerBattleScriptStack);
     ScriptContext_Enable();
+    return;
+ADMG_reject:
+    gTrainerBattleParameter = previous;
+    sTrainerBattleEndScript = (u8 *)previousEnd;
+    gApproachingTrainerId = previousApproaching;
 }
 
 bool32 GetTrainerFlagFromScriptPointer(const u8 *data)
 {
     TrainerBattleParameter *temp = (TrainerBattleParameter*)(data + TRAINERBATTLE_OPCODE_OFFSET);
-    return FlagGet(TRAINER_FLAGS_START + temp->params.opponentA);
+    u32 id;
+    if (!ADMG_TryGetTrainerDefeatFlagId(temp->params.opponentA, &id))
+        return FALSE;
+    return FlagGet(id);
 }
 
 bool32 GetRematchFromScriptPointer(const u8 *data)
@@ -1703,9 +2234,16 @@ bool8 GetTrainerFlag(void)
 
 static void SetBattledTrainersFlags(void)
 {
-    if (TRAINER_BATTLE_PARAM.opponentB != 0)
-        FlagSet(GetTrainerBFlag());
-    FlagSet(GetTrainerAFlag());
+    u32 first = GetTrainerAFlag();
+    u32 second = 0;
+    /* 65535 is the existing partner sentinel, not a second trainer flag. */
+    if (TRAINER_BATTLE_PARAM.opponentB != 0 && TRAINER_BATTLE_PARAM.opponentB != 0xFFFF)
+        second = GetTrainerBFlag();
+    if (!ADMG_IsFlagIdValid(first) || !ADMG_IsFlagIdValid(second))
+        return;
+    if (second != 0)
+        FlagSet(second);
+    FlagSet(first);
 }
 
 static void UNUSED SetBattledTrainerFlag(void)
@@ -1713,54 +2251,352 @@ static void UNUSED SetBattledTrainerFlag(void)
     FlagSet(GetTrainerAFlag());
 }
 
-bool8 HasTrainerBeenFought(u16 trainerId)
+bool8 HasTrainerBeenFought(u32 trainerId)
 {
-    return FlagGet(TRAINER_FLAGS_START + trainerId);
+    u32 id;
+    if (!ADMG_TryGetTrainerDefeatFlagId(trainerId, &id))
+        return FALSE;
+    return FlagGet(id);
 }
 
-void SetTrainerFlag(u16 trainerId)
+void SetTrainerFlag(u32 trainerId)
 {
-    FlagSet(TRAINER_FLAGS_START + trainerId);
+    u32 id;
+    if (ADMG_TryGetTrainerDefeatFlagId(trainerId, &id))
+        FlagSet(id);
 }
 
-void ClearTrainerFlag(u16 trainerId)
+void ClearTrainerFlag(u32 trainerId)
 {
-    FlagClear(TRAINER_FLAGS_START + trainerId);
+    u32 id;
+    if (ADMG_TryGetTrainerDefeatFlagId(trainerId, &id))
+        FlagClear(id);
 }
 
-void BattleSetup_StartTrainerBattle(void)
+bool8 ADMG_TryReadLegacyTrainerFlag(u32 trainerId, bool8 *value)
 {
+    u32 id;
+    if (value == NULL || !ADMG_TryGetTrainerDefeatFlagId(trainerId, &id))
+        return FALSE;
+    *value = HasTrainerBeenFought(trainerId);
+    return TRUE;
+}
+
+bool8 ADMG_TryReadCurrentTrainerFlag(bool8 *value)
+{
+    u32 id;
+    if (value == NULL)
+        return FALSE;
+    /* Existing facility dispatch owns its separate flag domain. */
+    if (CurrentBattlePyramidLocation() == PYRAMID_LOCATION_NONE && !InTrainerHill()
+     && !ADMG_TryGetTrainerDefeatFlagId(TRAINER_BATTLE_PARAM.opponentA, &id))
+        return FALSE;
+    u64 generation = ADMG_BeginStateAccessCheck();
+    struct SaveBlock1 *save1 = gSaveBlock1Ptr;
+    struct SaveBlock2 *save2 = gSaveBlock2Ptr;
+    enum TrainerId identity = TRAINER_BATTLE_PARAM.opponentA;
+    u16 localId = TRAINER_BATTLE_PARAM.objEventLocalIdA;
+    u8 selected = gSelectedObjectEvent;
+    u8 selectedLocal = selected < OBJECT_EVENTS_COUNT ? gObjectEvents[selected].localId : 0;
+    bool8 result = GetTrainerFlag();
+    if (!ADMG_EndStateAccessCheck(generation)) return FALSE;
+    if (gSaveBlock1Ptr != save1 || gSaveBlock2Ptr != save2 || TRAINER_BATTLE_PARAM.opponentA != identity
+        || TRAINER_BATTLE_PARAM.objEventLocalIdA != localId || gSelectedObjectEvent != selected
+        || (selected < OBJECT_EVENTS_COUNT && gObjectEvents[selected].localId != selectedLocal))
+    { ADMG_StateAccessRejected(identity, __func__); return FALSE; }
+    *value = result;
+    return TRUE;
+}
+
+bool8 ADMG_TryReadTrainerFlagFromScript(const u8 *data, bool8 *value)
+{
+    const TrainerBattleParameter *params;
+    u32 id;
+    if (data == NULL || value == NULL)
+        return FALSE;
+    params = (const TrainerBattleParameter *)(data + TRAINERBATTLE_OPCODE_OFFSET);
+    if (!ADMG_TryGetTrainerDefeatFlagId(params->params.opponentA, &id))
+        return FALSE;
+    *value = GetTrainerFlagFromScriptPointer(data);
+    return TRUE;
+}
+
+/* Transient caller ownership only; no game-state or save schema change. */
+struct ADMG_PyramidTrainerBattleInput
+{
+    struct SaveBlock1 *save1;
+    struct SaveBlock2 *save2;
+    u64 generation;
+    u32 mode, previousFlags;
+    enum TrainerId a, b;
+    u16 lastTalked;
+    u8 count, selectedA, selectedCurrent, localA, approachB, localB;
+    bool8 actorsReady, countersPublished, musicTouched, bPublished, marked;
+    struct ADMG_BattleTrainerActors actors;
+    u32 *music;
+    u16 previousMusic;
+    struct Pokemon parties[2][PARTY_SIZE];
+    u8 partyCounts[2];
+    u8 movement[OBJECT_EVENTS_COUNT];
+    typeof(gObjectEvents[0].initialCoords) coords[OBJECT_EVENTS_COUNT];
+    u8 templateMovement;
+    typeof(gSaveBlock2Ptr->frontier.pyramidTrainerFlags) pyramidFlags;
+    u8 previousRetScripts;
+    bool8 previousCheckB;
+    u16 previousFace;
+    MainCallback previousCallback;
+};
+
+static bool8 ADMG_PyramidTrainerBattleCurrent(const struct ADMG_PyramidTrainerBattleInput *input)
+{
+    if (gSaveBlock1Ptr != input->save1 || gSaveBlock2Ptr != input->save2
+        || input->save2->frontier.lvlMode != input->mode
+        || TRAINER_BATTLE_PARAM.opponentA != input->a
+        || (input->count == 2 && TRAINER_BATTLE_PARAM.opponentB != input->b)
+        || gNoOfApproachingTrainers != (input->countersPublished ? 0 : input->count)
+        || gSpecialVar_LastTalked != input->lastTalked || gSelectedObjectEvent != input->selectedCurrent
+        || gObjectEvents[input->selectedA].localId != input->localA
+        || (input->count == 2 && (gApproachingTrainers[1].objectEventId != input->approachB
+            || (input->approachB < OBJECT_EVENTS_COUNT && gObjectEvents[input->approachB].localId != input->localB)))
+        || CurrentBattlePyramidLocation() == PYRAMID_LOCATION_NONE)
+    { ADMG_StateAccessRejected(input->a, __func__); return FALSE; }
+    return (!input->actorsReady || ADMG_FieldBattleActorsCurrent(&input->actors))
+        && ADMG_EndStateAccessCheck(input->generation);
+}
+
+static bool8 ADMG_TryAdmitPyramidTrainerBattle(struct ADMG_PyramidTrainerBattleInput *input)
+{
+    memset(input, 0, sizeof(*input));
+    input->save1 = gSaveBlock1Ptr; input->save2 = gSaveBlock2Ptr;
+    input->a = TRAINER_BATTLE_PARAM.opponentA; input->b = TRAINER_BATTLE_PARAM.opponentB;
+    input->count = gNoOfApproachingTrainers;
+    input->selectedA = input->selectedCurrent = gSelectedObjectEvent;
+    input->lastTalked = gSpecialVar_LastTalked;
+    input->generation = ADMG_BeginStateAccessCheck();
+    if (input->count > NUM_APPROACHING_TRAINER || !ADMG_TryAdmitPyramidTrainerMarking(input->count == 2)) return FALSE;
+    input->mode = input->save2->frontier.lvlMode;
+    input->localA = gObjectEvents[input->selectedA].localId;
+    input->approachB = gApproachingTrainers[1].objectEventId;
+    input->localB = input->approachB < OBJECT_EVENTS_COUNT ? gObjectEvents[input->approachB].localId : 0;
+    struct ADMG_FacilityPartyInput party;
+    if (!ADMG_TryAdmitFacilityParty(input->a, B_TRAINER_OPPONENT_A, 1, FALSE, 0, &party)
+        || (input->count == 2 && !ADMG_TryAdmitFacilityParty(input->b, B_TRAINER_OPPONENT_B, 1, FALSE, 0, &party))
+        || !ADMG_PyramidTrainerBattleCurrent(input)) return FALSE;
+    input->music = GetVarPointer(VAR_TEMP_PLAYING_PYRAMID_MUSIC);
+    if (!ADMG_PyramidTrainerBattleCurrent(input)) return FALSE;
+    if (input->music == NULL)
+    { ADMG_StateAccessRejected(VAR_TEMP_PLAYING_PYRAMID_MUSIC, __func__); return FALSE; }
+    input->previousMusic = *input->music;
+    input->previousFlags = gBattleTypeFlags;
+    memcpy(input->parties[0], gParties[B_TRAINER_OPPONENT_A], sizeof(input->parties[0]));
+    memcpy(input->parties[1], gParties[B_TRAINER_OPPONENT_B], sizeof(input->parties[1]));
+    input->partyCounts[0] = gPartiesCount[B_TRAINER_OPPONENT_A]; input->partyCounts[1] = gPartiesCount[B_TRAINER_OPPONENT_B];
+    for (u32 i = 0; i < OBJECT_EVENTS_COUNT; i++)
+    { input->movement[i] = gObjectEvents[i].movementType; input->coords[i] = gObjectEvents[i].initialCoords; }
+    input->templateMovement = input->save1->objectEventTemplates[input->lastTalked - 1].movementType;
+    input->pyramidFlags = input->save2->frontier.pyramidTrainerFlags;
+    input->previousRetScripts = sNoOfPossibleTrainerRetScripts;
+    input->previousCheckB = sShouldCheckTrainerBScript;
+    input->previousFace = gWhichTrainerToFaceAfterBattle;
+    input->previousCallback = gMain.savedCallback;
+    return TRUE;
+}
+
+static void ADMG_RestorePyramidTrainerBattle(struct ADMG_PyramidTrainerBattleInput *input)
+{
+    gBattleTypeFlags = input->previousFlags;
+    if (input->bPublished) TRAINER_BATTLE_PARAM.opponentB = input->b;
+    if (input->musicTouched) *input->music = input->previousMusic;
+    memcpy(gParties[B_TRAINER_OPPONENT_A], input->parties[0], sizeof(input->parties[0]));
+    memcpy(gParties[B_TRAINER_OPPONENT_B], input->parties[1], sizeof(input->parties[1]));
+    gPartiesCount[B_TRAINER_OPPONENT_A] = input->partyCounts[0]; gPartiesCount[B_TRAINER_OPPONENT_B] = input->partyCounts[1];
+    input->save2->frontier.pyramidTrainerFlags = input->pyramidFlags;
+    input->save1->objectEventTemplates[input->lastTalked - 1].movementType = input->templateMovement;
+    gObjectEvents[input->selectedA].movementType = input->movement[input->selectedA];
+    gObjectEvents[input->selectedA].initialCoords = input->coords[input->selectedA];
+    if (input->marked)
+    {
+        gObjectEvents[input->selectedCurrent].movementType = input->movement[input->selectedCurrent];
+        gObjectEvents[input->selectedCurrent].initialCoords = input->coords[input->selectedCurrent];
+    }
+    gSelectedObjectEvent = input->selectedA;
+    if (input->countersPublished)
+    {
+        sNoOfPossibleTrainerRetScripts = input->previousRetScripts;
+        sShouldCheckTrainerBScript = input->previousCheckB;
+        gWhichTrainerToFaceAfterBattle = input->previousFace;
+        gMain.savedCallback = input->previousCallback;
+        gNoOfApproachingTrainers = input->count;
+    }
+}
+
+struct ADMG_HillTrainerBattleInput
+{
+    struct SaveBlock1 *save1;
+    struct SaveBlock2 *save2;
+    u64 generation;
+    u32 layout, previousFlags, currentFlags;
+    enum TrainerId a, b;
+    u8 count, previousTrainerFlags, markMask;
+    bool8 bPublished, marked, countersPublished, actorsReady;
+    struct ADMG_BattleTrainerActors actors;
+    struct Pokemon parties[2][PARTY_SIZE];
+    u8 partyCounts[2], previousRetScripts;
+    bool8 previousCheckB;
+    u16 previousFace;
+    MainCallback previousCallback;
+};
+static struct ADMG_HillTrainerBattleInput *sADMG_HillTrainerBattle;
+
+static bool8 ADMG_HillTrainerBattleCurrent(const struct ADMG_HillTrainerBattleInput *input)
+{
+    if (!ADMG_EndStateAccessCheck(input->generation)) return FALSE;
+    if (sADMG_HillTrainerBattle != input || gSaveBlock1Ptr != input->save1
+        || gSaveBlock2Ptr != input->save2 || gMapHeader.mapLayoutId != input->layout
+        || gBattleTypeFlags != input->currentFlags
+        || TRAINER_BATTLE_PARAM.opponentA != input->a
+        || (input->count == 2 && TRAINER_BATTLE_PARAM.opponentB != input->b)
+        || (input->bPublished && TRAINER_BATTLE_PARAM.opponentB != 0xFFFF)
+        || gNoOfApproachingTrainers != (input->countersPublished ? 0 : input->count)
+        || CurrentBattlePyramidLocation() != PYRAMID_LOCATION_NONE || !InTrainerHillChallenge())
+    { ADMG_StateAccessRejected(input->a, __func__); return FALSE; }
+    u8 mask;
+    if (!ADMG_TryGetHillTrainerFlagMask(input->a, input->b, input->count == 2, &mask)) return FALSE;
+    if (mask != input->markMask)
+    { ADMG_StateAccessRejected(input->a, __func__); return FALSE; }
+    return (!input->actorsReady || ADMG_FieldBattleActorsCurrent(&input->actors))
+        && ADMG_EndStateAccessCheck(input->generation);
+}
+
+static bool8 ADMG_TryAdmitHillTrainerBattle(struct ADMG_HillTrainerBattleInput *input)
+{
+    memset(input, 0, sizeof(*input));
+    input->save1 = gSaveBlock1Ptr; input->save2 = gSaveBlock2Ptr;
+    input->a = TRAINER_BATTLE_PARAM.opponentA; input->b = TRAINER_BATTLE_PARAM.opponentB;
+    input->layout = gMapHeader.mapLayoutId; input->count = gNoOfApproachingTrainers;
+    input->generation = ADMG_BeginStateAccessCheck();
+    if (input->count > NUM_APPROACHING_TRAINER || input->save2 == NULL)
+    { ADMG_StateAccessRejected(input->count, __func__); return FALSE; }
+    if (!ADMG_TryAdmitHillParty(input->a, B_TRAINER_OPPONENT_A)
+        || (input->count == 2 && !ADMG_TryAdmitHillParty(input->b, B_TRAINER_OPPONENT_B))
+        || !ADMG_TryGetHillTrainerFlagMask(input->a, input->b, input->count == 2, &input->markMask)) return FALSE;
+    input->previousFlags = input->currentFlags = gBattleTypeFlags;
+    input->previousTrainerFlags = input->save2->frontier.trainerFlags;
+    memcpy(input->parties[0], gParties[B_TRAINER_OPPONENT_A], sizeof(input->parties[0]));
+    memcpy(input->parties[1], gParties[B_TRAINER_OPPONENT_B], sizeof(input->parties[1]));
+    input->partyCounts[0] = gPartiesCount[B_TRAINER_OPPONENT_A]; input->partyCounts[1] = gPartiesCount[B_TRAINER_OPPONENT_B];
+    input->previousRetScripts = sNoOfPossibleTrainerRetScripts;
+    input->previousCheckB = sShouldCheckTrainerBScript;
+    input->previousFace = gWhichTrainerToFaceAfterBattle;
+    input->previousCallback = gMain.savedCallback;
+    return ADMG_EndStateAccessCheck(input->generation);
+}
+
+static void ADMG_RestoreHillTrainerBattle(struct ADMG_HillTrainerBattleInput *input)
+{
+    gBattleTypeFlags = input->previousFlags;
+    if (input->bPublished) TRAINER_BATTLE_PARAM.opponentB = input->b;
+    memcpy(gParties[B_TRAINER_OPPONENT_A], input->parties[0], sizeof(input->parties[0]));
+    memcpy(gParties[B_TRAINER_OPPONENT_B], input->parties[1], sizeof(input->parties[1]));
+    gPartiesCount[B_TRAINER_OPPONENT_A] = input->partyCounts[0]; gPartiesCount[B_TRAINER_OPPONENT_B] = input->partyCounts[1];
+    if (input->marked)
+        input->save2->frontier.trainerFlags = (input->save2->frontier.trainerFlags & ~input->markMask)
+            | (input->previousTrainerFlags & input->markMask);
+    if (input->countersPublished)
+    {
+        sNoOfPossibleTrainerRetScripts = input->previousRetScripts;
+        sShouldCheckTrainerBScript = input->previousCheckB;
+        gWhichTrainerToFaceAfterBattle = input->previousFace;
+        gMain.savedCallback = input->previousCallback;
+        gNoOfApproachingTrainers = input->count;
+    }
+}
+
+static void ADMG_StartHillTrainerBattle(void) __attribute__((noinline));
+
+static void ADMG_RunTrainerBattleStart(struct ADMG_PyramidTrainerBattleInput *admitted)
+{
+    struct ADMG_HillTrainerBattleInput *hill = admitted == NULL ? sADMG_HillTrainerBattle : NULL;
+    if (hill != NULL && !ADMG_HillTrainerBattleCurrent(hill)) return;
+    if (admitted != NULL && !ADMG_PyramidTrainerBattleCurrent(admitted)) return;
+    const struct Trainer *checked;
+    if (hill == NULL && CurrentBattlePyramidLocation() == PYRAMID_LOCATION_NONE && !InTrainerHillChallenge())
+    {
+        if (!ADMG_TryGetTrainerStruct(TRAINER_BATTLE_PARAM.opponentA, &checked)
+         || (gNoOfApproachingTrainers == 2
+          && !ADMG_TryGetTrainerStruct(TRAINER_BATTLE_PARAM.opponentB, &checked)))
+            return;
+    }
+
+    if (hill != NULL && !ADMG_HillTrainerBattleCurrent(hill)) return;
+
     if (gNoOfApproachingTrainers == 2)
     {
         if (FollowerNPCIsBattlePartner())
-            gBattleTypeFlags = (BATTLE_TYPE_MULTI | BATTLE_TYPE_DOUBLE | BATTLE_TYPE_INGAME_PARTNER | BATTLE_TYPE_TWO_OPPONENTS | BATTLE_TYPE_TRAINER);
+            {
+                gBattleTypeFlags = (BATTLE_TYPE_MULTI | BATTLE_TYPE_DOUBLE | BATTLE_TYPE_INGAME_PARTNER | BATTLE_TYPE_TWO_OPPONENTS | BATTLE_TYPE_TRAINER);
+                if (hill != NULL) hill->currentFlags = (BATTLE_TYPE_MULTI | BATTLE_TYPE_DOUBLE | BATTLE_TYPE_INGAME_PARTNER | BATTLE_TYPE_TWO_OPPONENTS | BATTLE_TYPE_TRAINER);
+            }
         else
-            gBattleTypeFlags = (BATTLE_TYPE_DOUBLE | BATTLE_TYPE_TWO_OPPONENTS | BATTLE_TYPE_TRAINER);
+            {
+                gBattleTypeFlags = (BATTLE_TYPE_DOUBLE | BATTLE_TYPE_TWO_OPPONENTS | BATTLE_TYPE_TRAINER);
+                if (hill != NULL) hill->currentFlags = (BATTLE_TYPE_DOUBLE | BATTLE_TYPE_TWO_OPPONENTS | BATTLE_TYPE_TRAINER);
+            }
     }
     else
     {
         if (FollowerNPCIsBattlePartner())
         {
-            gBattleTypeFlags = (BATTLE_TYPE_MULTI | BATTLE_TYPE_INGAME_PARTNER | BATTLE_TYPE_DOUBLE | BATTLE_TYPE_TRAINER);
+            {
+                gBattleTypeFlags = (BATTLE_TYPE_MULTI | BATTLE_TYPE_INGAME_PARTNER | BATTLE_TYPE_DOUBLE | BATTLE_TYPE_TRAINER);
+                if (hill != NULL) hill->currentFlags = (BATTLE_TYPE_MULTI | BATTLE_TYPE_INGAME_PARTNER | BATTLE_TYPE_DOUBLE | BATTLE_TYPE_TRAINER);
+            }
             TRAINER_BATTLE_PARAM.opponentB = 0xFFFF;
+            if (admitted != NULL) admitted->bPublished = TRUE;
+            if (hill != NULL) hill->bPublished = TRUE;
         }
         else
         {
-            gBattleTypeFlags = (BATTLE_TYPE_TRAINER);
+            {
+                gBattleTypeFlags = (BATTLE_TYPE_TRAINER);
+                if (hill != NULL) hill->currentFlags = (BATTLE_TYPE_TRAINER);
+            }
         }
     }
 
     if (TRAINER_BATTLE_PARAM.earlyRival && GetRivalBattleFlags() & RIVAL_BATTLE_TUTORIAL)
-        gBattleTypeFlags |= BATTLE_TYPE_FIRST_BATTLE;
+        {
+            gBattleTypeFlags |= BATTLE_TYPE_FIRST_BATTLE;
+            if (hill != NULL) hill->currentFlags |= BATTLE_TYPE_FIRST_BATTLE;
+        }
 
-    if (CurrentBattlePyramidLocation() != PYRAMID_LOCATION_NONE)
+    if (admitted != NULL && !ADMG_PyramidTrainerBattleCurrent(admitted)) goto ADMG_reject;
+    if (hill != NULL && !ADMG_HillTrainerBattleCurrent(hill)) goto ADMG_reject;
+
+    if (hill == NULL && CurrentBattlePyramidLocation() != PYRAMID_LOCATION_NONE)
     {
-        VarSet(VAR_TEMP_PLAYING_PYRAMID_MUSIC, 0);
-        gBattleTypeFlags |= BATTLE_TYPE_PYRAMID;
+        if (admitted != NULL) admitted->musicTouched = TRUE;
+        bool8 musicSet = VarSet(VAR_TEMP_PLAYING_PYRAMID_MUSIC, 0);
+        if (admitted != NULL && (!musicSet || !ADMG_PyramidTrainerBattleCurrent(admitted)))
+        { if (!musicSet) ADMG_StateAccessRejected(VAR_TEMP_PLAYING_PYRAMID_MUSIC, __func__); goto ADMG_reject; }
+        {
+            gBattleTypeFlags |= BATTLE_TYPE_PYRAMID;
+            if (hill != NULL) hill->currentFlags |= BATTLE_TYPE_PYRAMID;
+        }
+        if (admitted != NULL)
+        {
+            enum TrainerId partner; bool8 deferred;
+            if (!ADMG_TrySelectFieldBattlePartner(TRUE, &partner, &deferred)
+                || !ADMG_TryCaptureBattleTrainerActors(gBattleTypeFlags, TRAINER_BATTLE_PARAM.opponentA,
+                    TRAINER_BATTLE_PARAM.opponentB, partner, &admitted->actors)) goto ADMG_reject;
+            admitted->actorsReady = TRUE;
+            if (!ADMG_PyramidTrainerBattleCurrent(admitted)) goto ADMG_reject;
+        }
 
         if (gNoOfApproachingTrainers == 2)
         {
             FillFrontierTrainersParties(1);
+            if (admitted != NULL && !ADMG_PyramidTrainerBattleCurrent(admitted)) goto ADMG_reject;
             ZeroMonData(&gParties[B_TRAINER_OPPONENT_A][1]);
             ZeroMonData(&gParties[B_TRAINER_OPPONENT_A][2]);
             ZeroMonData(&gParties[B_TRAINER_OPPONENT_B][1]);
@@ -1769,40 +2605,118 @@ void BattleSetup_StartTrainerBattle(void)
         else
         {
             FillFrontierTrainerParty(1);
+            if (admitted != NULL && !ADMG_PyramidTrainerBattleCurrent(admitted)) goto ADMG_reject;
             ZeroMonData(&gParties[B_TRAINER_OPPONENT_A][1]);
             ZeroMonData(&gParties[B_TRAINER_OPPONENT_A][2]);
         }
 
+        if (admitted != NULL && !ADMG_PyramidTrainerBattleCurrent(admitted)) goto ADMG_reject;
         MarkApproachingPyramidTrainersAsBattled();
+        if (admitted != NULL)
+        {
+            if (!ADMG_EndStateAccessCheck(admitted->generation)) goto ADMG_reject;
+            if (gSelectedObjectEvent >= OBJECT_EVENTS_COUNT)
+            { ADMG_StateAccessRejected(gSelectedObjectEvent, __func__); goto ADMG_reject; }
+            admitted->selectedCurrent = gSelectedObjectEvent;
+            admitted->marked = TRUE;
+            if (!ADMG_PyramidTrainerBattleCurrent(admitted)) goto ADMG_reject;
+        }
     }
-    else if (InTrainerHillChallenge())
+    else if (hill != NULL || InTrainerHillChallenge())
     {
-        gBattleTypeFlags |= BATTLE_TYPE_TRAINER_HILL;
+        {
+            gBattleTypeFlags |= BATTLE_TYPE_TRAINER_HILL;
+            if (hill != NULL) hill->currentFlags |= BATTLE_TYPE_TRAINER_HILL;
+        }
+
+        if (hill != NULL)
+        {
+            enum TrainerId partner; bool8 deferred;
+            if (!ADMG_TrySelectFieldBattlePartner(TRUE, &partner, &deferred)
+                || !ADMG_TryCaptureBattleTrainerActors(gBattleTypeFlags, TRAINER_BATTLE_PARAM.opponentA,
+                    TRAINER_BATTLE_PARAM.opponentB, partner, &hill->actors)) goto ADMG_reject;
+            hill->actorsReady = TRUE;
+            if (!ADMG_HillTrainerBattleCurrent(hill)) goto ADMG_reject;
+        }
 
         if (gNoOfApproachingTrainers == 2)
             FillHillTrainersParties();
         else
             FillHillTrainerParty();
 
+        if (hill != NULL)
+        {
+            if (!ADMG_HillTrainerBattleCurrent(hill)) goto ADMG_reject;
+            hill->marked = TRUE;
+        }
         SetHillTrainerFlag();
+        if (hill != NULL && !ADMG_HillTrainerBattleCurrent(hill)) goto ADMG_reject;
     }
     else if (GetTrainerBattleType(TRAINER_BATTLE_PARAM.opponentA) == TRAINER_BATTLE_TYPE_DOUBLES)
     {
-        gBattleTypeFlags |= BATTLE_TYPE_DOUBLE;
+        {
+            gBattleTypeFlags |= BATTLE_TYPE_DOUBLE;
+            if (hill != NULL) hill->currentFlags |= BATTLE_TYPE_DOUBLE;
+        }
     }
 
+    if (admitted != NULL)
+    {
+        if (!ADMG_PyramidTrainerBattleCurrent(admitted)) goto ADMG_reject;
+        admitted->countersPublished = TRUE;
+    }
+    if (hill != NULL)
+    {
+        if (!ADMG_HillTrainerBattleCurrent(hill)) goto ADMG_reject;
+        hill->countersPublished = TRUE;
+    }
     sNoOfPossibleTrainerRetScripts = gNoOfApproachingTrainers;
     gNoOfApproachingTrainers = 0;
     sShouldCheckTrainerBScript = FALSE;
     gWhichTrainerToFaceAfterBattle = 0;
     gMain.savedCallback = CB2_EndTrainerBattle;
 
-    if (CurrentBattlePyramidLocation() != PYRAMID_LOCATION_NONE || InTrainerHillChallenge())
+    if (hill != NULL || CurrentBattlePyramidLocation() != PYRAMID_LOCATION_NONE || InTrainerHillChallenge())
         DoBattlePyramidTrainerHillBattle();
     else
         DoTrainerBattle();
 
+    if (admitted != NULL && !ADMG_PyramidTrainerBattleCurrent(admitted)) goto ADMG_reject;
+    if (hill != NULL && !ADMG_HillTrainerBattleCurrent(hill)) goto ADMG_reject;
+
     ScriptContext_Stop();
+    return;
+ADMG_reject:
+    if (admitted != NULL) ADMG_RestorePyramidTrainerBattle(admitted);
+    else if (hill != NULL) ADMG_RestoreHillTrainerBattle(hill);
+}
+
+/* Keep the larger owned snapshot off the ordinary caller's stack. */
+static void ADMG_StartPyramidTrainerBattle(void) __attribute__((noinline));
+static void ADMG_StartPyramidTrainerBattle(void)
+{
+    struct ADMG_PyramidTrainerBattleInput admitted;
+    if (!ADMG_TryAdmitPyramidTrainerBattle(&admitted)) return;
+    ADMG_RunTrainerBattleStart(&admitted);
+}
+
+static void ADMG_StartHillTrainerBattle(void)
+{
+    struct ADMG_HillTrainerBattleInput admitted;
+    if (!ADMG_TryAdmitHillTrainerBattle(&admitted)) return;
+    struct ADMG_HillTrainerBattleInput *previous = sADMG_HillTrainerBattle;
+    sADMG_HillTrainerBattle = &admitted;
+    ADMG_RunTrainerBattleStart(NULL);
+    sADMG_HillTrainerBattle = previous;
+}
+
+void BattleSetup_StartTrainerBattle(void)
+{
+    if (gNoOfApproachingTrainers > NUM_APPROACHING_TRAINER)
+    { ADMG_StateAccessRejected(gNoOfApproachingTrainers, __func__); return; }
+    if (CurrentBattlePyramidLocation() != PYRAMID_LOCATION_NONE) ADMG_StartPyramidTrainerBattle();
+    else if (InTrainerHillChallenge()) ADMG_StartHillTrainerBattle();
+    else ADMG_RunTrainerBattleStart(NULL);
 }
 
 static void CB2_EndDebugBattle(void)
@@ -1828,21 +2742,25 @@ void BattleSetup_StartTrainerBattle_Debug(void)
     gWhichTrainerToFaceAfterBattle = 0;
     gMain.savedCallback = CB2_EndDebugBattle;
 
-    CreateBattleStartTask_Debug(GetWildBattleTransition(), 0);
+    { u64 queued = ADMG_BeginStateAccessCheck(); CreateBattleStartTask_Debug(GetWildBattleTransition(), 0); if (!ADMG_EndStateAccessCheck(queued)) return; }
 
     ScriptContext_Stop();
 }
 
 static void SaveChangesToPlayerParty(void)
 {
-    bool32 isSkyBattle = FlagGet(B_FLAG_SKY_BATTLE);
-    bool32 isBXPY = FlagGet(B_FLAG_BXPY) && BXPY_RETAIN_CHANGES;
+    u32 skyBattleFlag = ADMG_GetFeatureBinding(ADMG_BINDING_B_FLAG_SKY_BATTLE);
+    bool32 isSkyBattle = skyBattleFlag != 0 && FlagGet(skyBattleFlag);
+    // B_VAR_BXPY is the Sky Battle variable, so retaining changes needs that binding
+    u32 bxpyFlag = ADMG_GetFeatureBinding(ADMG_BINDING_B_FLAG_BXPY);
+    bool32 isBXPY = bxpyFlag != 0 && FlagGet(bxpyFlag) && BXPY_RETAIN_CHANGES
+                 && ADMG_GetFeatureBinding(ADMG_BINDING_B_VAR_SKY_BATTLE) != 0;
 
     if (!isSkyBattle && !isBXPY)
         return;
 
     u8 i = 0, j = 0;
-    u8 participatedPokemon = VarGet(B_VAR_SKY_BATTLE);
+    u8 participatedPokemon = VarGet(ADMG_GetFeatureBinding(ADMG_BINDING_B_VAR_SKY_BATTLE));
     for (i = 0; i < PARTY_SIZE; i++)
     {
         if ((participatedPokemon >> i & 1) == 1)
@@ -1855,8 +2773,10 @@ static void SaveChangesToPlayerParty(void)
 
 static void HandleBattleVariantEndParty(void)
 {
-    bool32 isNotSkyBattle = !FlagGet(B_FLAG_SKY_BATTLE);
-    bool32 isNotBXPYBattle = !FlagGet(B_FLAG_BXPY);
+    u32 skyBattleFlag = ADMG_GetFeatureBinding(ADMG_BINDING_B_FLAG_SKY_BATTLE);
+    bool32 isNotSkyBattle = skyBattleFlag == 0 || !FlagGet(skyBattleFlag);
+    u32 bxpyFlag = ADMG_GetFeatureBinding(ADMG_BINDING_B_FLAG_BXPY);
+    bool32 isNotBXPYBattle = bxpyFlag == 0 || !FlagGet(bxpyFlag);
 
     if (isNotSkyBattle && isNotBXPYBattle)
         return;
@@ -1864,8 +2784,8 @@ static void HandleBattleVariantEndParty(void)
     SaveChangesToPlayerParty();
     LoadPlayerParty();
     BXPY_TryHealAfterBattle();
-    FlagClear(B_FLAG_BXPY);
-    FlagClear(B_FLAG_SKY_BATTLE);
+    FlagClear(bxpyFlag);
+    FlagClear(ADMG_GetFeatureBinding(ADMG_BINDING_B_FLAG_SKY_BATTLE));
 }
 
 static void CB2_EndTrainerBattle(void)
@@ -1876,12 +2796,37 @@ static void CB2_EndTrainerBattle(void)
     if (FollowerNPCIsBattlePartner())
     {
         RestorePartyAfterFollowerNPCBattle();
-        if (FNPC_FLAG_HEAL_AFTER_FOLLOWER_BATTLE != 0
-         && (FNPC_FLAG_HEAL_AFTER_FOLLOWER_BATTLE == FNPC_ALWAYS
-         || FlagGet(FNPC_FLAG_HEAL_AFTER_FOLLOWER_BATTLE)))
+        if (ADMG_GetFeatureBinding(ADMG_BINDING_FNPC_FLAG_HEAL_AFTER_FOLLOWER_BATTLE) != 0
+         && (ADMG_GetFeatureBinding(ADMG_BINDING_FNPC_FLAG_HEAL_AFTER_FOLLOWER_BATTLE) == FNPC_ALWAYS
+         || FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_FNPC_FLAG_HEAL_AFTER_FOLLOWER_BATTLE))))
             HealPlayerParty();
     }
 
+
+    if (!TRAINER_BATTLE_PARAM.earlyRival && IsNativeTrainerBattleContent(TRAINER_BATTLE_PARAM.opponentA))
+    {
+        if (IsPlayerDefeated(gBattleOutcome))
+        {
+            (void)ADMG_TryCompleteNativeBattleNpc(TRAINER_BATTLE_PARAM.opponentA, FALSE);
+            SetMainCallback2(CB2_WhiteOut);
+        }
+        else
+        {
+            SetMainCallback2(CB2_ReturnToFieldContinueScriptPlayMapMusic);
+            if (!NativeBattleDefeatPairValid())
+            {
+                ADMG_DiscardNativeBattleAssociation();
+                DowngradeBadPoison();
+                return;
+            }
+            SetBattledTrainersFlags();
+            ADMG_DiscardNativeBattleAssociation();
+            DowngradeBadPoison();
+        }
+        return;
+    }
+    if (TRAINER_BATTLE_PARAM.earlyRival && IsNativeTrainerBattleContent(TRAINER_BATTLE_PARAM.opponentA))
+        ADMG_DiscardNativeBattleAssociation();
     if (TRAINER_BATTLE_PARAM.earlyRival)
     {
         if (IsPlayerDefeated(gBattleOutcome) == TRUE)
@@ -1912,7 +2857,7 @@ static void CB2_EndTrainerBattle(void)
     }
     else if (IsPlayerDefeated(gBattleOutcome))
     {
-        if (CurrentBattlePyramidLocation() != PYRAMID_LOCATION_NONE || InTrainerHillChallenge() || FlagGet(B_FLAG_NO_WHITEOUT))
+        if (CurrentBattlePyramidLocation() != PYRAMID_LOCATION_NONE || InTrainerHillChallenge() || FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_B_FLAG_NO_WHITEOUT)))
             SetMainCallback2(CB2_ReturnToFieldContinueScriptPlayMapMusic);
         else
             SetMainCallback2(CB2_WhiteOut);
@@ -1931,6 +2876,30 @@ static void CB2_EndTrainerBattle(void)
 
 static void CB2_EndRematchBattle(void)
 {
+    if (IsNativeTrainerBattleContent(TRAINER_BATTLE_PARAM.opponentA))
+    {
+        if (IsPlayerDefeated(gBattleOutcome))
+        {
+            (void)ADMG_TryCompleteNativeBattleNpc(TRAINER_BATTLE_PARAM.opponentA, FALSE);
+            SetMainCallback2(CB2_WhiteOut);
+        }
+        else
+        {
+            SetMainCallback2(CB2_ReturnToFieldContinueScriptPlayMapMusic);
+            if (!NativeBattleDefeatPairValid())
+            {
+                ADMG_DiscardNativeBattleAssociation();
+                DowngradeBadPoison();
+                return;
+            }
+            SetBattledTrainersFlags();
+            (void)ADMG_TryCompleteNativeBattleNpc(TRAINER_BATTLE_PARAM.opponentA, TRUE);
+            SetBattledTrainersFlags();
+            DowngradeBadPoison();
+        }
+        return;
+    }
+
     if (TRAINER_BATTLE_PARAM.opponentA == TRAINER_SECRET_BASE)
     {
         DowngradeBadPoison();
@@ -1987,20 +2956,63 @@ void ShowTrainerIntroSpeech(void)
 {
     if (CurrentBattlePyramidLocation() != PYRAMID_LOCATION_NONE)
     {
-        if (gNoOfApproachingTrainers == 0 || gNoOfApproachingTrainers == 1)
-            CopyPyramidTrainerSpeechBefore(LocalIdToPyramidTrainerId(gSpecialVar_LastTalked));
+        if (gNoOfApproachingTrainers > NUM_APPROACHING_TRAINER)
+        { ADMG_StateAccessRejected(gNoOfApproachingTrainers, __func__); return; }
+        u32 localId;
+        if (gNoOfApproachingTrainers <= 1)
+            localId = gSpecialVar_LastTalked;
         else
-            CopyPyramidTrainerSpeechBefore(LocalIdToPyramidTrainerId(gObjectEvents[gApproachingTrainers[gApproachingTrainerId].objectEventId].localId));
+        {
+            if (gApproachingTrainerId >= NUM_APPROACHING_TRAINER
+                || gApproachingTrainers[gApproachingTrainerId].objectEventId >= OBJECT_EVENTS_COUNT)
+            { ADMG_StateAccessRejected(gApproachingTrainerId, __func__); return; }
+            localId = gObjectEvents[gApproachingTrainers[gApproachingTrainerId].objectEventId].localId;
+        }
+        if (localId > UCHAR_MAX)
+        { ADMG_StateAccessRejected(localId, __func__); return; }
+        u64 generation = ADMG_BeginStateAccessCheck();
+        enum TrainerId trainerId = LocalIdToPyramidTrainerId(localId);
+        if (!ADMG_EndStateAccessCheck(generation)) return;
+        CopyPyramidTrainerSpeechBefore(trainerId);
+        if (!ADMG_EndStateAccessCheck(generation)) return;
 
         ShowFieldMessageFromBuffer();
     }
     else if (InTrainerHillChallenge())
     {
-        if (gNoOfApproachingTrainers == 0 || gNoOfApproachingTrainers == 1)
-            CopyTrainerHillTrainerText(TRAINER_HILL_TEXT_INTRO, LocalIdToHillTrainerId(gSpecialVar_LastTalked));
+        if (gNoOfApproachingTrainers > NUM_APPROACHING_TRAINER)
+        { ADMG_StateAccessRejected(gNoOfApproachingTrainers, __func__); return; }
+        u32 count = gNoOfApproachingTrainers;
+        u32 approach = gApproachingTrainerId, object = 0;
+        u32 localId;
+        if (gNoOfApproachingTrainers <= 1) localId = gSpecialVar_LastTalked;
         else
-            CopyTrainerHillTrainerText(TRAINER_HILL_TEXT_INTRO, LocalIdToHillTrainerId(gObjectEvents[gApproachingTrainers[gApproachingTrainerId].objectEventId].localId));
-
+        {
+            if (gApproachingTrainerId >= NUM_APPROACHING_TRAINER
+                || gApproachingTrainers[gApproachingTrainerId].objectEventId >= OBJECT_EVENTS_COUNT)
+            { ADMG_StateAccessRejected(gApproachingTrainerId, __func__); return; }
+            localId = gObjectEvents[gApproachingTrainers[gApproachingTrainerId].objectEventId].localId;
+            object = gApproachingTrainers[gApproachingTrainerId].objectEventId;
+        }
+        if (localId > UCHAR_MAX)
+        { ADMG_StateAccessRejected(localId, __func__); return; }
+        u64 generation = ADMG_BeginStateAccessCheck();
+        enum TrainerId trainerId = LocalIdToHillTrainerId(localId);
+        if (!ADMG_EndStateAccessCheck(generation)) return;
+        if (gNoOfApproachingTrainers != count
+            || (count <= 1 && gSpecialVar_LastTalked != localId)
+            || (count > 1 && (gApproachingTrainerId != approach
+                || gApproachingTrainers[approach].objectEventId != object
+                || gObjectEvents[object].localId != localId)))
+        { ADMG_StateAccessRejected(localId, __func__); return; }
+        CopyTrainerHillTrainerText(TRAINER_HILL_TEXT_INTRO, trainerId);
+        if (!ADMG_EndStateAccessCheck(generation)) return;
+        if (gNoOfApproachingTrainers != count
+            || (count <= 1 && gSpecialVar_LastTalked != localId)
+            || (count > 1 && (gApproachingTrainerId != approach
+                || gApproachingTrainers[approach].objectEventId != object
+                || gObjectEvents[object].localId != localId)))
+        { ADMG_StateAccessRejected(localId, __func__); return; }
         ShowFieldMessageFromBuffer();
     }
     else
@@ -2047,7 +3059,7 @@ void ShowTrainerCantBattleSpeech(void)
 
 void PlayTrainerEncounterMusic(void)
 {
-    u16 trainerId;
+    enum TrainerId trainerId;
     u16 music;
 
     if (gApproachingTrainerId == 0)
@@ -2055,8 +3067,11 @@ void PlayTrainerEncounterMusic(void)
     else
         trainerId = TRAINER_BATTLE_PARAM.opponentB;
 
+    u64 generation = ADMG_BeginStateAccessCheck();
     enum TrainerApproachMusic musicStyle = GetTrainerEncounterMusicId(trainerId);
-    music = gTrainerApproachMusicStyles[musicStyle];
+    if (!ADMG_EndStateAccessCheck(generation)) return;
+    // An added trainer can carry any value: one past the table plays the suspicious theme, as before the table existed
+    music = musicStyle < TRAINER_ENCOUNTER_MUSIC_COUNT ? gTrainerApproachMusicStyles[musicStyle] : MUS_ENCOUNTER_SUSPICIOUS;
     PlayNewMapMusic(music);
 
 }
@@ -2117,7 +3132,7 @@ static const u8 *GetTrainerCantBattleSpeech(void)
     return ReturnEmptyStringIfNull(TRAINER_BATTLE_PARAM.cannotBattleText);
 }
 
-s32 FirstBattleTrainerIdToRematchTableId(const struct RematchTrainer *table, u16 trainerId)
+s32 FirstBattleTrainerIdToRematchTableId(const struct RematchTrainer *table, enum TrainerId trainerId)
 {
     s32 i;
 
@@ -2130,7 +3145,7 @@ s32 FirstBattleTrainerIdToRematchTableId(const struct RematchTrainer *table, u16
     return -1;
 }
 
-s32 TrainerIdToRematchTableId(const struct RematchTrainer *table, u16 trainerId)
+s32 TrainerIdToRematchTableId(const struct RematchTrainer *table, enum TrainerId trainerId)
 {
     s32 i, j;
 
@@ -2178,27 +3193,33 @@ static void SetRematchIdForTrainer(const struct RematchTrainer *table, u32 table
 #endif //FREE_MATCH_CALL
 }
 
-static inline bool32 DoesCurrentMapMatchRematchTrainerMap(s32 i, const struct RematchTrainer *table, u16 mapGroup, u16 mapNum)
+static inline bool32 DoesCurrentMapMatchRematchTrainerMap(s32 i, const struct RematchTrainer *table, MapId mapId)
 {
-    return table[i].mapGroup == mapGroup && table[i].mapNum == mapNum;
+    return table[i].mapId == mapId;
 }
 
 bool32 TrainerIsMatchCallRegistered(s32 i)
 {
-    return FlagGet(TRAINER_REGISTERED_FLAGS_START + i);
+    u16 flagId;
+    bool8 registered;
+    if (!ADMG_TryGetIndexedFlagId(TRAINER_REGISTERED_FLAGS_START, (u32)i,
+            REMATCH_TABLE_ENTRIES, 1, &flagId)
+     || !ADMG_TryReadFlag(flagId, &registered))
+        return FALSE;
+    return registered;
 }
 
 #if FREE_MATCH_CALL == FALSE
-static bool32 UpdateRandomTrainerRematches(const struct RematchTrainer *table, u16 mapGroup, u16 mapNum)
+static bool32 UpdateRandomTrainerRematches(const struct RematchTrainer *table, MapId mapId)
 {
     s32 i;
 
-    if (CheckBagHasItem(ITEM_VS_SEEKER, 1) && I_VS_SEEKER_CHARGING != 0)
+    if (CheckBagHasItem(ITEM_VS_SEEKER, 1) && ADMG_GetFeatureBinding(ADMG_BINDING_I_VS_SEEKER_CHARGING) != 0)
         return FALSE;
 
     for (i = 0; i < REMATCH_SPECIAL_TRAINER_START; i++)
     {
-        if (!DoesCurrentMapMatchRematchTrainerMap(i,table,mapGroup,mapNum) || IsRematchForbidden(i))
+        if (!DoesCurrentMapMatchRematchTrainerMap(i,table,mapId) || IsRematchForbidden(i))
             continue; // Only check permitted trainers within the current map.
 
         if (gSaveBlock1Ptr->trainerRematches[i] != 0)
@@ -2224,7 +3245,7 @@ void UpdateRematchIfDefeated(s32 rematchTableId)
         SetRematchIdForTrainer(gRematchTable, rematchTableId);
 }
 
-static bool8 IsFirstTrainerIdReadyForRematch(const struct RematchTrainer *table, u16 firstBattleTrainerId)
+static bool8 IsFirstTrainerIdReadyForRematch(const struct RematchTrainer *table, enum TrainerId firstBattleTrainerId)
 {
     s32 tableId = FirstBattleTrainerIdToRematchTableId(table, firstBattleTrainerId);
 
@@ -2240,7 +3261,7 @@ static bool8 IsFirstTrainerIdReadyForRematch(const struct RematchTrainer *table,
     return TRUE;
 }
 
-static bool8 IsTrainerReadyForRematch_(const struct RematchTrainer *table, u16 trainerId)
+static bool8 IsTrainerReadyForRematch_(const struct RematchTrainer *table, enum TrainerId trainerId)
 {
     s32 tableId = TrainerIdToRematchTableId(table, trainerId);
 
@@ -2340,7 +3361,7 @@ static s32 GetMaxRematchStageForBadges(const struct RematchTrainer *trainerEntry
 }
 #endif // IS_HNS
 
-u16 GetRematchTrainerIdFromTable(const struct RematchTrainer *table, u16 firstBattleTrainerId)
+u16 GetRematchTrainerIdFromTable(const struct RematchTrainer *table, enum TrainerId firstBattleTrainerId)
 {
     const struct RematchTrainer *trainerEntry;
     s32 i;
@@ -2387,7 +3408,7 @@ static u16 GetLastBeatenRematchTrainerIdFromTable(const struct RematchTrainer *t
     return trainerEntry->trainerIds[REMATCHES_COUNT - 1]; // already beaten at max stage
 }
 
-static void ClearTrainerWantRematchState(const struct RematchTrainer *table, u16 firstBattleTrainerId)
+static void ClearTrainerWantRematchState(const struct RematchTrainer *table, enum TrainerId firstBattleTrainerId)
 {
 #if FREE_MATCH_CALL == FALSE
     s32 tableId = TrainerIdToRematchTableId(table, firstBattleTrainerId);
@@ -2399,13 +3420,20 @@ static void ClearTrainerWantRematchState(const struct RematchTrainer *table, u16
 
 void ClearCurrentTrainerWantRematchVsSeeker(void)
 {
+    if (IsNativeTrainerBattleContent(TRAINER_BATTLE_PARAM.opponentA)) return;
+
 #if FREE_MATCH_CALL == FALSE
-    if (IsTrainerBattle() && FlagGet(I_VS_SEEKER_CHARGING) && (I_VS_SEEKER_CHARGING != 0))
+    if (IsTrainerBattle() && FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_I_VS_SEEKER_CHARGING)) && (ADMG_GetFeatureBinding(ADMG_BINDING_I_VS_SEEKER_CHARGING) != 0))
     {
-        for (u32 i = 0; i < REMATCH_TABLE_ENTRIES; i++)
+        // Clear each rematch row whose teams include the opponent
+        // The saved byte holds a rematch level, so compare trainer IDs in the table instead
+        for (u32 i = 0; i < REMATCH_TABLE_ENTRIES && i < MAX_REMATCH_ENTRIES; i++)
         {
-            if (gSaveBlock1Ptr->trainerRematches[i] == TRAINER_BATTLE_PARAM.opponentA)
-                gSaveBlock1Ptr->trainerRematches[i] = 0;
+            for (u32 j = 0; j < REMATCHES_COUNT; j++)
+            {
+                if (gRematchTable[i].trainerIds[j] == TRAINER_BATTLE_PARAM.opponentA)
+                    gSaveBlock1Ptr->trainerRematches[i] = 0;
+            }
         }
     }
 #endif //FREE_MATCH_CALL
@@ -2434,7 +3462,7 @@ static void RegisterTrainerInMatchCall(void)
     }
 }
 
-static bool8 WasSecondRematchWon(const struct RematchTrainer *table, u16 firstBattleTrainerId)
+static bool8 WasSecondRematchWon(const struct RematchTrainer *table, enum TrainerId firstBattleTrainerId)
 {
     s32 tableId = FirstBattleTrainerIdToRematchTableId(table, firstBattleTrainerId);
 
@@ -2443,7 +3471,7 @@ static bool8 WasSecondRematchWon(const struct RematchTrainer *table, u16 firstBa
     if (!HasTrainerBeenFought(table[tableId].trainerIds[1]))
         return FALSE;
 #if FREE_MATCH_CALL == FALSE
-    if (I_VS_SEEKER_CHARGING)
+    if (ADMG_GetFeatureBinding(ADMG_BINDING_I_VS_SEEKER_CHARGING))
     {
         if (gSaveBlock1Ptr->trainerRematches[tableId] == 0)
             return FALSE;
@@ -2497,22 +3525,30 @@ static bool32 IsRematchStepCounterMaxed(void)
         return FALSE;
 }
 
-void TryUpdateRandomTrainerRematches(u16 mapGroup, u16 mapNum)
+void TryUpdateRandomTrainerRematches(MapId mapId)
 {
-    if (IsRematchStepCounterMaxed() && UpdateRandomTrainerRematches(gRematchTable, mapGroup, mapNum) == TRUE)
+    if (IsRematchStepCounterMaxed() && UpdateRandomTrainerRematches(gRematchTable, mapId) == TRUE)
         gSaveBlock1Ptr->trainerRematchStepCounter = 0;
 }
 #endif //FREE_MATCH_CALL
 
-#if FREE_MATCH_CALL == FALSE
-static u16 GetRematchTrainerId(u16 trainerId)
+ADMG_NATIVE_ENTRY u16 GetRematchTrainerId(enum TrainerId trainerId)
 {
-    if (FlagGet(I_VS_SEEKER_CHARGING) && (I_VS_SEEKER_CHARGING != 0))
+    struct ADMG_TrainerRef ref;
+    u16 selected;
+    if (!ADMG_TryResolveTrainer(trainerId, &ref))
+        return 0;
+    if (ref.owner == ADMG_TRAINER_KANTO)
+        return ADMG_TryGetNativeRematchTrainer(trainerId, &selected) ? selected : 0;
+    if (ref.owner != ADMG_TRAINER_HOENN)
+    {
+        ADMG_StateAccessRejected(trainerId, __func__);
+        return 0;
+    }
+    if (FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_I_VS_SEEKER_CHARGING)) && (ADMG_GetFeatureBinding(ADMG_BINDING_I_VS_SEEKER_CHARGING) != 0))
         return GetRematchTrainerIdVSSeeker(trainerId);
-    else
-        return GetRematchTrainerIdFromTable(gRematchTable, trainerId);
+    return GetRematchTrainerIdFromTable(gRematchTable, trainerId);
 }
-#endif //FREE_MATCH_CALL
 
 u16 GetLastBeatenRematchTrainerId(u16 trainerId)
 {
@@ -2524,8 +3560,27 @@ bool8 ShouldTryRematchBattle(void)
     return ShouldTryRematchBattleForTrainerId(TRAINER_BATTLE_PARAM.opponentA);
 }
 
-bool8 ShouldTryRematchBattleForTrainerId(u16 trainerId)
+bool8 ShouldTryRematchBattleForTrainerId(enum TrainerId trainerId)
 {
+    struct ADMG_TrainerRef ref;
+    struct ADMG_RematchContext context;
+    bool8 result;
+
+    if (!ADMG_TryResolveTrainer(trainerId, &ref))
+        return FALSE;
+    if (ref.owner == ADMG_TRAINER_KANTO)
+    {
+        if (!ADMG_TryCaptureNativeRematchContext(&context))
+            return FALSE;
+        return ADMG_TryShouldRematchNativeNpc(&context,
+            trainerId, gSpecialVar_LastTalked, &result) && result;
+    }
+    if (ref.owner != ADMG_TRAINER_HOENN)
+    {
+        ADMG_StateAccessRejected(trainerId, __func__);
+        return FALSE;
+    }
+
     if (IsFirstTrainerIdReadyForRematch(gRematchTable, trainerId))
         return TRUE;
 
@@ -2534,12 +3589,35 @@ bool8 ShouldTryRematchBattleForTrainerId(u16 trainerId)
 
 bool8 IsTrainerReadyForRematch(void)
 {
+    struct ADMG_TrainerRef ref;
+    struct ADMG_RematchContext context;
+    bool8 result;
+    enum TrainerId trainerId = TRAINER_BATTLE_PARAM.opponentA;
+
+    if (!ADMG_TryResolveTrainer(trainerId, &ref))
+        return FALSE;
+    if (ref.owner == ADMG_TRAINER_KANTO)
+    {
+        if (!ADMG_TryCaptureNativeRematchContext(&context))
+            return FALSE;
+        return ADMG_TryIsNativeNpcReady(&context,
+            trainerId, gSpecialVar_LastTalked, &result) && result;
+    }
+    // Added trainers have no rematch table entry, so return FALSE without reporting a rejection
+    if (ref.owner == ADMG_TRAINER_ADDED)
+        return FALSE;
+    if (ref.owner != ADMG_TRAINER_HOENN)
+    {
+        ADMG_StateAccessRejected(trainerId, __func__);
+        return FALSE;
+    }
+
     return IsTrainerReadyForRematch_(gRematchTable, TRAINER_BATTLE_PARAM.opponentA);
 }
 
 static void HandleRematchVarsOnBattleEnd(void)
 {
-    if (IsTrainerBattle() && (I_VS_SEEKER_CHARGING != 0))
+    if (IsTrainerBattle() && (ADMG_GetFeatureBinding(ADMG_BINDING_I_VS_SEEKER_CHARGING) != 0))
         ClearRematchMovementByTrainerId();
 
     ClearTrainerWantRematchState(gRematchTable, TRAINER_BATTLE_PARAM.opponentA);
@@ -2589,11 +3667,23 @@ u16 CountBattledRematchTeams(u16 trainerId)
 
 void SetMultiTrainerBattle(struct ScriptContext *ctx)
 {
+    if (ctx == NULL || ctx->scriptPtr == NULL)
+    { ADMG_StateAccessRejected(0, __func__); ADMG_StopInvalidStateCommand(ctx); return; }
+    /* event.inc writes two halfword/word pairs followed by a partner ordinal.
+     * The battle mode is assigned afterwards; trainer words remain transport
+     * until the existing mode-aware consumer admits their used roles. */
+    const u32 partnerOffset = 2 * sizeof(enum TrainerId) + 2 * sizeof(u32);
+    struct ScriptContext partnerContext = *ctx;
+    partnerContext.scriptPtr += partnerOffset;
+    u32 partnerOrdinal = ScriptPeekHalfword(&partnerContext);
+    if (partnerOrdinal >= PARTNER_COUNT)
+    { ADMG_StateAccessRejected(partnerOrdinal, __func__); ADMG_StopInvalidStateCommand(ctx); return; }
+
     InitTrainerBattleParameter();
 
-    TRAINER_BATTLE_PARAM.opponentA = ScriptReadHalfword(ctx);
+    TRAINER_BATTLE_PARAM.opponentA = ScriptReadWord(ctx);
     TRAINER_BATTLE_PARAM.defeatTextA = (u8*)ScriptReadWord(ctx);
-    TRAINER_BATTLE_PARAM.opponentB = ScriptReadHalfword(ctx);
+    TRAINER_BATTLE_PARAM.opponentB = ScriptReadWord(ctx);
     TRAINER_BATTLE_PARAM.defeatTextB = (u8*)ScriptReadWord(ctx);
     gPartnerTrainerId = TRAINER_PARTNER(ScriptReadHalfword(ctx));
 };
@@ -2634,7 +3724,7 @@ static void ScaleTrainerParty(struct Pokemon *party, u32 monsCount)
 
 void BattleSetup_StartBXPYBattle(u32 battleFlags)
 {
-    FlagSet(B_FLAG_BXPY);
+    FlagSet(ADMG_GetFeatureBinding(ADMG_BINDING_B_FLAG_BXPY));
     gBattleTypeFlags = battleFlags;
     gMain.savedCallback = CB2_EndTrainerBattle;
 
@@ -2677,30 +3767,82 @@ void CreateNPCTrainerPartyFromTrainer(struct Pokemon *party, const struct Traine
     ScaleTrainerParty(party, monsCount);
 }
 
-static void CreateNPCTrainerParty(struct Pokemon *party, u16 trainerNum)
+static void CreateNPCTrainerParty(struct Pokemon *party, enum TrainerId trainerNum)
 {
-    if (!GetTrainerStructFromId(trainerNum)->overrideTrainer)
+    const struct Trainer *trainer, *origTrainer;
+    struct Trainer tempTrainer;
+    if (!ADMG_TryGetTrainerStruct(trainerNum, &trainer))
+        return;
+    if (!trainer->overrideTrainer)
     {
-        CreateNPCTrainerPartyFromTrainer(party, GetTrainerStructFromId(trainerNum));
+        CreateNPCTrainerPartyFromTrainer(party, trainer);
         return;
     }
-
-    struct Trainer tempTrainer;
-    memcpy(&tempTrainer, GetTrainerStructFromId(trainerNum), sizeof(struct Trainer));
-    const struct Trainer *origTrainer = GetTrainerStructFromId(tempTrainer.overrideTrainer);
-
+    if (!ADMG_TryGetTrainerStruct(trainer->overrideTrainer, &origTrainer))
+        return;
+    memcpy(&tempTrainer, trainer, sizeof(struct Trainer));
     tempTrainer.party = origTrainer->party;
-
     tempTrainer.poolSize = origTrainer->poolSize;
     if (tempTrainer.partySize == 0)
         tempTrainer.partySize = origTrainer->partySize;
-    CreateNPCTrainerPartyFromTrainer(party, (const struct Trainer *)(&tempTrainer));
+    CreateNPCTrainerPartyFromTrainer(party, &tempTrainer);
 }
 
 void CreateTrainerPartyForPlayer(void)
 {
+    const struct Trainer *trainer;
+    if (!ADMG_TryGetTrainerStruct(gSpecialVar_0x8004, &trainer))
+        return;
     Script_RequestEffects(SCREFF_V1);
-
     gPartnerTrainerId = gSpecialVar_0x8004;
-    CreateNPCTrainerPartyFromTrainer(gParties[B_TRAINER_PLAYER], GetTrainerStructFromId(gSpecialVar_0x8004));
+    CreateNPCTrainerPartyFromTrainer(gParties[B_TRAINER_PLAYER], trainer);
 }
+
+static bool8 IsNativeTrainerContent(u32 trainerId)
+{
+    struct ADMG_TrainerRef ref;
+    if (trainerId < ADMG_KANTO_TRAINER_FIRST || trainerId > ADMG_KANTO_TRAINER_LAST)
+        return FALSE;
+    return ADMG_TryResolveTrainer(trainerId, &ref) && ref.owner == ADMG_TRAINER_KANTO;
+}
+
+/* Indexed facility/network actors retain their existing identity domains.
+ * Configuration classifies the canonical operand independently of old flags. */
+static bool8 IsNativeTrainerBattleContent(u32 trainerId)
+{
+    if (gBattleTypeFlags & (BATTLE_TYPE_FRONTIER | BATTLE_TYPE_LINK
+        | BATTLE_TYPE_RECORDED_LINK | BATTLE_TYPE_EREADER_TRAINER | BATTLE_TYPE_TRAINER_HILL))
+        return FALSE;
+    return IsNativeTrainerContent(trainerId);
+}
+
+/* The existing defeat writer preflights both actors. Completion must use the
+ * same validation boundary before changing the captured NPC's readiness. */
+static bool8 NativeBattleDefeatPairValid(void)
+{
+    u32 first, second = 0;
+    if (!ADMG_TryGetTrainerDefeatFlagId(TRAINER_BATTLE_PARAM.opponentA, &first))
+        return FALSE;
+    if (TRAINER_BATTLE_PARAM.opponentB != TRAINER_NONE && TRAINER_BATTLE_PARAM.opponentB != 0xFFFF
+     && !ADMG_TryGetTrainerDefeatFlagId(TRAINER_BATTLE_PARAM.opponentB, &second))
+        return FALSE;
+    if (!ADMG_IsFlagIdValid(first) || !ADMG_IsFlagIdValid(second))
+    {
+        ADMG_StateAccessRejected(TRAINER_BATTLE_PARAM.opponentA, __func__);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+ADMG_NATIVE_ENTRY void ADMG_ClearNativeTrainerBattleRematches(void)
+{
+    struct ADMG_RematchContext context;
+    u32 localId;
+    if ((gBattleTypeFlags & BATTLE_TYPE_TRAINER)
+     && IsNativeTrainerBattleContent(TRAINER_BATTLE_PARAM.opponentA)
+     && ADMG_TryGetNativeBattleNpc(TRAINER_BATTLE_PARAM.opponentA, &context, &localId))
+        (void)ADMG_TryClearNativeRematchFamilyMovement(TRAINER_BATTLE_PARAM.opponentA);
+}
+
+ADMG_RETAIN_FUNCTION(ADMG_ComposeTrainerBattleScript);
+ADMG_RETAIN_FUNCTION(ADMG_ScriptStartMultiBattle);

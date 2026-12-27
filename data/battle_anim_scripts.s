@@ -3612,7 +3612,7 @@ ShadowForceAttack:
 	call ShadowForceBg
 	waitbgfadein
 	delay 10
-	playsewithpan SOUND_PAN_ATTACKER, SOUND_PAN_ATTACKER
+	playsewithpan SE_M_LEER, SOUND_PAN_ATTACKER
 	createvisualtask AnimTask_NightShadeClone, 5, 85
 	delay 70
 	createvisualtask AnimTask_ShakeMon2, 2, ANIM_TARGET, 2, 0, 12, 1
@@ -7086,7 +7086,7 @@ PhantomForceAttack:
 	blend_color_cycle selector=F_PAL_TARGET, delay=0, num_blends=2, initial_blend_y=0, target_blend_y=13, color=RGB_PURPLE
 	waitforvisualfinish
 	delay 1
-	playsewithpan SOUND_PAN_ATTACKER, SOUND_PAN_ATTACKER
+	playsewithpan SE_M_LEER, SOUND_PAN_ATTACKER
 	createvisualtask AnimTask_NightShadeClone, 5, 10
 	waitforvisualfinish
 	clearmonbg ANIM_ATTACKER
@@ -24248,11 +24248,13 @@ gBattleAnimMove_LeechLife::
 	waitforvisualfinish
 	simple_palette_blend selector=F_PAL_BG, delay=1, initial_blend_y=0, target_blend_y=7, color=RGB_BLACK
 	waitforvisualfinish
-.if B_UPDATED_MOVE_DATA >= GEN_7
-	call GigaDrainAbsorbEffect
-.else
+	createvisualtask AnimTask_UpdatedMoveDataAtLeast, 2, GEN_7 @ ADMG: B_UPDATED_MOVE_DATA chosen at run time
+	jumprettrue LeechLifeUpdatedAbsorb
 	call AbsorbEffect
-.endif
+	goto LeechLifeAbsorbDone
+LeechLifeUpdatedAbsorb:
+	call GigaDrainAbsorbEffect
+LeechLifeAbsorbDone:
 	waitforvisualfinish
 	delay 15
 	call HealingEffect
@@ -25375,11 +25377,13 @@ gBattleAnimMove_PoisonGas::
 	createsprite gPoisonGasCloudSpriteTemplate, ANIM_TARGET, 0, 64, 0, 0, -32, -6, 4192, 1072, 0
 	delay 40
 	loopsewithpan SE_M_MIST, SOUND_PAN_TARGET, 28, 6
-.if B_UPDATED_MOVE_DATA >= GEN_5
-	blend_color_cycle selector=F_PAL_DEF_SIDE, delay=6, num_blends=2, initial_blend_y=0, target_blend_y=12, color=RGB(26, 0, 26)
-.else
+	createvisualtask AnimTask_UpdatedMoveDataAtLeast, 2, GEN_5 @ ADMG: B_UPDATED_MOVE_DATA chosen at run time
+	jumprettrue PoisonGasUpdatedBlend
 	blend_color_cycle selector=F_PAL_TARGET, delay=6, num_blends=2, initial_blend_y=0, target_blend_y=12, color=RGB(26, 0, 26)
-.endif
+	goto PoisonGasBlendDone
+PoisonGasUpdatedBlend:
+	blend_color_cycle selector=F_PAL_DEF_SIDE, delay=6, num_blends=2, initial_blend_y=0, target_blend_y=12, color=RGB(26, 0, 26)
+PoisonGasBlendDone:
 	waitforvisualfinish
 	blendoff
 	clearmonbg ANIM_DEF_PARTNER
@@ -25885,7 +25889,8 @@ CreateConstrictBinding:
 	return
 
 gBattleAnimMove_Curse::
-	choosetwoturnanim CurseGhost, CurseStats
+	jumpifuseroftype TYPE_GHOST, CurseGhost
+	goto CurseStats
 CurseGhost:
 	monbg ANIM_ATK_PARTNER
 	createvisualtask AnimTask_CurseStretchingBlackBg, 5

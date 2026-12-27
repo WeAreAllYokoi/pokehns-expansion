@@ -3,15 +3,26 @@
 
 struct HealLocation
 {
-    s8 mapGroup;
-    s8 mapNum;
+    MapId mapId;
     u16 x;
     u16 y;
 };
 
-u32 GetHealLocationIndexByMap(u16 mapGroup, u16 mapNum);
+// A heal location added at run time (FIRST_ADDED_HEAL_LOCATION and up).
+struct ADMG_AddedHealLocation
+{
+    struct HealLocation location;
+    MapId respawnMap;       // white-out: the map of the healer and where the player stands,
+    u8 respawnNpcLocalId;   // and the healer; LOCALID_NONE: white-out returns to the location itself
+    u16 respawnX;
+    u16 respawnY;
+};
+
+extern const struct ADMG_AddedHealLocation gADMG_AddedHealLocations[];
+
+u32 GetHealLocationIndexByMap(MapId mapId);
 u32 GetHealLocationIndexByWarpData(struct WarpData *warp);
-const struct HealLocation *GetHealLocationByMap(u16 mapGroup, u16 mapNum);
+const struct HealLocation *GetHealLocationByMap(MapId mapId);
 const struct HealLocation *GetHealLocation(u32 index);
 bool32 IsLastHealLocationPlayerHouse();
 void SetWhiteoutRespawnWarpAndHealerNPC(struct WarpData * warp);

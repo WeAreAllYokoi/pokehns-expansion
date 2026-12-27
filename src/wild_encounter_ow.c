@@ -1,10 +1,16 @@
 #include "global.h"
+#include "admg_feature_policies.h"
+#include "admg_feature_settings.h"
+#include "admg_feature_bindings.h"
+#include "admg_script.h"
+#include "admg_retention.h"
 #include "wild_encounter_ow.h"
 #include "battle_setup.h"
 #include "battle_main.h"
 #include "battle_pike.h"
 #include "battle_pyramid.h"
 #include "event_data.h"
+#include "admg_state.h"
 #include "event_object_movement.h"
 #include "fieldmap.h"
 #include "field_effect.h"
@@ -20,6 +26,8 @@
 #include "sprite.h"
 #include "sound.h"
 #include "task.h"
+#include "main.h"
+#include "link.h"
 #include "trainer_hill.h"
 #include "wild_encounter.h"
 #include "constants/battle_frontier.h"
@@ -64,7 +72,7 @@
 enum __attribute__((packed)) CategoryOWE
 {
     // If Roamers are used, they will exist as values, implicitly, within this enum.
-    OWE_CATEGORY_MASS_OUTBREAK = ROAMER_COUNT,
+    OWE_CATEGORY_MASS_OUTBREAK = ADMG_TOTAL_ROAMER_COUNT,
     OWE_CATEGORY_FEEBAS,
     OWE_CATEGORY_WILD,
     OWE_CATEGORY_UNDEFINED
@@ -82,11 +90,11 @@ struct InfoOWE
 };
 
 
-#if WE_OW_ENCOUNTERS == TRUE && ROAMER_COUNT > OWE_MAX_ROAMERS
-#error "ROAMER_COUNT needs to be less than OWE_MAX_ROAMERS due to it being stored in the u8 field warpArrowSpriteId"
+#if WE_OW_ENCOUNTERS == TRUE && ADMG_TOTAL_ROAMER_COUNT > OWE_MAX_ROAMERS
+#error "ADMG_TOTAL_ROAMER_COUNT needs to be less than OWE_MAX_ROAMERS due to it being stored in the u8 field warpArrowSpriteId"
 #endif
 
-#if OW_POKEMON_OBJECT_EVENTS == FALSE && WE_OW_ENCOUNTERS == TRUE
+#if ADMG_DEFAULT_OW_POKEMON_OBJECT_EVENTS == FALSE && WE_OW_ENCOUNTERS == TRUE // Check the compiled OW_POKEMON_OBJECT_EVENTS default against WE_OW_ENCOUNTERS
 #error "OW_POKEMON_OBJECT_EVENTS needs to be TRUE in order for WE_OW_ENCOUNTERS to work."
 #endif
 
@@ -229,21 +237,50 @@ const struct FieldEffectInfoOWE gOverworldWildEncounterFieldEffectInfo[] =
 };
 
 
+// Mods can replace the behavior returned for a species or behavior index
+ADMG_NATIVE_ENTRY const struct BehaviorOWE *ADMG_GetOWEBehaviorForSpecies(ADMG_Word species, ADMG_Word behavior)
+{
+    if (behavior >= OWE_SPECIES_BEHAVIOR_COUNT)
+        behavior = OWE_IGNORE_PLAYER;
+    return &gOWESpeciesBehavior[behavior];
+}
+ADMG_RETAIN_FUNCTION(ADMG_GetOWEBehaviorForSpecies);
+
+ADMG_NATIVE_ENTRY bool32 ADMG_OverworldEncountersAvailable(void)
+{
+    return OW_POKEMON_OBJECT_EVENTS && ADMG_TOTAL_ROAMER_COUNT <= OWE_MAX_ROAMERS;
+}
+
+ADMG_NATIVE_ENTRY bool32 ADMG_OverworldEncountersEnabled(void)
+{
+    return ADMG_OverworldEncountersAvailable()
+        && ADMG_GetFeaturePolicy(ADMG_POLICY_OVERWORLD_ENCOUNTERS);
+}
+
 void UpdateOverworldWildEncounter(void)
 {
     //Check if possible to spawn.
 
+    if (!ADMG_OverworldEncountersEnabled())
+    {
+        if (sOWESpawnCountdown != OWE_NO_ENCOUNTER_SET)
+        {
+            DespawnAllOverworldWildEncounters(OWE_GENERATED, 0);
+            sOWESpawnCountdown = OWE_NO_ENCOUNTER_SET;
+        }
+        return;
+    }
+
     bool32 shouldSpawnWaterMons = ShouldSpawnWaterOWE();
-    
-    if (ArePlayerFieldControlsLocked() || FlagGet(DN_FLAG_SEARCHING) || !CheckCurrentWildMonHeaderForOWE(shouldSpawnWaterMons))
+
+    if (ArePlayerFieldControlsLocked() || FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_DN_FLAG_SEARCHING)) || !CheckCurrentWildMonHeaderForOWE(shouldSpawnWaterMons))
         return;
 
-    if (!WE_OW_ENCOUNTERS
-     || FlagGet(WE_OWE_FLAG_DISABLED)
-     || FlagGet(WE_FLAG_NO_ENCOUNTER)
-     || FlagGet(DN_FLAG_SEARCHING)
-     || (gMapHeader.mapLayoutId == LAYOUT_BATTLE_FRONTIER_BATTLE_PIKE_ROOM_WILD_MONS && !WE_OWE_BATTLE_PIKE)
-     || (gMapHeader.mapLayoutId == LAYOUT_BATTLE_FRONTIER_BATTLE_PYRAMID_FLOOR && !WE_OWE_BATTLE_PYRAMID)
+    if (FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_WE_OWE_FLAG_DISABLED))
+     || FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_WE_FLAG_NO_ENCOUNTER))
+     || FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_DN_FLAG_SEARCHING))
+     || (gMapHeader.mapLayoutId == LAYOUT_BATTLE_FRONTIER_BATTLE_PIKE_ROOM_WILD_MONS && !ADMG_GetFeatureSetting(ADMG_SETTING_OWE_BATTLE_PIKE))
+     || (gMapHeader.mapLayoutId == LAYOUT_BATTLE_FRONTIER_BATTLE_PYRAMID_FLOOR && !ADMG_GetFeatureSetting(ADMG_SETTING_OWE_BATTLE_PYRAMID))
      || InTrainerHillChallenge())
     {
         if (sOWESpawnCountdown != OWE_NO_ENCOUNTER_SET)
@@ -290,7 +327,7 @@ void UpdateOverworldWildEncounter(void)
     SetSpeciesInfoForOWE(&infoOWE, x, y);
 
     if (infoOWE.speciesId == SPECIES_NONE
-     || (WE_OWE_SPECIAL_ONLY && infoOWE.category >= OWE_CATEGORY_WILD)
+     || (ADMG_GetFeatureSetting(ADMG_SETTING_OWE_SPECIAL_ONLY) && infoOWE.category >= OWE_CATEGORY_WILD)
      || !IsWildLevelAllowedByRepel(infoOWE.level)
      || !IsAbilityAllowingEncounter(infoOWE.level)
      || !CheckCanLoadOWE(infoOWE.speciesId, infoOWE.isFemale, infoOWE.isShiny, x, y))
@@ -363,22 +400,22 @@ static enum TypeOWE GetOverworldWildEncounterType(struct ObjectEvent *owe)
 
 void StartWildBattleWithOWE(struct ScriptContext *ctx)
 {
-    u32 localId = VarGet(ScriptReadHalfword(ctx));
-    u32 objEventId = GetObjectEventIdByLocalId(localId);
+    u32 localId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx));
+    u32 objEventId = ADMG_SCRIPT_OBJECT_ID(ctx, localId);
     u32 headerId = GetCurrentMapWildMonHeaderId();
     struct ObjectEvent *owe = &gObjectEvents[objEventId];
     enum CategoryOWE category = GetOWECategory(owe);
 
-    Script_RequestEffects(SCREFF_V1 | SCREFF_HARDWARE);
-
     assertf(objEventId < OBJECT_EVENTS_COUNT && IsOverworldWildEncounter(owe, OWE_ANY), "cannot start overworld wild enocunter as the selected object is invalid.\nlocalId: %d", localId)
     {
-        UnlockPlayerFieldControls();
-        UnfreezeObjectEvents();
+        ADMG_StopInvalidStateCommand(ctx);
         return;
     }
 
-    if (category < ROAMER_COUNT && StartWildBattleWithOWE_CheckRoamer(category))
+    ADMG_SCRIPT_REQUIRE_SPECIES(ctx, OW_SPECIES(owe));
+    Script_RequestEffects(SCREFF_V1 | SCREFF_HARDWARE);
+
+    if (category < ADMG_TOTAL_ROAMER_COUNT && StartWildBattleWithOWE_CheckRoamer(category))
         return;
 
     enum Species speciesId = OW_SPECIES(owe);
@@ -413,22 +450,27 @@ void StartWildBattleWithOWE(struct ScriptContext *ctx)
 void SetOverworldObjectSpecies(struct ScriptContext *ctx)
 {
     u32 varId = ScriptReadHalfword(ctx);
-    u32 localId = VarGet(ScriptReadHalfword(ctx));
-    struct ObjectEvent *object = &gObjectEvents[GetObjectEventIdByLocalId(localId)];
+    u32 localId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx));
+    ADMG_SCRIPT_POINTER(ctx, varId);
+    u32 objectId = ADMG_SCRIPT_OBJECT_ID(ctx, localId);
+    struct ObjectEvent *object = &gObjectEvents[objectId];
     enum Species speciesId = SPECIES_NONE;
-
-    Script_RequestEffects(SCREFF_V1);
-    Script_RequestWriteVar(varId);
 
     if (IS_OW_MON_OBJ(object))
         speciesId = OW_SPECIES(object);
 
     assertf(speciesId != SPECIES_NONE, "species was not found for specified object. localid: %d", localId);
-    VarSet(varId, speciesId);
+    ADMG_SCRIPT_REQUIRE_SPECIES(ctx, speciesId);
+    Script_RequestEffects(SCREFF_V1);
+    Script_RequestWriteVar(varId);
+    if (!VarSet(varId, speciesId))
+        ADMG_StopInvalidStateCommand(ctx);
 }
 
 static bool32 CreateEnemyPartyOWE(struct InfoOWE *info, s32 x, s32 y)
 {
+    ADMG_REQUIRE_VAR_SPAN(VAR_REPEL_STEP_COUNT, 1, FALSE);
+
     const struct WildPokemonInfo *wildMonInfo;
     enum WildPokemonArea wildArea;
     enum TimeOfDay timeOfDay;
@@ -499,11 +541,11 @@ static bool32 CreateEnemyPartyOWE(struct InfoOWE *info, s32 x, s32 y)
             info->category = gEncounteredRoamerIndex;
             return TRUE;
         }
-        else if (WE_OWE_FEEBAS_SPOTS && MetatileBehavior_IsWaterWildEncounter(metatileBehavior) && CheckFeebasAtCoords(x, y))
+        else if (ADMG_GetFeatureSetting(ADMG_SETTING_OWE_FEEBAS_SPOTS) && MetatileBehavior_IsWaterWildEncounter(metatileBehavior) && CheckFeebasAtCoords(x, y))
         {
             CreateWildMon(gWildFeebas.species, ChooseWildMonLevel(&gWildFeebas, 0, WILD_AREA_FISHING));
             info->category = OWE_CATEGORY_FEEBAS;
-            if (WE_OWE_PREVENT_FEEBAS_DESPAWN)
+            if (ADMG_GetFeatureSetting(ADMG_SETTING_OWE_PREVENT_FEEBAS_DESPAWN))
                 info->noDespawn = TRUE;
 
             return TRUE;
@@ -537,8 +579,8 @@ static bool32 OWE_DoesOWERoamerExist(void)
 
 static bool32 StartWildBattleWithOWE_CheckRoamer(enum CategoryOWE category)
 {
-    if (category < ROAMER_COUNT
-     && IsRoamerAt(category, gSaveBlock1Ptr->location.mapGroup, gSaveBlock1Ptr->location.mapNum))
+    if (category < ADMG_TOTAL_ROAMER_COUNT
+     && IsRoamerAt(category, gSaveBlock1Ptr->location.mapId))
     {
         CreateRoamerMonInstance(category);
         gEncounteredRoamerIndex = category;
@@ -627,7 +669,9 @@ static bool32 StartWildBattleWithOWE_CheckDoubleBattle(struct ObjectEvent *owe, 
 
 void SetMinimumOWESpawnTimer(void)
 {
-    if (!WE_OW_ENCOUNTERS)
+    ADMG_REQUIRE_VAR_SPAN(VAR_REPEL_STEP_COUNT, 1);
+
+    if (!ADMG_OverworldEncountersEnabled())
         return;
 
     sOWESpawnCountdown = OWE_SPAWN_TIME_MINIMUM;
@@ -637,7 +681,9 @@ void SetMinimumOWESpawnTimer(void)
 
 void TryTriggerOverworldWildEncounter(struct ObjectEvent *obstacle, struct ObjectEvent *collider)
 {
-    if (WE_OWE_NO_REPEL_DEXNAV_COLLISION && (FlagGet(DN_FLAG_SEARCHING) || REPEL_STEP_COUNT))
+    ADMG_REQUIRE_VAR_SPAN(VAR_REPEL_STEP_COUNT, 1);
+
+    if (ADMG_GetFeatureSetting(ADMG_SETTING_OWE_NO_REPEL_DEXNAV_COLLISION) && (FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_DN_FLAG_SEARCHING)) || REPEL_STEP_COUNT))
         return;
 
     bool32 playerFollowerIsColliderOWE = ((collider->isPlayer || collider->localId == OBJ_EVENT_ID_FOLLOWER)
@@ -650,8 +696,8 @@ void TryTriggerOverworldWildEncounter(struct ObjectEvent *obstacle, struct Objec
 
     struct ObjectEvent *wildMon = playerFollowerIsColliderOWE ? obstacle : collider;
     enum CategoryOWE category = GetOWECategory(wildMon);
-    if (category < ROAMER_COUNT
-     && !IsRoamerAt(category, gSaveBlock1Ptr->location.mapGroup, gSaveBlock1Ptr->location.mapNum))
+    if (category < ADMG_TOTAL_ROAMER_COUNT
+     && !IsRoamerAt(category, gSaveBlock1Ptr->location.mapId))
     {
         RemoveObjectEvent(wildMon);
         return;
@@ -747,7 +793,7 @@ static u32 GetNextOWESpawnSlot(void)
     // All mon slots are in use
     if (GetNumberOfActiveOWEs(OWE_GENERATED) >= OWE_SPAWNS_MAX)
     {
-        if (WE_OWE_SPAWN_REPLACEMENT)
+        if (ADMG_GetFeatureSetting(ADMG_SETTING_OWE_SPAWN_REPLACEMENT))
         {
             // Cycle through so we remove the oldest mon first
             return GetOldestActiveOWESlot(FALSE); 
@@ -863,7 +909,7 @@ static void SetSpeciesInfoForOWE(struct InfoOWE *info, u32 x, u32 y)
     else
         info->isFemale = FALSE;
 
-    if (WE_OWE_PREVENT_SHINY_DESPAWN && info->isShiny)
+    if (ADMG_GetFeatureSetting(ADMG_SETTING_OWE_PREVENT_SHINY_DESPAWN) && info->isShiny)
         info->noDespawn = TRUE;
 
     if (info->category == OWE_CATEGORY_UNDEFINED)
@@ -898,10 +944,8 @@ static bool32 CheckCanLoadOWE_Palette(enum Species speciesId, bool32 isFemale, b
     u32 numFreePalSlots = CountFreePaletteSlots();
     u32 tag = speciesId + OBJ_EVENT_MON + (isShiny ? OBJ_EVENT_MON_SHINY : 0);
 
-#if (P_GENDER_DIFFERENCES && OW_POKEMON_OBJECT_EVENTS)
-    if (isFemale && gSpeciesInfo[speciesId].overworldShinyPaletteFemale != NULL)
+    if (P_GENDER_DIFFERENCES && isFemale && gSpeciesInfo[speciesId].overworldShinyPaletteFemale != NULL)
         tag += OBJ_EVENT_MON_FEMALE;
-#endif
 
     // We need at least 2 pal slots open. One for the object and one for the spawn field effect.
     // Add this and tiles to seperate graphics check function
@@ -1028,7 +1072,7 @@ void OnOverworldWildEncounterDespawn(struct ObjectEvent *owe)
     if (type == OWE_NONE)
         return;
 
-    if (owe->sOverworldEncounterCategory < ROAMER_COUNT)
+    if (owe->sOverworldEncounterCategory < ADMG_TOTAL_ROAMER_COUNT)
         RoamerMove(owe->sOverworldEncounterCategory);
 
     owe->sOverworldEncounterLevel = 0;
@@ -1060,12 +1104,19 @@ bool32 DespawnOWEDueToNPCCollision(struct ObjectEvent *obstacle, struct ObjectEv
     if (!IsOverworldWildEncounter(obstacle, OWE_GENERATED))
         return FALSE;
 
+    // An encounter with the no-despawn flag stays in place and blocks the NPC
+    // while it is inside the player's map
+    if (IsOWEDespawnExempt(obstacle))
+        return FALSE;
+
     RemoveObjectEvent(obstacle);
     return TRUE;
 }
 
 void DespawnAllOverworldWildEncounters(enum TypeOWE oweType, u32 flags)
 {
+    ADMG_REQUIRE_VAR_SPAN(VAR_REPEL_STEP_COUNT, 1);
+
     for (u32 i = 0; i < OBJECT_EVENTS_COUNT; ++i)
     {
         struct ObjectEvent *owe = &gObjectEvents[i];
@@ -1094,7 +1145,7 @@ void DespawnAllOverworldWildEncounters(enum TypeOWE oweType, u32 flags)
 
 u32 TryAndDespawnOldestGeneratedOWE_ToFreeObject(void)
 {
-    if (!WE_OW_ENCOUNTERS)
+    if (!ADMG_OverworldEncountersEnabled())
         return OBJECT_EVENTS_COUNT;
 
     return RemoveOldestGeneratedOWE();
@@ -1102,12 +1153,37 @@ u32 TryAndDespawnOldestGeneratedOWE_ToFreeObject(void)
 
 void DespawnOWEOnBattleStart(void)
 {
-    struct ObjectEvent *owe = &gObjectEvents[GetObjectEventIdByLocalId(gSpecialVar_LastTalked)];
+    if (gSaveBlock1Ptr == NULL)
+    {
+        ADMG_StateAccessRejected(gSpecialVar_LastTalked, __func__);
+        return;
+    }
+    /* LastTalked names a live object only when the battle began from one
+     * (a talked-to trainer, a static or overworld encounter). Field input
+     * resets it to LOCALID_NONE every frame and Rock Smash removes its rock
+     * first, so other battles find no object. Upstream then has nothing to
+     * despawn; recording that ordinary miss as rejected state makes
+     * Task_BattleStart abandon the battle after its transition. */
+    if (gSpecialVar_LastTalked <= 0xFF
+     && GetObjectEventIdByLocalId(gSpecialVar_LastTalked) >= OBJECT_EVENTS_COUNT)
+        return;
+    u8 objectId;
+    if (!ADMG_TryGetObjectEventId(gSpecialVar_LastTalked, &objectId))
+        return;
+    struct ObjectEvent *owe = &gObjectEvents[objectId];
     if (!IsOverworldWildEncounter(owe, OWE_ANY))
         return;
 
     if (IsOverworldWildEncounter(owe, OWE_MANUAL))
-        FlagSet(GetObjectEventFlagIdByLocalIdAndMap(owe->localId, owe->mapNum, owe->mapGroup));
+    {
+        u16 flagId;
+        if (!ADMG_TryGetObjectEventFlagId(owe->localId, owe->mapId, &flagId))
+            return;
+        u64 generation = ADMG_BeginStateAccessCheck();
+        FlagSet(flagId);
+        if (!ADMG_EndStateAccessCheck(generation))
+            return;
+    }
 
     ClearObjectEvent(owe);
     SetNewOWESpawnCountdown();
@@ -1116,7 +1192,7 @@ void DespawnOWEOnBattleStart(void)
 
 void TryDespawnOWEsCrossingMapConnection(void)
 {
-    if (!WE_OWE_DESPAWN_ON_ENTER_TOWN)
+    if (!ADMG_GetFeatureSetting(ADMG_SETTING_OWE_DESPAWN_ON_ENTER_TOWN))
         return;
 
     if (gMapHeader.mapType != MAP_TYPE_CITY && gMapHeader.mapType != MAP_TYPE_TOWN)
@@ -1142,14 +1218,16 @@ static bool32 ShouldDespawnGeneratedForNewOWE(struct ObjectEvent *owe)
     if (!IsOverworldWildEncounter(owe, OWE_GENERATED))
         return FALSE;
 
-    return WE_OWE_SPAWN_REPLACEMENT && GetNumberOfActiveOWEs(OWE_GENERATED) >= OWE_SPAWNS_MAX;
+    return ADMG_GetFeatureSetting(ADMG_SETTING_OWE_SPAWN_REPLACEMENT) && GetNumberOfActiveOWEs(OWE_GENERATED) >= OWE_SPAWNS_MAX;
 }
 
 static void SetNewOWESpawnCountdown(void)
 {
+    ADMG_REQUIRE_VAR_SPAN(VAR_REPEL_STEP_COUNT, 1);
+
     u32 numActive = GetNumberOfActiveOWEs(OWE_GENERATED);
 
-    if (WE_OWE_SPAWN_REPLACEMENT && numActive >= OWE_SPAWNS_MAX)
+    if (ADMG_GetFeatureSetting(ADMG_SETTING_OWE_SPAWN_REPLACEMENT) && numActive >= OWE_SPAWNS_MAX)
         sOWESpawnCountdown = OWE_SPAWN_TIME_REPLACEMENT;
     else if (LURE_STEP_COUNT && numActive < OWE_SPAWNS_MAX)
         sOWESpawnCountdown = OWE_SPAWN_TIME_LURE;
@@ -1162,7 +1240,7 @@ static void DoOWESpawnAnim(struct ObjectEvent *owe)
     bool32 isShiny = OW_SHINY(owe) ? TRUE : FALSE;
     enum SpawnDespawnTypeOWE spawnAnimType;
 
-    if (WE_OWE_SHINY_SPARKLE && isShiny)
+    if (ADMG_GetFeatureSetting(ADMG_SETTING_OWE_SHINY_SPARKLE) && isShiny)
     {
         PlaySE(SE_SHINY);
         spawnAnimType = OWE_SPAWN_ANIM_SHINY;
@@ -1268,7 +1346,7 @@ static bool32 OWE_ShouldPlayOWEFleeSound(struct ObjectEvent *owe)
     if (owe->offScreen)
         return FALSE;
 
-    return WE_OWE_DESPAWN_SOUND;
+    return ADMG_GetFeatureSetting(ADMG_SETTING_OWE_DESPAWN_SOUND);
 }
 
 #define sTypeFuncId data[1] // Same as in src/event_object_movement.c
@@ -1291,7 +1369,7 @@ bool32 CheckRestrictedOWEMovement(struct ObjectEvent *owe, enum Direction direct
     if (GetCollisionInDirection(owe, direction))
         return TRUE;
 
-    if (WE_OWE_UNRESTRICT_SIGHT
+    if (ADMG_GetFeatureSetting(ADMG_SETTING_OWE_UNRESTRICT_SIGHT)
      && owe->movementType != MOVEMENT_TYPE_WANDER_AROUND_OWE
      && CanAwareOWESeePlayer(owe))
         return FALSE;
@@ -1326,7 +1404,7 @@ static bool32 CheckRestrictedOWEMovementAtCoords(struct ObjectEvent *owe, s32 xN
 
 static bool32 CheckRestrictedOWEMovementMetatile(s32 xCurrent, s32 yCurrent, s32 xNew, s32 yNew)
 {
-    if (!WE_OWE_RESTRICT_METATILE)
+    if (!ADMG_GetFeatureSetting(ADMG_SETTING_OWE_RESTRICT_METATILE))
         return FALSE;
 
     u32 metatileBehaviourCurrent = MapGridGetMetatileBehaviorAt(xCurrent, yCurrent);
@@ -1349,11 +1427,10 @@ static bool32 CheckRestrictedOWEMovementMetatile(s32 xCurrent, s32 yCurrent, s32
 
 static bool32 CheckRestrictedOWEMovementMap(struct ObjectEvent *owe, s32 xNew, s32 yNew)
 {
-    if (!WE_OWE_RESTRICT_MAP)
+    if (!ADMG_GetFeatureSetting(ADMG_SETTING_OWE_RESTRICT_MAP))
         return FALSE;
     
-    if (owe->mapGroup == gSaveBlock1Ptr->location.mapGroup
-     && owe->mapNum == gSaveBlock1Ptr->location.mapNum)
+    if (owe->mapId == gSaveBlock1Ptr->location.mapId)
         return !AreCoordsInsidePlayerMap(xNew, yNew);
     else
         return AreCoordsInsidePlayerMap(xNew, yNew);
@@ -1564,13 +1641,15 @@ static enum Direction CheckOWEPathToPlayerFromCollision(struct ObjectEvent *owe,
 #define tObjectId data[0]
 void OWEApproachForBattle(struct ScriptContext *ctx)
 {
-    u32 localId = VarGet(ScriptReadHalfword(ctx));
-    u32 objectEventId = GetObjectEventIdByLocalId(localId);
+    u32 localId = ADMG_SCRIPT_VALUE(ctx, ScriptReadHalfword(ctx));
+    u32 objectEventId = ADMG_SCRIPT_OBJECT_ID(ctx, localId);
     struct ObjectEvent *owe = &gObjectEvents[objectEventId];
 
+    if (IS_OW_MON_OBJ(owe))
+        ADMG_SCRIPT_REQUIRE_SPECIES(ctx, OW_SPECIES(owe));
     Script_RequestEffects(SCREFF_V1 | SCREFF_HARDWARE);
     
-    if (!WE_OWE_APPROACH_FOR_BATTLE || !IsOverworldWildEncounter(owe, OWE_ANY))
+    if (!ADMG_GetFeatureSetting(ADMG_SETTING_OWE_APPROACH_FOR_BATTLE) || !IsOverworldWildEncounter(owe, OWE_ANY))
     {
         FreezeObjectEvent(owe);
         return;
@@ -1639,7 +1718,7 @@ static void Task_OWEApproachForBattle(u8 taskId)
                 gSprites[followerMon->spriteId].animCmdIndex = 0;
                 ObjectEventSetHeldMovement(followerMon, MOVEMENT_ACTION_ENTER_POKEBALL);
             }
-            else if (collidingObject == idFollowerNPC && FNPC_ENABLE_NPC_FOLLOWERS && PlayerHasFollowerNPC() && !followerNPC->invisible)
+            else if (collidingObject == idFollowerNPC && ADMG_GetFeaturePolicy(ADMG_POLICY_NPC_FOLLOWERS) && PlayerHasFollowerNPC() && !followerNPC->invisible)
             {
                 enum Direction direction = DetermineFollowerNPCDirection(&gObjectEvents[gPlayerAvatar.objectEventId], followerNPC);
                 ClearObjectEventMovement(followerNPC, &gSprites[followerNPC->spriteId]);
@@ -1685,11 +1764,14 @@ u32 GetNumberOfActiveOWEs(enum TypeOWE oweType)
     return numActive;
 }
 
-const struct ObjectEventTemplate TryGetObjectEventTemplateForOWE(const struct ObjectEventTemplate *template)
+static bool32 ResolveManualEncounterTemplate(const struct ObjectEventTemplate *template, struct ObjectEventTemplate *result, bool32 refuseInvalid)
 {
     if (template->trainerType != TRAINER_TYPE_OW_WILD_ENCOUNTER
      || IS_LOCALID_GENERATED_OWE(template->localId))
-        return *template;
+    {
+        *result = *template;
+        return TRUE;
+    }
 
     struct ObjectEventTemplate templateOWE = *template;
     struct InfoOWE info = {0};
@@ -1708,10 +1790,14 @@ const struct ObjectEventTemplate TryGetObjectEventTemplateForOWE(const struct Ob
     if (levelTemplate)
         info.level = levelTemplate;
 
+    if (refuseInvalid && (!CheckValidOWESpecies(info.speciesId) || info.level < MIN_LEVEL || info.level > MAX_LEVEL))
+        return FALSE;
+
+    u32 previousObject = GetObjectEventIdByLocalId(template->localId);
     assertf((CheckValidOWESpecies(info.speciesId)
         && info.level >= MIN_LEVEL
         && info.level <= MAX_LEVEL)
-        || gObjectEvents[GetObjectEventIdByLocalId(template->localId)].active,
+        || (previousObject < OBJECT_EVENTS_COUNT && gObjectEvents[previousObject].active),
         "invalid manual overworld encounter template\nspecies: %d\nlevel: %d\ntemplate x: %d\ntemplate y: %d\ncheck if valid wild mon header exists", info.speciesId, info.level, x, y)
     {
         if (!CheckValidOWESpecies(info.speciesId))
@@ -1720,7 +1806,8 @@ const struct ObjectEventTemplate TryGetObjectEventTemplateForOWE(const struct Ob
             templateOWE.trainerType = TRAINER_TYPE_NONE;
             templateOWE.sOverworldEncounterLevel = 0;
             templateOWE.movementType = MOVEMENT_TYPE_NONE;
-            return templateOWE;
+            *result = templateOWE;
+            return TRUE;
         }
         else if (!(info.level >= MIN_LEVEL && info.level <= MAX_LEVEL))
         {
@@ -1744,7 +1831,15 @@ const struct ObjectEventTemplate TryGetObjectEventTemplateForOWE(const struct Ob
     templateOWE.graphicsId = GetGraphicsIdForOWE(&info);
     templateOWE.sOverworldEncounterLevel = info.level;
     
-    return templateOWE;
+    *result = templateOWE;
+    return TRUE;
+}
+
+const struct ObjectEventTemplate TryGetObjectEventTemplateForOWE(const struct ObjectEventTemplate *template)
+{
+    struct ObjectEventTemplate result;
+    ResolveManualEncounterTemplate(template, &result, FALSE);
+    return result;
 }
 
 struct SpritePalette GetOWESpawnDespawnAnimFldEffPalette(enum SpawnDespawnTypeOWE spawnAnim)
@@ -1773,7 +1868,7 @@ static bool32 CheckValidOWESpecies(enum Species speciesId)
     if (speciesId == SPECIES_NONE)
         return FALSE;
 
-    if (speciesId >= NUM_SPECIES)
+    if (!IsSpeciesIdValid(speciesId) || speciesId == SPECIES_EGG)
         return FALSE;
 
     if (!IsSpeciesEnabled(speciesId))
@@ -1784,11 +1879,170 @@ static bool32 CheckValidOWESpecies(enum Species speciesId)
 
 bool32 CanRemoveObjectForOWEMovement(struct ObjectEvent *objectEvent)
 {
-    if (WE_OWE_PREVENT_SPECIAL_MOVEMENT_DESPAWN && IsObjectActiveOWE(objectEvent) && HasOWENoDespawnFlag(objectEvent))
+    if (ADMG_GetFeatureSetting(ADMG_SETTING_OWE_PREVENT_SPECIAL_MOVEMENT_DESPAWN) && IsObjectActiveOWE(objectEvent) && HasOWENoDespawnFlag(objectEvent))
         return FALSE;
 
     return TRUE;
 }
+
+
+/* Spawn and removal requests run synchronously after this idle-field check.
+ * Spawns use the current map's saved object templates, preserving their flags and scripts. */
+static bool32 ADMG_OWEFieldIsIdle(void)
+{
+    return gSaveBlock1Ptr != NULL && gSaveBlock2Ptr != NULL
+        && gMapHeader.mapLayout != NULL && gMapHeader.events != NULL && gBackupMapLayout.map != NULL
+        && ADMG_IsMapIdValid(gSaveBlock1Ptr->location.mapId)
+        && gMain.callback2 == CB2_Overworld && !gMain.inBattle
+        && !ScriptContext_IsEnabled() && !ArePlayerFieldControlsLocked();
+}
+
+static u32 ADMG_OWERequestResult(struct ADMG_ManualEncounterResult *result, u32 status)
+{
+    result->status = status;
+    return status;
+}
+
+ADMG_NATIVE_ENTRY u32 ADMG_SpawnManualOverworldEncounter(u32 localId, s32 x, s32 y, u32 overridePosition, struct ADMG_ManualEncounterResult *result)
+{
+    const struct ObjectEventTemplate *declared;
+    struct ObjectEventTemplate seed, prepared;
+    const struct ObjectEventGraphicsInfo *graphics;
+    struct Pokemon previousPartyA[PARTY_SIZE], previousPartyB[PARTY_SIZE];
+    u8 previousPartyCountA, previousPartyCountB;
+    u32 i, freeObjects = 0, freeSprites = 0;
+    u32 objectEventId, species, graphicsId;
+    u16 tileTag, paletteTag;
+    bool32 tilesWereLoaded, paletteWasLoaded, resolved;
+    s32 gridX, gridY;
+    if (result == NULL)
+        return ADMG_OWE_REQUEST_INVALID_REQUEST;
+    *result = (struct ADMG_ManualEncounterResult) { .objectEventId = OBJECT_EVENTS_COUNT, .localId = localId };
+    if (!ADMG_OverworldEncountersAvailable())
+        return ADMG_OWERequestResult(result, ADMG_OWE_REQUEST_UNAVAILABLE);
+    if (!ADMG_OWEFieldIsIdle())
+        return ADMG_OWERequestResult(result, ADMG_OWE_REQUEST_FIELD_NOT_IDLE);
+    result->mapId = gSaveBlock1Ptr->location.mapId;
+    if (localId == LOCALID_NONE || localId > UINT8_MAX || overridePosition > 1
+     || localId == LOCALID_CAMERA || localId >= OBJ_EVENT_ID_NPC_FOLLOWER
+     || IS_LOCALID_GENERATED_OWE(localId)
+     || (localId <= LOCALID_BERRY_BLENDER_PLAYER_END && localId > LOCALID_BERRY_BLENDER_PLAYER_END - MAX_RFU_PLAYERS))
+        return ADMG_OWERequestResult(result, ADMG_OWE_REQUEST_INVALID_REQUEST);
+    declared = GetObjectEventTemplateByLocalIdAndMap(localId, gSaveBlock1Ptr->location.mapId);
+    if (declared == NULL)
+        return ADMG_OWERequestResult(result, ADMG_OWE_REQUEST_MISSING_TEMPLATE);
+    if (declared->kind != OBJ_KIND_NORMAL || declared->trainerType != TRAINER_TYPE_OW_WILD_ENCOUNTER
+     || !ADMG_IsFlagIdValid(declared->flagId)
+     || (declared->sOverworldEncounterLevel != 0 && declared->sOverworldEncounterLevel > MAX_LEVEL))
+        return ADMG_OWERequestResult(result, ADMG_OWE_REQUEST_INVALID_TEMPLATE);
+    if (FlagGet(declared->flagId))
+        return ADMG_OWERequestResult(result, ADMG_OWE_REQUEST_HIDDEN_BY_FLAG);
+    if (GetObjectEventIdByLocalId(localId) < OBJECT_EVENTS_COUNT)
+        return ADMG_OWERequestResult(result, ADMG_OWE_REQUEST_ALREADY_PRESENT);
+    seed = *declared;
+    if (!overridePosition)
+    {
+        x = seed.x;
+        y = seed.y;
+    }
+    if (x < 0 || y < 0 || x > INT16_MAX - MAP_OFFSET || y > INT16_MAX - MAP_OFFSET)
+        return ADMG_OWERequestResult(result, ADMG_OWE_REQUEST_POSITION_UNAVAILABLE);
+    gridX = x + MAP_OFFSET;
+    gridY = y + MAP_OFFSET;
+    if (!AreCoordsInsidePlayerMap(gridX, gridY) || MapGridGetCollisionAt(gridX, gridY)
+     || GetObjectEventIdByPosition(gridX, gridY, 0) < OBJECT_EVENTS_COUNT
+     || MapGridGetElevationAt(gridX, gridY) == ELEVATION_TRANSITION
+     || MapGridGetElevationAt(gridX, gridY) == ELEVATION_MULTI_LEVEL)
+        return ADMG_OWERequestResult(result, ADMG_OWE_REQUEST_POSITION_UNAVAILABLE);
+    for (i = 0; i < OBJECT_EVENTS_COUNT; ++i)
+        freeObjects += !gObjectEvents[i].active;
+    if (freeObjects == 0)
+        return ADMG_OWERequestResult(result, ADMG_OWE_REQUEST_OBJECT_CAPACITY);
+    for (i = 0; i < MAX_SPRITES; ++i)
+        freeSprites += !gSprites[i].inUse;
+    /* Require two free sprite slots: one for the object and one for its spawn effect. */
+    if (freeSprites < 2)
+        return ADMG_OWERequestResult(result, ADMG_OWE_REQUEST_SPRITE_CAPACITY);
+    seed.x = x;
+    seed.y = y;
+    seed.elevation = MapGridGetElevationAt(gridX, gridY);
+
+    /* Resolving encounter data uses and clears the opponent parties as scratch storage.
+     * Preserve both parties and their counts; this request spawns a map object without starting a battle. */
+    memcpy(previousPartyA, gParties[B_TRAINER_OPPONENT_A], sizeof(previousPartyA));
+    memcpy(previousPartyB, gParties[B_TRAINER_OPPONENT_B], sizeof(previousPartyB));
+    previousPartyCountA = gPartiesCount[B_TRAINER_OPPONENT_A];
+    previousPartyCountB = gPartiesCount[B_TRAINER_OPPONENT_B];
+    resolved = ResolveManualEncounterTemplate(&seed, &prepared, TRUE);
+    memcpy(gParties[B_TRAINER_OPPONENT_A], previousPartyA, sizeof(previousPartyA));
+    memcpy(gParties[B_TRAINER_OPPONENT_B], previousPartyB, sizeof(previousPartyB));
+    gPartiesCount[B_TRAINER_OPPONENT_A] = previousPartyCountA;
+    gPartiesCount[B_TRAINER_OPPONENT_B] = previousPartyCountB;
+    if (!resolved)
+        return ADMG_OWERequestResult(result, ADMG_OWE_REQUEST_NO_ENCOUNTER_DATA);
+    graphicsId = prepared.graphicsId;
+    species = graphicsId & OBJ_EVENT_MON_SPECIES_MASK;
+    if (!CheckValidOWESpecies(species) || !(graphicsId & OBJ_EVENT_MON))
+        return ADMG_OWERequestResult(result, ADMG_OWE_REQUEST_INVALID_TEMPLATE);
+    graphics = SpeciesToGraphicsInfo(species, graphicsId & OBJ_EVENT_MON_SHINY, graphicsId & OBJ_EVENT_MON_FEMALE);
+    if (graphics == NULL || graphics == &gSpeciesInfo[SPECIES_NONE].overworldData
+     || graphics->oam == NULL || graphics->images == NULL || graphics->images->data == NULL || graphics->size == 0)
+        return ADMG_OWERequestResult(result, ADMG_OWE_REQUEST_GRAPHICS_UNAVAILABLE);
+    if (!CheckCanLoadOWE_Palette(species, graphicsId & OBJ_EVENT_MON_FEMALE, graphicsId & OBJ_EVENT_MON_SHINY, gridX, gridY))
+        return ADMG_OWERequestResult(result, ADMG_OWE_REQUEST_PALETTE_CAPACITY);
+    if (!CheckCanLoadOWE_Tiles(species, graphicsId & OBJ_EVENT_MON_FEMALE, graphicsId & OBJ_EVENT_MON_SHINY, gridX, gridY))
+        return ADMG_OWERequestResult(result, ADMG_OWE_REQUEST_TILE_CAPACITY);
+
+    tileTag = graphics->tileTag;
+    // Tagged the way LoadSheetGraphicsInfo tags a sheet it decompresses whole
+    if (tileTag == TAG_NONE && graphics->compressionMode == OBJECT_EVENT_COMPRESSION_SLOW)
+        tileTag = COMP_OW_TILE_TAG_BASE + graphicsId;
+    tilesWereLoaded = tileTag == TAG_NONE || GetSpriteTileStartByTag(tileTag) != TAG_NONE;
+    paletteTag = graphics->paletteTag;
+    paletteWasLoaded = paletteTag == TAG_NONE || paletteTag == OBJ_EVENT_PAL_TAG_DYNAMIC || IndexOfSpritePaletteTag(paletteTag) != 0xFF;
+    objectEventId = ADMG_SpawnResolvedManualOverworldEncounter(&prepared);
+    if (objectEventId >= OBJECT_EVENTS_COUNT)
+    {
+        /* On failure, free only tile sheets and palettes loaded by this spawn attempt. */
+        if (!tilesWereLoaded && GetSpriteTileStartByTag(tileTag) != TAG_NONE)
+            FreeSpriteTilesByTag(tileTag);
+        if (!paletteWasLoaded && IndexOfSpritePaletteTag(paletteTag) != 0xFF)
+            FreeSpritePaletteByTag(paletteTag);
+        return ADMG_OWERequestResult(result, ADMG_OWE_REQUEST_SPAWN_FAILED);
+    }
+    result->objectEventId = objectEventId;
+    result->species = OW_SPECIES(&gObjectEvents[objectEventId]);
+    result->level = gObjectEvents[objectEventId].sOverworldEncounterLevel;
+    return ADMG_OWERequestResult(result, ADMG_OWE_REQUEST_SPAWNED);
+}
+
+ADMG_NATIVE_ENTRY u32 ADMG_RemoveManualOverworldEncounter(u32 localId, u32 expectedMap, u32 objectEventId)
+{
+    if (!ADMG_OWEFieldIsIdle())
+        return ADMG_OWE_REQUEST_FIELD_NOT_IDLE;
+    if (expectedMap != gSaveBlock1Ptr->location.mapId)
+        return ADMG_OWE_REQUEST_WRONG_MAP;
+    if (objectEventId >= OBJECT_EVENTS_COUNT || !gObjectEvents[objectEventId].active
+     || gObjectEvents[objectEventId].localId != localId || gObjectEvents[objectEventId].mapId != expectedMap
+     || !IsOverworldWildEncounter(&gObjectEvents[objectEventId], OWE_MANUAL))
+        return ADMG_OWE_REQUEST_NOT_PRESENT;
+    RemoveObjectEvent(&gObjectEvents[objectEventId]);
+    return ADMG_OWE_REQUEST_REMOVED;
+}
+
+ADMG_RETAIN_FUNCTION(ADMG_SpawnManualOverworldEncounter);
+ADMG_RETAIN_FUNCTION(ADMG_RemoveManualOverworldEncounter);
+
+/* Retain the encounter entry points, availability queries and field-effect data
+ * even when encounters are disabled by default. */
+ADMG_RETAIN_FUNCTION(ADMG_OverworldEncountersAvailable);
+ADMG_RETAIN_FUNCTION(ADMG_OverworldEncountersEnabled);
+ADMG_RETAIN_FUNCTION(UpdateOverworldWildEncounter);
+ADMG_RETAIN_FUNCTION(GetNumberOfActiveOWEs);
+ADMG_RETAIN_FUNCTION(DespawnAllOverworldWildEncounters);
+ADMG_RETAIN_FUNCTION(TryTriggerOverworldWildEncounter);
+ADMG_RETAIN_FUNCTION(TryGetObjectEventTemplateForOWE);
+ADMG_RETAIN_DATA(gOverworldWildEncounterFieldEffectInfo);
 
 #undef sOverworldEncounterLevel
 #undef sOverworldEncounterAge

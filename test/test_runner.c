@@ -7,11 +7,14 @@
 #include "malloc.h"
 #include "random.h"
 #include "task.h"
+#include "text.h"
 #include "union_room_chat.h"
 #include "constants/characters.h"
 #include "test_runner.h"
 #include "test/test.h"
 #include "test/battle.h"
+#include "admg_feature_settings.h"
+#include "admg_state.h"
 
 #define TIMEOUT_SECONDS 60
 
@@ -146,7 +149,7 @@ void TestRunner_CheckMemory(void)
         do
         {
             if (block->magic != MALLOC_SYSTEM_ID
-             || !(EWRAM_START <= (uintptr_t)block->next && (uintptr_t)block->next < EWRAM_END)
+             || !((uintptr_t)gHeap <= (uintptr_t)block->next && (uintptr_t)block->next < (uintptr_t)gHeap + HEAP_SIZE)
              || (block->next <= block && block->next != head))
             {
                 Test_MgbaPrintf("gHeap corrupted block at %p", block);
@@ -199,6 +202,9 @@ static void ClearSaveBlocks(void)
     ClearSav3();
     // Game strings use EOS, so a zeroed player name is not terminated.
     gSaveBlock2Ptr->playerName[0] = EOS;
+    ADMG_InitRegionalEventData();
+    ADMG_TestClearFeatureSettings();
+    memset(&gMapHeader, 0, sizeof(gMapHeader));
 }
 
 void CB2_TestRunner(void)
@@ -313,6 +319,9 @@ top:
             gTestRunnerState.timeoutSeconds = TIMEOUT_SECONDS;
         else
             gTestRunnerState.timeoutSeconds = UINT_MAX;
+        // A test that ends mid-battle (a failure) can leave text printers, which live on the heap, in their list.
+        // Free them while their blocks are still valid; after InitHeap the next test would free stale pointers.
+        DeactivateAllTextPrinters();
         InitHeap(gHeap, HEAP_SIZE);
         ResetTasks();
         EnableInterrupts(INTR_FLAG_TIMER2);

@@ -111,58 +111,53 @@ u32 AI_GetDefaultDamageRollForContext(enum BattlerId battlerAtk, enum BattlerId 
 
 u32 AI_GetDamage(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum MoveSlot moveIndex, enum DamageCalcContext calcContext, struct AiLogicData *aiData)
 {
-    if (calcContext == AI_ATTACKING && BattlerHasAi(battlerAtk))
+    const struct SimulatedDamage *damage = &aiData->simulatedDmg[battlerAtk][battlerDef][moveIndex];
+    bool32 isAttacking = FALSE;
+    u32 aiRoll;
+
+    // Every roll of a move that does no damage is 0
+    if ((damage->minimum | damage->median | damage->maximum | damage->random) == 0)
+        return 0;
+
+    switch (calcContext)
     {
-        if ((gAiThinkingStruct->aiFlags[battlerAtk] & AI_FLAG_RISKY) && !(gAiThinkingStruct->aiFlags[battlerAtk] & AI_FLAG_CONSERVATIVE)) // Risky assumes it deals max damage
-            return aiData->simulatedDmg[battlerAtk][battlerDef][moveIndex].maximum;
-        if ((gAiThinkingStruct->aiFlags[battlerAtk] & AI_FLAG_CONSERVATIVE) && !(gAiThinkingStruct->aiFlags[battlerAtk] & AI_FLAG_RISKY)) // Conservative assumes it deals min damage
-            return aiData->simulatedDmg[battlerAtk][battlerDef][moveIndex].minimum;
-        return AI_GetDefaultDamageRollForContext(battlerAtk, battlerDef, moveIndex, aiData, GetConfig(AI_ROLL_ATTACKING));
+    case AI_ATTACKING:
+        isAttacking = TRUE;
+        aiRoll = GetConfig(AI_ROLL_ATTACKING);
+        break;
+    case AI_DEFENDING:
+        aiRoll = AI_ROLL_DEFENDING;
+        break;
+    case AI_SWITCHIN_ATTACKING:
+        isAttacking = TRUE;
+        aiRoll = AI_ROLL_SWITCHIN_ATTACKING;
+        break;
+    case AI_SWITCHIN_DEFENDING:
+        aiRoll = AI_ROLL_SWITCHIN_DEFENDING;
+        break;
+    case AI_SHOULD_SETUP_DEFENDING:
+        aiRoll = AI_ROLL_SHOULD_SETUP_DEFENDING;
+        break;
+    case AI_ATTACKING_PARTNER:
+        isAttacking = TRUE;
+        aiRoll = AI_ROLL_ATTACKING_PARTNER;
+        break;
+    default:
+        return damage->median;
     }
-    else if (calcContext == AI_DEFENDING && BattlerHasAi(battlerDef))
-    {
-        if ((gAiThinkingStruct->aiFlags[battlerDef] & AI_FLAG_RISKY) && !(gAiThinkingStruct->aiFlags[battlerDef] & AI_FLAG_CONSERVATIVE)) // Risky assumes it takes min damage
-            return aiData->simulatedDmg[battlerAtk][battlerDef][moveIndex].minimum;
-        if ((gAiThinkingStruct->aiFlags[battlerDef] & AI_FLAG_CONSERVATIVE) && !(gAiThinkingStruct->aiFlags[battlerDef] & AI_FLAG_RISKY)) // Conservative assumes it takes max damage
-            return aiData->simulatedDmg[battlerAtk][battlerDef][moveIndex].maximum;
-        return AI_GetDefaultDamageRollForContext(battlerAtk, battlerDef, moveIndex, aiData, AI_ROLL_DEFENDING);
-    }
-    else if (calcContext == AI_SWITCHIN_ATTACKING && BattlerHasAi(battlerAtk))
-    {
-        if ((gAiThinkingStruct->aiFlags[battlerAtk] & AI_FLAG_RISKY) && !(gAiThinkingStruct->aiFlags[battlerAtk] & AI_FLAG_CONSERVATIVE)) // Risky assumes it deals max damage
-            return aiData->simulatedDmg[battlerAtk][battlerDef][moveIndex].maximum;
-        if ((gAiThinkingStruct->aiFlags[battlerAtk] & AI_FLAG_CONSERVATIVE) && !(gAiThinkingStruct->aiFlags[battlerAtk] & AI_FLAG_RISKY)) // Conservative assumes it deals min damage
-            return aiData->simulatedDmg[battlerAtk][battlerDef][moveIndex].minimum;
-        return AI_GetDefaultDamageRollForContext(battlerAtk, battlerDef, moveIndex, aiData, AI_ROLL_SWITCHIN_ATTACKING);
-    }
-    else if (calcContext == AI_SWITCHIN_DEFENDING && BattlerHasAi(battlerDef))
-    {
-        if ((gAiThinkingStruct->aiFlags[battlerDef] & AI_FLAG_RISKY) && !(gAiThinkingStruct->aiFlags[battlerDef] & AI_FLAG_CONSERVATIVE)) // Risky assumes it takes min damage
-            return aiData->simulatedDmg[battlerAtk][battlerDef][moveIndex].minimum;
-        if ((gAiThinkingStruct->aiFlags[battlerDef] & AI_FLAG_CONSERVATIVE) && !(gAiThinkingStruct->aiFlags[battlerDef] & AI_FLAG_RISKY)) // Conservative assumes it takes max damage
-            return aiData->simulatedDmg[battlerAtk][battlerDef][moveIndex].maximum;
-        return AI_GetDefaultDamageRollForContext(battlerAtk, battlerDef, moveIndex, aiData, AI_ROLL_SWITCHIN_DEFENDING);
-    }
-    else if (calcContext == AI_SHOULD_SETUP_DEFENDING && BattlerHasAi(battlerDef))
-    {
-        if ((gAiThinkingStruct->aiFlags[battlerDef] & AI_FLAG_RISKY) && !(gAiThinkingStruct->aiFlags[battlerDef] & AI_FLAG_CONSERVATIVE)) // Risky assumes it takes min damage
-            return aiData->simulatedDmg[battlerAtk][battlerDef][moveIndex].minimum;
-        if ((gAiThinkingStruct->aiFlags[battlerDef] & AI_FLAG_CONSERVATIVE) && !(gAiThinkingStruct->aiFlags[battlerDef] & AI_FLAG_RISKY)) // Conservative assumes it takes max damage
-            return aiData->simulatedDmg[battlerAtk][battlerDef][moveIndex].maximum;
-        return AI_GetDefaultDamageRollForContext(battlerAtk, battlerDef, moveIndex, aiData, AI_ROLL_SHOULD_SETUP_DEFENDING);
-    }
-    else if (calcContext == AI_ATTACKING_PARTNER && BattlerHasAi(battlerAtk))
-    {
-        if ((gAiThinkingStruct->aiFlags[battlerAtk] & AI_FLAG_RISKY) && !(gAiThinkingStruct->aiFlags[battlerAtk] & AI_FLAG_CONSERVATIVE)) // Risky assumes it deals max damage
-            return aiData->simulatedDmg[battlerAtk][battlerDef][moveIndex].maximum;
-        if ((gAiThinkingStruct->aiFlags[battlerAtk] & AI_FLAG_CONSERVATIVE) && !(gAiThinkingStruct->aiFlags[battlerAtk] & AI_FLAG_RISKY)) // Conservative assumes it deals min damage
-            return aiData->simulatedDmg[battlerAtk][battlerDef][moveIndex].minimum;
-        return AI_GetDefaultDamageRollForContext(battlerAtk, battlerDef, moveIndex, aiData, AI_ROLL_ATTACKING_PARTNER);
-    }
-    else
-    {
-        return aiData->simulatedDmg[battlerAtk][battlerDef][moveIndex].median;
-    }
+
+    enum BattlerId aiBattler = isAttacking ? battlerAtk : battlerDef;
+    if (!BattlerHasAi(aiBattler))
+        return damage->median;
+
+    // Risky assumes it deals max damage and takes min damage; Conservative assumes the opposite. With both, neither applies
+    u64 flags = gAiThinkingStruct->aiFlags[aiBattler] & (AI_FLAG_RISKY | AI_FLAG_CONSERVATIVE);
+    if (flags == AI_FLAG_RISKY)
+        return isAttacking ? damage->maximum : damage->minimum;
+    if (flags == AI_FLAG_CONSERVATIVE)
+        return isAttacking ? damage->minimum : damage->maximum;
+
+    return AI_GetDefaultDamageRollForContext(battlerAtk, battlerDef, moveIndex, aiData, aiRoll);
 }
 
 bool32 AI_IsFaster(enum BattlerId battlerAi, enum BattlerId battlerDef, enum Move aiMove, enum Move playerMove, enum ConsiderPriority considerPriority)
@@ -466,7 +461,7 @@ bool32 IsBattlerTrapped(enum BattlerId battlerAtk, enum BattlerId battlerDef)
     if (gFieldStatuses & STATUS_FIELD_FAIRY_LOCK)
         return TRUE;
     if (AI_IsAbilityOnSide(battlerAtk, ABILITY_SHADOW_TAG)
-        && (B_SHADOW_TAG_ESCAPE >= GEN_4 && gAiLogicData->abilities[battlerDef] != ABILITY_SHADOW_TAG))
+        && (GetConfig(B_SHADOW_TAG_ESCAPE) >= GEN_4 && gAiLogicData->abilities[battlerDef] != ABILITY_SHADOW_TAG))
         return TRUE;
     if (AI_IsAbilityOnSide(battlerAtk, ABILITY_ARENA_TRAP)
         && AI_IsBattlerGrounded(battlerDef))
@@ -501,7 +496,7 @@ bool32 IsTruantMonVulnerable(enum BattlerId battlerAI, enum BattlerId opposingBa
         enum BattleMoveEffects effect = GetMoveEffect(move);
         if (effect == EFFECT_PROTECT && move != MOVE_ENDURE)
             return TRUE;
-        if (effect == EFFECT_SEMI_INVULNERABLE && AI_IsSlower(battlerAI, opposingBattler, GetAIChosenMove(battlerAI), predictedMove, CONSIDER_PRIORITY))
+        if (IsSemiInvulnerableTwoTurnEffect(effect) && AI_IsSlower(battlerAI, opposingBattler, GetAIChosenMove(battlerAI), predictedMove, CONSIDER_PRIORITY))
             return TRUE;
     }
     return FALSE;
@@ -799,10 +794,10 @@ static inline void CalcDynamicMoveDamage(struct DamageContext *ctx, struct Simul
           && strikeCount == 0
           && !AI_IsDoubleSpreadMove(ctx->battlerAtk, ctx->move))
     {
-        median  += median  / (B_PARENTAL_BOND_DMG >= GEN_7 ? 4 : 2);
-        minimum += minimum / (B_PARENTAL_BOND_DMG >= GEN_7 ? 4 : 2);
-        maximum += maximum / (B_PARENTAL_BOND_DMG >= GEN_7 ? 4 : 2);
-        random  += random  / (B_PARENTAL_BOND_DMG >= GEN_7 ? 4 : 2);
+        median  += median  / (GetConfig(B_PARENTAL_BOND_DMG) >= GEN_7 ? 4 : 2);
+        minimum += minimum / (GetConfig(B_PARENTAL_BOND_DMG) >= GEN_7 ? 4 : 2);
+        maximum += maximum / (GetConfig(B_PARENTAL_BOND_DMG) >= GEN_7 ? 4 : 2);
+        random  += random  / (GetConfig(B_PARENTAL_BOND_DMG) >= GEN_7 ? 4 : 2);
     }
 
     if (median == 0)
@@ -976,7 +971,6 @@ struct SimulatedDamage AI_CalcDamage(struct AiCalcValues *aiCalc, enum BattlerId
     SetTypeBeforeUsingMove(move, battlerAtk, ctx.abilities[battlerAtk], ctx.holdEffects[battlerAtk]);
 
     ctx.moveType = GetBattleMoveType(move);
-    ctx.isCrit = ShouldCalcCritDamage(&ctx);
     ctx.typeEffectivenessModifier = aiCalc->typeEffectiveness = CalcTypeEffectivenessMultiplier(&ctx);
 
     u32 movePower = GetMovePower(move);
@@ -984,6 +978,7 @@ struct SimulatedDamage AI_CalcDamage(struct AiCalcValues *aiCalc, enum BattlerId
     if (movePower && !IsDamageMoveUnusable(&ctx))
     {
         enum Type types[3];
+        ctx.isCrit = ShouldCalcCritDamage(&ctx);
         AI_StoreBattlerTypes(battlerAtk, types);
         ProteanTryChangeType(battlerAtk, aiData->abilities[battlerAtk], move, ctx.moveType);
 
@@ -1141,7 +1136,8 @@ static bool32 AI_IsMoveEffectInPlus(enum BattlerId battlerAtk, enum BattlerId ba
                 if (AI_CanBurn(battlerAtk, battlerDef, abilityDef, GetPartnerBattler(battlerAtk), move, MOVE_NONE))
                     return TRUE;
                 break;
-            case MOVE_EFFECT_FREEZE_OR_FROSTBITE:
+            case MOVE_EFFECT_FREEZE: // Handle either effect from the move data
+            case MOVE_EFFECT_FROSTBITE:
                 if (CanBeFrozen(battlerAtk, battlerDef, abilityDef))
                     return TRUE;
                 break;
@@ -1346,9 +1342,8 @@ u32 GetNoOfHitsToKOBattlerDmg(u32 dmg, enum BattlerId battlerDef)
 u32 GetNoOfHitsToKOBattler(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum MoveSlot moveIndex, enum DamageCalcContext calcContext, enum AiConsiderEndure considerEndure)
 {
     u32 hitsToKO = GetNoOfHitsToKOBattlerDmg(AI_GetDamage(battlerAtk, battlerDef, moveIndex, calcContext, gAiLogicData), battlerDef);
-    enum Move *moves = GetMovesArray(battlerAtk);
 
-    if (CanEndureHit(battlerAtk, battlerDef, moves[moveIndex]) && hitsToKO == 1 && considerEndure == CONSIDER_ENDURE)
+    if (hitsToKO == 1 && considerEndure == CONSIDER_ENDURE && CanEndureHit(battlerAtk, battlerDef, GetMovesArray(battlerAtk)[moveIndex]))
         hitsToKO += 1;
 
     return hitsToKO;
@@ -1589,18 +1584,21 @@ void GetBestDmgMovesFromBattler(enum BattlerId battlerAtk, enum BattlerId battle
         for (u32 moveIndex = 0; moveIndex < MAX_MON_MOVES; moveIndex++)
         {
             if (IsMoveUnusable(moveIndex, moves[moveIndex], moveLimitations)
-            || (GetMovePower(moves[moveIndex]) == 0)
-            || (AI_GetDamage(battlerAtk, battlerDef, moveIndex, calcContext, aiData) == 0))
+            || (GetMovePower(moves[moveIndex]) == 0))
                 continue;
 
-            if (bestDmg < AI_GetDamage(battlerAtk, battlerDef, moveIndex, calcContext, aiData))
+            u32 damage = AI_GetDamage(battlerAtk, battlerDef, moveIndex, calcContext, aiData);
+            if (damage == 0)
+                continue;
+
+            if (bestDmg < damage)
             {
                 countBestMoves = 0;
-                bestDmg = AI_GetDamage(battlerAtk, battlerDef, moveIndex, calcContext, aiData);
+                bestDmg = damage;
                 *bestMoves = 0;
                 bestMoves[countBestMoves++] = moves[moveIndex];
             }
-            else if (bestDmg == AI_GetDamage(battlerAtk, battlerDef, moveIndex, calcContext, aiData))
+            else if (bestDmg == damage)
             {
                 bestMoves[countBestMoves++] = moves[moveIndex];
             }
@@ -1684,7 +1682,7 @@ bool32 CanAIFaintTarget(enum BattlerId battlerAtk, enum BattlerId battlerDef, u3
 {
     struct AiLogicData *aiData = gAiLogicData;
     s32 dmg;
-    u16 *moves = gBattleMons[battlerAtk].moves;
+    enum Move *moves = gBattleMons[battlerAtk].moves;
     u32 moveLimitations = aiData->moveLimitations[battlerAtk];
 
     for (u32 moveIndex = 0; moveIndex < MAX_MON_MOVES; moveIndex++)
@@ -1782,10 +1780,9 @@ bool32 AI_IsAbilityOnSide(enum BattlerId battlerId, enum Ability ability)
 {
     if (IsBattlerAlive(battlerId) && gAiLogicData->abilities[battlerId] == ability)
         return TRUE;
-    else if (IsBattlerAlive(GetPartnerBattler(battlerId)) && gAiLogicData->abilities[GetPartnerBattler(battlerId)] == ability)
-        return TRUE;
-    else
-        return FALSE;
+
+    enum BattlerId partner = GetPartnerBattler(battlerId);
+    return IsBattlerAlive(partner) && gAiLogicData->abilities[partner] == ability;
 }
 
 // does NOT include ability suppression checks
@@ -1795,7 +1792,7 @@ enum Ability AI_DecideKnownAbilityForTurn(enum BattlerId battlerId)
     u8 numValidAbilities = 0;
     enum Ability knownAbility = GetBattlerAbilityIgnoreMoldBreaker(battlerId);
     enum Ability indexAbility;
-    enum Ability abilityAiRatings[NUM_ABILITY_SLOTS] = {0};
+    u16 abilityAiRatings[NUM_ABILITY_SLOTS] = {0};
 
     // We've had ability overwritten by e.g. Worry Seed. It is not part of gAiPartyData in case of switching
     if (gBattleMons[battlerId].volatiles.overwrittenAbility)
@@ -2883,28 +2880,26 @@ bool32 HasBattlerSideMoveWithAIEffect(enum BattlerId battler, u32 aiEffect)
 bool32 HasBattlerSideUsedMoveWithEffect(enum BattlerId battler, enum BattleMoveEffects effect)
 {
     u32 aiEffect = GetAIEffectGroup(effect);
-    for (u32 moveIndex = 0; moveIndex < MAX_MON_MOVES; moveIndex++)
+    u32 battlersToCheck = HasPartnerIgnoreFlags(battler) ? 2 : 1;
+    enum BattlerId battlerToCheck = battler;
+
+    for (u32 i = 0; i < battlersToCheck; i++)
     {
-        if (GetMoveEffect(gBattleHistory->usedMoves[battler][moveIndex]) == effect)
-            return TRUE;
-
-        if (aiEffect != AI_EFFECT_NONE)
+        for (u32 moveIndex = 0; moveIndex < MAX_MON_MOVES; moveIndex++)
         {
-            if (GetAIEffectGroupFromMove(battler, gBattleHistory->usedMoves[battler][moveIndex]) & aiEffect)
+            enum Move usedMove = gBattleHistory->usedMoves[battlerToCheck][moveIndex];
+            if (usedMove == MOVE_NONE)
+                continue;
+
+            if (GetMoveEffect(usedMove) == effect)
+                return TRUE;
+
+            if (aiEffect != AI_EFFECT_NONE && GetAIEffectGroupFromMove(battler, usedMove) & aiEffect)
                 return TRUE;
         }
 
-        if (HasPartnerIgnoreFlags(battler))
-        {
-            if (GetMoveEffect(gBattleHistory->usedMoves[GetPartnerBattler(battler)][moveIndex]) == effect)
-                return TRUE;
-
-            if (aiEffect != AI_EFFECT_NONE)
-            {
-                if (GetAIEffectGroupFromMove(battler, gBattleHistory->usedMoves[GetPartnerBattler(battler)][moveIndex]) & aiEffect)
-                    return TRUE;
-            }
-        }
+        if (i + 1 < battlersToCheck)
+            battlerToCheck = GetPartnerBattler(battler);
     }
     return FALSE;
 }
@@ -3354,7 +3349,11 @@ bool32 IsTwoTurnNotSemiInvulnerableMove(enum BattlerId battlerAtk, enum Move mov
         .moveEffect = GetMoveEffect(move),
     };
 
-    if (!gBattleMoveEffects[cv.moveEffect].twoTurnEffect)
+    // Use the flags to include added two-turn effects that aren't semi-invulnerable
+    // Keep Geomancy out of this AI check, as before
+    if (!GetBattleMoveEffectInfo(cv.moveEffect)->twoTurnEffect
+     || GetBattleMoveEffectInfo(cv.moveEffect)->semiInvulnerableEffect
+     || cv.moveEffect == EFFECT_GEOMANCY)
         return FALSE;
 
     for (enum BattlerId battler = 0; battler < gBattlersCount; battler++)
@@ -3411,9 +3410,9 @@ static u32 GetTrapDamage(enum BattlerId battler)
     if (gBattleMons[battler].volatiles.wrapped)
     {
         if (gBattleMons[battler].volatiles.wrappedBindingBand)
-            damage = GetNonDynamaxMaxHP(battler) / (B_BINDING_DAMAGE >= GEN_6 ? 6 : 8);
+            damage = GetNonDynamaxMaxHP(battler) / (GetConfig(B_BINDING_DAMAGE) >= GEN_6 ? 6 : 8);
         else
-            damage = GetNonDynamaxMaxHP(battler) / (B_BINDING_DAMAGE >= GEN_6 ? 8 : 16);
+            damage = GetNonDynamaxMaxHP(battler) / (GetConfig(B_BINDING_DAMAGE) >= GEN_6 ? 8 : 16);
 
         if (damage == 0)
             damage = 1;
@@ -3626,7 +3625,7 @@ enum AIPivot ShouldPivot(enum BattlerId battlerAtk, enum BattlerId battlerDef, e
 
 #define BATTLE_TYPE_CANT_KNOCK_OFF (BATTLE_TYPE_EREADER_TRAINER | BATTLE_TYPE_FRONTIER | BATTLE_TYPE_LINK \
                                   | BATTLE_TYPE_RECORDED_LINK | BATTLE_TYPE_SECRET_BASE \
-                                  | (B_TRAINERS_KNOCK_OFF_ITEMS == TRUE ? BATTLE_TYPE_TRAINER : 0))
+                                  | (GetConfig(B_TRAINERS_KNOCK_OFF_ITEMS) == TRUE ? BATTLE_TYPE_TRAINER : 0))
 bool32 CanKnockOffItem(enum BattlerId fromBattler, enum BattlerId battler, enum Item item)
 {
     if (item == ITEM_NONE)
@@ -3723,7 +3722,7 @@ bool32 ShouldBurn(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Abi
 
 bool32 ShouldFreezeOrFrostbite(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityDef)
 {
-    if (!B_USE_FROSTBITE)
+    if (!GetConfig(B_USE_FROSTBITE))
     {
         if (CanBeFrozen(battlerAtk, battlerDef, abilityDef))
         {
@@ -6098,7 +6097,7 @@ void AbilityChangeScore(enum BattlerId battlerAtk, enum BattlerId battlerDef, en
         }
 
         // Trigger Plus or Minus in modern gens. This is not in the overarching function because Skill Swap is rarely beneficial here.
-        if (B_PLUS_MINUS_INTERACTION >= GEN_5)
+        if (GetConfig(B_PLUS_MINUS_INTERACTION) >= GEN_5)
         {
             if (((effect == EFFECT_ENTRAINMENT) && (abilityAtk == ABILITY_PLUS || abilityAtk == ABILITY_MINUS)) || ((effect == EFFECT_ROLE_PLAY) && (abilityDef == ABILITY_PLUS || abilityDef == ABILITY_MINUS)))
                 ADJUST_SCORE_PTR(DECENT_EFFECT);

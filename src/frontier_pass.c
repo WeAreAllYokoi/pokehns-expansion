@@ -1,9 +1,11 @@
 #include "global.h"
+#include "admg_character.h"
 #include "gpu_regs.h"
 #include "main.h"
 #include "trainer_card.h"
 #include "battle_anim.h"
 #include "event_data.h"
+#include "admg_state.h"
 #include "recorded_battle.h"
 #include "malloc.h"
 #include "sprite.h"
@@ -608,6 +610,13 @@ static u32 AllocateFrontierPassData(MainCallback callback)
     if (sPassData != NULL)
         return ERR_ALREADY_DONE;
 
+    ADMG_REQUIRE_FLAG_RANGE(FLAG_SYS_TOWER_SILVER, NUM_FRONTIER_FACILITIES, 2, ERR_ALLOC_FAILED);
+    ADMG_REQUIRE_FLAG_RANGE(FLAG_SYS_TOWER_GOLD, NUM_FRONTIER_FACILITIES, 2, ERR_ALLOC_FAILED);
+    if (gSaveBlock2Ptr == NULL)
+    {
+        ADMG_StateAccessRejected(VARS_START, "frontier pass save owner");
+        return ERR_ALLOC_FAILED;
+    }
     sPassData = AllocZeroed(sizeof(*sPassData));
     if (sPassData == NULL)
         return ERR_ALLOC_FAILED;
@@ -1653,7 +1662,7 @@ static void InitFrontierMapSprites(void)
 {
     struct SpriteTemplate sprite;
     u8 spriteId;
-    u8 id;
+    mapsec_u8_t id;
     s16 x = 0, y;
 
     FreeAllSpritePalettes();
@@ -1676,7 +1685,7 @@ static void InitFrontierMapSprites(void)
     id = GetCurrentRegionMapSectionId();
     if (id == MAPSEC_BATTLE_FRONTIER || id == MAPSEC_ARTISAN_CAVE)
     {
-        s8 mapNum = gSaveBlock1Ptr->location.mapNum;
+        u32 mapNum = MAP_NUM(gSaveBlock1Ptr->location.mapId);
 
         if (mapNum == MAP_NUM(MAP_BATTLE_FRONTIER_OUTSIDE_WEST)
             || mapNum == MAP_NUM(MAP_BATTLE_FRONTIER_OUTSIDE_WEST_HNS)
@@ -1701,8 +1710,8 @@ static void InitFrontierMapSprites(void)
             else
             {
                 // Handle Artisan Cave.
-                if (gSaveBlock1Ptr->escapeWarp.mapNum == MAP_NUM(MAP_BATTLE_FRONTIER_OUTSIDE_EAST)
-                    || gSaveBlock1Ptr->escapeWarp.mapNum == MAP_NUM(MAP_BATTLE_FRONTIER_OUTSIDE_EAST_HNS))
+                if (MAP_NUM(gSaveBlock1Ptr->escapeWarp.mapId) == MAP_NUM(MAP_BATTLE_FRONTIER_OUTSIDE_EAST)
+                    || MAP_NUM(gSaveBlock1Ptr->escapeWarp.mapId) == MAP_NUM(MAP_BATTLE_FRONTIER_OUTSIDE_EAST_HNS))
                     x = gSaveBlock1Ptr->escapeWarp.x + 55;
                 else
                     x = gSaveBlock1Ptr->escapeWarp.x;
@@ -1730,7 +1739,9 @@ static void InitFrontierMapSprites(void)
 
         sMapData->playerHeadSprite = &gSprites[spriteId];
         sMapData->playerHeadSprite->oam.priority = 0;
-        if (gSaveBlock2Ptr->playerGender != MALE)
+        if (ADMG_IsPlayerCustom())
+            ADMG_ShowPlayerIconOnSprite(spriteId);
+        else if (gSaveBlock2Ptr->playerGender != MALE)
             StartSpriteAnim(sMapData->playerHeadSprite, 1);
     }
 }

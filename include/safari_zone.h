@@ -17,9 +17,31 @@ enum SafariActions
     SAFARI_ACTIONS_HNS, // RSE's, but BALL opens the Bag so that any ball can be thrown
 };
 
+// The Safari in progress, in ADMG_SAVE_SECTION_SAFARI. Upstream keeps it in SaveBlock3, which would change the save's
+// layout with the option
+struct ADMG_SafariState
+{
+    u8 activeSafari; // enum SafariEvents
+    u8 numSafariBalls;
+    u8 safariZoneCaughtMons;
+    u8 safariZonePkblkUses;
+    u16 safariZoneStepCounter;
+    struct PokeblockFeeder pokeblockFeeders[NUM_POKEBLOCK_FEEDERS];
+};
+
+struct ADMG_SaveRegion;
+// Fills in the section to save. It has no Safari in it unless OW_ALLOW_SAFARI_SAVING is on
+void ADMG_GetSafariSaveRegion(struct ADMG_SaveRegion *region);
+// Loads the section, or no Safari from a save without one. Takes and returns the slot's status
+u8 ADMG_LoadSafari(u8 slotStatus);
+// Clears the Safari in progress, its counts and its feeders. A new game starts without those of the save loaded before it
+void ADMG_ResetSafari(void);
+
 bool32 GetSafariZoneFlag(void);
 void ResetSafariZoneFlag(void);
 
+void SetSafariWarpState(u32 state);
+void ClearSafariWarpState(void);
 void EnterSafariMode(enum SafariEvents safariId);
 void SetSafariExitWarp(void);
 void ExitSafariMode(void);

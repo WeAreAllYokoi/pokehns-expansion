@@ -54,9 +54,15 @@ LTO          ?= 0
 # Makes an optimized build for release, also enabling NDEBUG macro and disabling other debugging features
 # Enables LTO by default, but can be changed in the config.mk file
 RELEASE      ?= 0
-# Writes the ELF's symbols and admg-meta.txt into the ROM's unused end (tools/admgsym). ADMG-101 reads them to turn the
-# ROM into a native game. On for Heart & Soul only; 0 builds the ROM without them
-ADMG_SYMBOLS ?= $(if $(filter POKEMON_HNS,$(GAME_VERSION)),1,0)
+# ADMG-101: write the ELF's named symbols into the ROM's 0xFF padding as an ADMGSYM1 symbol table (tools/admgsym), for
+# ADMG-101's recipe tools and its Ghidra loader. In an extended ROM it goes after the file's data. Off with LTO, which
+# removes at least one table admgsym has to find (gADMG_AddedTrainers).
+ADMG_SYMBOLS ?= $(if $(filter 0,$(LTO)),1,0)
+# ADMG-101: move groups of data into the extended ROM at 0x40000000: graphics, maps, pokemon and sound, or extended
+# for only the data marked EXTENDED_DATA (see tools/admg101/romx-groups). The build then writes a .admgrom, which runs
+# only on ADMG-101, instead of a .gba. All four groups move unless LTO is on, which can't be combined with them.
+# "make ADMG_ROMX=" builds a .gba, and needs OW_GFX_COMPRESS set to OGC_SMALL to fit in 32 MiB.
+ADMG_ROMX ?= $(if $(filter 0,$(LTO)),sound pokemon graphics maps)
 
 ifeq (compare,$(MAKECMDGOALS))
   COMPARE := 1
@@ -136,6 +142,7 @@ ifeq ($(RELEASE),1)
   OBJ_DIR := $(OBJ_DIR_NAME_RELEASE)
 endif
 ELF := $(ROM:.gba=.elf)
+ADMGROM := $(ROM:.gba=.admgrom)
 MAP := $(ROM:.gba=.map)
 SYM := $(ROM:.gba=.sym)
 
@@ -176,6 +183,8 @@ ifeq ($(RELEASE),1)
 		LTO := 1
 	endif
 endif
+# Settled here, because its default depends on LTO
+ADMG_ROMX := $(strip $(ADMG_ROMX))
 ARMCC := $(PREFIX)gcc
 PATH_ARMCC := PATH="$(PATH)" $(ARMCC)
 CC1 := $(shell $(PATH_ARMCC) --print-prog-name=cc1) -quiet
@@ -224,12 +233,29 @@ override CFLAGS := $(filter-out -O1 -Og -O2,$(CFLAGS))
 override CFLAGS += -O0
 endif
 
+# -fmerge-constants, which -O1 and up have by default, keeps string literals in .rodata.str* at every level, where
+# ADMG_ROMX's groups leave them in the cartridge
+override CFLAGS += -fmerge-constants
+
+# Mods hook functions by name while the game runs, so every function keeps its own code and every call goes to it. The
+# compiler may not fold a function into its callers, make changed copies of it (.part, .isra, .constprop), merge it with
+# an identical one, or shorten a caller by assuming what the function does, because a mod can change what it does.
+ADMG_ENTRY_POINT_FLAGS := -fno-inline -fno-partial-inlining -fno-ipa-sra -fno-ipa-cp -fno-ipa-bit-cp -fno-ipa-vrp \
+	-fno-ipa-icf -fno-ipa-pure-const -fno-ipa-modref -fno-ipa-ra -fno-ipa-reference -fno-ipa-stack-alignment
+override CFLAGS += $(ADMG_ENTRY_POINT_FLAGS)
+# The compiler writes the functions it folded anyway beside each object, and the link checks them. It adds to a report
+# that's already there, so each compile starts by emptying it
+FOLDED_REPORT = -fopt-info-inline-optimized=$(@:.o=.folded)
+CHECK_ENTRY_POINTS = $(PYTHON) -B tools/admg101/check_entry_points.py --nm $(PREFIX)nm $@ $(OBJ_DIR) || { rm -f $@; exit 1; }
+
 # This warning is spurious at low optimization levels
 ifneq ($(filter -O0 -O1 -Og,$(CFLAGS)),)
 override CFLAGS += -Wno-error=maybe-uninitialized
 endif
 
 # Variable filled out in other make files
+PYTHON ?= python3
+
 AUTO_GEN_TARGETS :=
 include make_tools.mk
 # Tool executables
@@ -244,6 +270,7 @@ PREPROC      := $(TOOLS_DIR)/preproc/preproc$(EXE)
 RAMSCRGEN    := $(TOOLS_DIR)/ramscrgen/ramscrgen$(EXE)
 FIX          := $(TOOLS_DIR)/gbafix/gbafix$(EXE)
 ADMGSYM      := $(TOOLS_DIR)/admgsym/admgsym$(EXE)
+ADMGEXT      := $(TOOLS_DIR)/admgext/admgext$(EXE)
 MAPJSON      := $(TOOLS_DIR)/mapjson/mapjson$(EXE)
 JSONPROC     := $(TOOLS_DIR)/jsonproc/jsonproc$(EXE)
 TRAINERPROC  := $(TOOLS_DIR)/trainerproc/trainerproc$(EXE)
@@ -276,7 +303,7 @@ AUTO_GEN_TARGETS += $(DATA_SRC_SUBDIR)/wild_encounters.h
 MISC_TOOL_DIR := $(TOOLS_DIR)/misc
 AUTO_GEN_TARGETS +=  $(INCLUDE_DIRS)/constants/script_commands.h
 
-$(DATA_SRC_SUBDIR)/wild_encounters.h: $(DATA_SRC_SUBDIR)/wild_encounters.json $(WILD_ENCOUNTERS_TOOL_DIR)/wild_encounters_to_header.py $(INCLUDE_DIRS)/config/overworld.h $(INCLUDE_DIRS)/config/dexnav.h
+$(DATA_SRC_SUBDIR)/wild_encounters.h: $(DATA_SRC_SUBDIR)/wild_encounters.json $(WILD_ENCOUNTERS_TOOL_DIR)/wild_encounters_to_header.py $(INCLUDE_DIRS)/config/overworld.h $(INCLUDE_DIRS)/config/dexnav.h $(INCLUDE_DIRS)/constants/rtc.h
 	python3 $(WILD_ENCOUNTERS_TOOL_DIR)/wild_encounters_to_header.py
 
 $(INCLUDE_DIRS)/constants/script_commands.h: $(MISC_TOOL_DIR)/make_scr_cmd_constants.py $(DATA_ASM_SUBDIR)/script_cmd_table.inc
@@ -333,6 +360,12 @@ C_SRCS_IN := $(wildcard $(C_SUBDIR)/*.c $(C_SUBDIR)/*/*.c $(C_SUBDIR)/*/*/*.c)
 C_SRCS := $(foreach src,$(C_SRCS_IN),$(if $(findstring .inc.c,$(src)),,$(src)))
 C_OBJS := $(patsubst $(C_SUBDIR)/%.c,$(C_BUILDDIR)/%.o,$(C_SRCS))
 
+# Project-owned passive retention scaffolding; gameplay/profile switches are unchanged.
+ADMG_INTEGRATION_OBJS := $(C_BUILDDIR)/admg_native.o $(C_BUILDDIR)/admg_exports.o
+$(ADMG_INTEGRATION_OBJS): include/admg_native.h include/admg_retention.h
+$(ADMG_INTEGRATION_OBJS): override CPPFLAGS += -DADMG_INTEGRATION_RECIPE_VERSION=38
+$(ADMG_INTEGRATION_OBJS): override CFLAGS += -ffunction-sections -fdata-sections
+
 TEST_SRCS_IN := $(wildcard $(TEST_SUBDIR)/*.c $(TEST_SUBDIR)/*/*.c $(TEST_SUBDIR)/*/*/*.c)
 TEST_SRCS := $(foreach src,$(TEST_SRCS_IN),$(if $(findstring .inc.c,$(src)),,$(src)))
 TEST_OBJS := $(patsubst $(TEST_SUBDIR)/%.c,$(TEST_BUILDDIR)/%.o,$(TEST_SRCS))
@@ -349,6 +382,9 @@ DATA_ASM_OBJS := $(patsubst $(DATA_ASM_SUBDIR)/%.s,$(DATA_ASM_BUILDDIR)/%.o,$(DA
 
 MID_SRCS := $(wildcard $(MID_SUBDIR)/*.mid)
 MID_OBJS := $(patsubst $(MID_SUBDIR)/%.mid,$(MID_BUILDDIR)/%.o,$(MID_SRCS))
+# Build the low-HP songs returned by ADMG_GetLowHealthBeepSong
+ADMG_LOW_HEALTH_LOOPS := 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 infinite
+MID_OBJS += $(foreach n,$(ADMG_LOW_HEALTH_LOOPS),$(MID_BUILDDIR)/admg_low_health_loops_$(n).o)
 
 GBS_SRCS := $(wildcard $(GBS_SUBDIR)/*.s) $(wildcard $(GBS_SUBDIR)/*/*.s)
 GBS_OBJS := $(patsubst $(GBS_SUBDIR)/%.s,$(GBS_BUILDDIR)/%.o,$(GBS_SRCS))
@@ -388,13 +424,20 @@ else
 TEST_SKIP_IS_FAIL := \x00
 endif
 
-check: $(TESTELF)
+# Every script macro writes each argument at the width its command reads (tools/admg101/check_script_widths.py)
+.PHONY: check-script-widths
+check-script-widths: tools
+	$(PYTHON) -B tools/admg101/check_script_widths.py --work $(OBJ_DIR)/script-widths \
+		--cpp "$(CPP) $(CPPFLAGS)" --preproc "$(PREPROC) -i -g $(ASSETS_DIR_NAME)" \
+		--cc1 "$(CC1) $(CFLAGS)" --as "$(AS) $(ASFLAGS)" --nm $(PREFIX)nm
+
+check: $(TESTELF) check-script-widths
 	@cp $< $(HEADLESSELF)
 	$(PATCHELF) $(HEADLESSELF) gTestRunnerHeadless '\x01' gTestRunnerSkipIsFail "$(TEST_SKIP_IS_FAIL)"
 	$(ROMTESTHYDRA) $(ROMTEST) $(OBJCOPY) $(HEADLESSELF)
 
 # Other rules
-rom: $(ROM)
+rom: $(if $(ADMG_ROMX),$(ADMGROM),$(ROM))
 ifeq ($(COMPARE),1)
 	@$(SHA1) rom.sha1
 endif
@@ -409,7 +452,7 @@ clean-assets:
 	rm -f $(MID_SUBDIR)/*.s
 	rm -f $(DATA_ASM_SUBDIR)/layouts/layouts.inc $(DATA_ASM_SUBDIR)/layouts/layouts_table.inc
 	rm -f $(DATA_ASM_SUBDIR)/maps/connections.inc $(DATA_ASM_SUBDIR)/maps/events.inc $(DATA_ASM_SUBDIR)/maps/groups.inc $(DATA_ASM_SUBDIR)/maps/headers.inc $(DATA_SRC_SUBDIR)/map_group_count.h
-	rm -f .map_version
+	rm -f .map_version .map_list
 	find sound -iname '*.bin' -exec rm {} +
 	find . \( -iname '*.1bpp' -o -iname '*.4bpp' -o -iname '*.8bpp' -o -iname '*.gbapal' -o -iname '*.lz' -o -iname '*.smol' -o -iname '*.fastSmol' -o -iname '*.smolTM' -o -iname '*.rlfast' -o -iname '*.rl' -o -iname '*.latfont' -o -iname '*.hwjpnfont' -o -iname '*.fwjpnfont' \) -exec rm {} +
 	find $(DATA_ASM_SUBDIR)/maps \( -iname 'connections.inc' -o -iname 'events.inc' -o -iname 'header.inc' \) -exec rm {} +
@@ -417,7 +460,7 @@ clean-assets:
 tidy: tidymodern tidycheck tidydebug tidyrelease
 
 tidymodern:
-	rm -f poke*.gba poke*.elf poke*.map
+	rm -f poke*.gba poke*.admgrom poke*.elf poke*.map
 	rm -rf $(OBJ_DIR_NAME)
 
 tidycheck:
@@ -429,9 +472,9 @@ tidydebug:
 
 tidyrelease:
 ifeq ($(RELEASE),1)
-	rm -f $(ROM_NAME) $(ELF_NAME) $(MAP_NAME)
+	rm -f $(ROM_NAME) $(ROM_NAME:.gba=.admgrom) $(ELF_NAME) $(MAP_NAME)
 else # Manually remove the release files on clean/tidy
-	rm -f $(FILE_NAME)-release.gba $(FILE_NAME)-release.elf $(FILE_NAME)-release.map
+	rm -f $(FILE_NAME)-release.gba $(FILE_NAME)-release.admgrom $(FILE_NAME)-release.elf $(FILE_NAME)-release.map
 endif
 	rm -rf $(OBJ_DIR_NAME_RELEASE)
 
@@ -447,6 +490,51 @@ include trainer_rules.mk
 #AUTO_GEN_TARGETS += $(patsubst %.pory,%.inc,$(shell find data/ -type f -name '*.pory'))
 # NOTE: Tools must have been built prior (FIXME)
 # so you can't really call this rule directly
+
+# Project-owned, derived retention roots. No regional gameplay selector is added.
+ADMG_ROOT_TOOL := tools/admg101/generate_regional_roots.py
+ADMG_ROOT_CATALOG := tools/admg101/required-resources.json
+ADMG_ROOT_OUTPUTS := src/data/admg_tileset_roots.h src/data/admg_object_roots.h data/maps/admg_roots.inc data/maps/admg_aux_headers.inc data/maps/admg_aux_connections.inc data/maps/admg_aux_events.inc data/maps/admg_aux_scripts.inc
+AUTO_GEN_TARGETS += $(ADMG_ROOT_OUTPUTS)
+$(ADMG_ROOT_OUTPUTS) &: $(ADMG_ROOT_TOOL) $(ADMG_ROOT_CATALOG) $(MAPS_DIR)/map_groups.json $(MAP_JSONS) .map_list .map_version $(LAYOUTS_DIR)/layouts.json src/data/tilesets/headers.h data/event_scripts.s
+	python3 $(ADMG_ROOT_TOOL) --version $(MAP_VERSION)
+$(C_BUILDDIR)/tilesets.o: src/data/admg_tileset_roots.h
+$(C_BUILDDIR)/event_object_movement.o: src/data/admg_object_roots.h
+$(DATA_ASM_BUILDDIR)/maps.o: data/maps/admg_roots.inc data/maps/admg_aux_headers.inc data/maps/admg_aux_connections.inc
+$(DATA_ASM_BUILDDIR)/map_events.o: data/maps/admg_aux_events.inc
+$(DATA_ASM_BUILDDIR)/event_scripts.o: data/maps/admg_aux_scripts.inc
+
+# Reviewed state namespace inputs; no source-local allocation or game selector.
+ADMG_STATE_TOOL := tools/admg101/generate_state_namespace.py
+ADMG_STATE_INPUTS := tools/admg101/namespace-lock.json tools/admg101/state-semantics.json tools/admg101/source-ownership.json
+ADMG_STATE_OUTPUTS := include/constants/admg_state_ids.h src/data/admg_state_routes.h tools/admg101/state-operands.json include/constants/admg_frlg_flag_aliases.h include/constants/admg_frlg_var_aliases.h
+AUTO_GEN_TARGETS += $(ADMG_STATE_OUTPUTS)
+$(ADMG_STATE_OUTPUTS) &: $(ADMG_STATE_TOOL) $(ADMG_STATE_INPUTS) $(MAP_JSONS) .map_list include/constants/flags.h include/constants/opponents.h include/constants/vars.h include/constants/vars_frlg.h
+	$(PYTHON) $(ADMG_STATE_TOOL) --registry tools/admg101/state-semantics.json --lock tools/admg101/namespace-lock.json --source . --emit-directory .
+$(C_OBJS) $(DATA_ASM_OBJS): include/constants/admg_state_ids.h include/constants/admg_frlg_flag_aliases.h include/constants/admg_frlg_var_aliases.h
+$(C_BUILDDIR)/admg_state.o: src/data/admg_state_routes.h
+$(DATA_ASM_OBJS): tools/admg101/state-operands.json tools/admg101/rewrite_state_operands.py
+
+# Declaration-derived facility mon-set bounds; original lists and layouts stay intact.
+ADMG_FACILITY_MON_TOOL := tools/admg101/generate_facility_mon_extents.py
+ADMG_FACILITY_MON_INPUTS := src/data/battle_frontier/battle_frontier_trainers.h src/data/battle_frontier/battle_tent.h src/data/battle_frontier/battle_frontier_trainer_mons.h
+ADMG_FACILITY_MON_OUTPUTS := src/data/admg_facility_mon_extents.h tools/admg101/facility-mon-extents.json
+AUTO_GEN_TARGETS += $(ADMG_FACILITY_MON_OUTPUTS)
+$(ADMG_FACILITY_MON_OUTPUTS) &: $(ADMG_FACILITY_MON_TOOL) $(ADMG_FACILITY_MON_INPUTS)
+	$(PYTHON) $(ADMG_FACILITY_MON_TOOL) --source . --emit-directory .
+$(C_BUILDDIR)/battle_tower.o: src/data/admg_facility_mon_extents.h
+
+# Reviewed C2 trainer namespace; no runtime region or campaign selector.
+ADMG_TRAINER_TOOL := tools/admg101/generate_trainer_namespace.py
+ADMG_TRAINER_INPUT := tools/admg101/trainer-lock.json
+ADMG_TRAINER_OUTPUTS := include/constants/admg_trainer_ids.h tools/admg101/trainer-operands.json
+AUTO_GEN_TARGETS += $(ADMG_TRAINER_OUTPUTS)
+$(ADMG_TRAINER_OUTPUTS) &: $(ADMG_TRAINER_TOOL) $(ADMG_TRAINER_INPUT) include/constants/opponents.h
+	$(PYTHON) $(ADMG_TRAINER_TOOL) --lock $(ADMG_TRAINER_INPUT) --source . --emit-directory .
+$(C_BUILDDIR)/data.o: src/data/trainers.h src/data/trainers_frlg.h include/constants/admg_trainer_ids.h
+$(C_OBJS) $(DATA_ASM_OBJS): include/constants/admg_trainer_ids.h
+$(C_BUILDDIR)/admg_trainer.o: include/admg_trainer.h include/admg_state.h
+
 generated: $(AUTO_GEN_TARGETS)
 	@: # Silence the "Nothing to be done for `generated'" message, which some people were confusing for an error.
 
@@ -484,10 +572,10 @@ clean-teachables: clean-teachables_intermediates
 	rm -f $(ALL_LEARNABLES_JSON)
 	@touch $(C_SUBDIR)/pokemon.c
 
-$(C_BUILDDIR)/librfu_intr.o: CFLAGS := -mthumb-interwork -O2 -mabi=apcs-gnu -mtune=arm7tdmi -march=armv4t -fno-toplevel-reorder -Wno-pointer-to-int-cast
+$(C_BUILDDIR)/librfu_intr.o: CFLAGS := -mthumb-interwork -O2 -mabi=apcs-gnu -mtune=arm7tdmi -march=armv4t -fno-toplevel-reorder -Wno-pointer-to-int-cast $(ADMG_ENTRY_POINT_FLAGS)
 $(C_BUILDDIR)/berry_crush.o: override CFLAGS += -Wno-address-of-packed-member
 $(C_BUILDDIR)/agb_flash.o: override CFLAGS += -fno-toplevel-reorder
-$(C_BUILDDIR)/pokedex_plus_hgss.o: CFLAGS := -mthumb -mthumb-interwork -O2 -mabi=apcs-gnu -mtune=arm7tdmi -march=armv4t -Wno-pointer-to-int-cast -Wimplicit-fallthrough -std=gnu17 -Werror -Wall -Wno-strict-aliasing -Wno-attribute-alias -Woverride-init
+$(C_BUILDDIR)/pokedex_plus_hgss.o: CFLAGS := -mthumb -mthumb-interwork -O2 -mabi=apcs-gnu -mtune=arm7tdmi -march=armv4t -Wno-pointer-to-int-cast -Wimplicit-fallthrough -std=gnu17 -Werror -Wall -Wno-strict-aliasing -Wno-attribute-alias -Woverride-init $(ADMG_ENTRY_POINT_FLAGS)
 # Annoyingly we can't turn this on just for src/data/trainers.h
 $(C_BUILDDIR)/data.o: CFLAGS += -fno-show-column -fno-diagnostics-show-caret
 
@@ -498,18 +586,21 @@ $(C_BUILDDIR)/graphics.o: override CFLAGS += -Wno-missing-braces
 # Have to be explicit or else missing files won't be reported.
 $(C_BUILDDIR)/move_relearner.o: $(C_SUBDIR)/move_relearner.c $(DATA_SRC_SUBDIR)/tutor_moves.h
 $(C_BUILDDIR)/pokemon.o: $(C_SUBDIR)/pokemon.c $(DATA_SRC_SUBDIR)/pokemon/teachable_learnsets.h
-$(C_SUBDIR)/mining_minigame.c: $(DATA_SRC_SUBDIR)/mining_minigame/enums.h $(DATA_SRC_SUBDIR)/mining_minigame/objects.h $(DATA_SRC_SUBDIR)/mining_minigame/tile_data.h
+$(C_BUILDDIR)/mining_minigame.o: $(C_BUILDDIR)/mining_minigame.d $(DATA_SRC_SUBDIR)/mining_minigame/enums.h $(DATA_SRC_SUBDIR)/mining_minigame/tile_data.h
+$(C_BUILDDIR)/mining_minigame.d: $(C_SUBDIR)/mining_minigame.c $(DATA_SRC_SUBDIR)/mining_minigame/objects.h
+
 
 # As a side effect, they're evaluated immediately instead of when the rule is invoked.
 # It doesn't look like $(shell) can be deferred so there might not be a better way (Icedude_907: there is soon).
 
 $(C_BUILDDIR)/%.o: $(C_SUBDIR)/%.c
+	@: > $(@:.o=.folded)
 ifneq ($(KEEP_TEMPS),1)
 	@echo "$(CC1) <flags> -o $@ $<"
-	@$(CPP) $(CPPFLAGS) $< | $(PREPROC) -i -g $(ASSETS_DIR_NAME) $< charmap.txt | $(CC1) $(CFLAGS) -o - - | cat - <(echo -e ".text\n\t.align\t2, 0") | $(AS) $(ASFLAGS) -o $@ -
+	@$(CPP) $(CPPFLAGS) $< | $(PREPROC) -i -g $(ASSETS_DIR_NAME) $< charmap.txt | $(CC1) $(CFLAGS) $(FOLDED_REPORT) -o - - | cat - <(echo -e ".text\n\t.align\t2, 0") | $(AS) $(ASFLAGS) -o $@ -
 else
 	@$(CPP) $(CPPFLAGS) $< -o $(C_BUILDDIR)/$*.i
-	@$(PREPROC) -g $(ASSETS_DIR_NAME) $(C_BUILDDIR)/$*.i charmap.txt | $(CC1) $(CFLAGS) -o $(C_BUILDDIR)/$*.s
+	@$(PREPROC) -g $(ASSETS_DIR_NAME) $(C_BUILDDIR)/$*.i charmap.txt | $(CC1) $(CFLAGS) $(FOLDED_REPORT) -o $(C_BUILDDIR)/$*.s
 	@echo -e ".text\n\t.align\t2, 0\n" >> $(C_BUILDDIR)/$*.s
 	$(AS) $(ASFLAGS) -o $@ $(C_BUILDDIR)/$*.s
 endif
@@ -556,7 +647,7 @@ ifneq ($(NODEP),1)
 endif
 
 $(DATA_ASM_BUILDDIR)/%.o: $(DATA_ASM_SUBDIR)/%.s
-	$(PREPROC) -s $< charmap.txt | $(CPP) $(CPPFLAGS) $(INCLUDE_SCANINC_ARGS) - | $(PREPROC) -ie $< charmap.txt | $(AS) $(ASFLAGS) -o $@
+	$(PREPROC) -s $< charmap.txt | $(PYTHON) tools/admg101/rewrite_state_operands.py --source $< | $(CPP) $(CPPFLAGS) $(INCLUDE_SCANINC_ARGS) - | $(PREPROC) -ie $< charmap.txt | $(AS) $(ASFLAGS) -o $@
 
 $(DATA_ASM_BUILDDIR)/%.d: $(DATA_ASM_SUBDIR)/%.s
 	$(SCANINC) -M $@ -g $(ASSETS_DIR_NAME) $(INCLUDE_SCANINC_ARGS) -I "" $<
@@ -614,9 +705,23 @@ $(DATA_SRC_SUBDIR)/mining_minigame/objects.h: $(DATA_SRC_SUBDIR)/mining_minigame
 	$(JSONPROC) $^ $@
 
 AUTO_GEN_TARGETS += $(DATA_SRC_SUBDIR)/mining_minigame/tile_data.h $(DATA_SRC_SUBDIR)/mining_minigame/enums.h $(DATA_SRC_SUBDIR)/mining_minigame/objects.h
+# Added after the generated rule above, so name them here as well (scaninc reads mining_minigame.c before compiling it)
+generated: $(DATA_SRC_SUBDIR)/mining_minigame/tile_data.h $(DATA_SRC_SUBDIR)/mining_minigame/enums.h $(DATA_SRC_SUBDIR)/mining_minigame/objects.h
 
 # Linker script
 LD_SCRIPT := ld_script_modern.ld
+
+# ADMG_ROMX's groups as input-section rules for the .romx section of ld_script_modern.ld, which INCLUDEs this file from
+# the directory the link runs in. Rewritten only when it changes, so changing ADMG_ROMX relinks; empty without groups.
+ADMG_ROMX_GROUPS := $(basename $(notdir $(wildcard tools/admg101/romx-groups/*.ld)))
+$(foreach group,$(ADMG_ROMX),$(if $(filter $(group),$(ADMG_ROMX_GROUPS)),,$(error ADMG_ROMX: there's no group named $(group). The groups are extended, graphics, maps, pokemon and sound (tools/admg101/romx-groups))))
+ifneq ($(ADMG_ROMX),)
+ifneq ($(LTO),0)
+$(error ADMG_ROMX can't be used with LTO (RELEASE=1 turns it on): the groups name object files, which LTO replaces)
+endif
+endif
+ROMX_INPUTS := $(OBJ_DIR)/romx_inputs.ld
+$(shell mkdir -p $(OBJ_DIR); cat $(ADMG_ROMX:%=tools/admg101/romx-groups/%.ld) /dev/null > $(ROMX_INPUTS).tmp; if cmp -s $(ROMX_INPUTS).tmp $(ROMX_INPUTS); then rm -f $(ROMX_INPUTS).tmp; else mv -f $(ROMX_INPUTS).tmp $(ROMX_INPUTS); fi)
 
 # Final rules
 libagbsyscall:
@@ -625,26 +730,56 @@ libagbsyscall:
 # Enable LTO LDFLAGS if set
 ifneq ($(LTO),0)
 LDFLAGS := -march=armv4t -mabi=apcs-gnu -mcpu=arm7tdmi -Xlinker -Map=../../$(MAP) -Xlinker --print-memory-usage -Xassembler -meabi=5 -Xassembler -march=armv4t -Xassembler -mcpu=arm7tdmi -Xlinker --gc-sections
-LDFLAGS += -Xlinker -flto=auto
-$(ELF): $(LD_SCRIPT) $(OBJS) libagbsyscall
+LDFLAGS += -Xlinker -flto=auto -Xlinker --emit-relocs
+$(ELF): $(LD_SCRIPT) $(ROMX_INPUTS) $(OBJS) libagbsyscall
 	@echo "cd $(OBJ_DIR) && $(ARMCC) $(LDFLAGS) -T ../../$< -o ../../$@ <objs> <libs>"
 	+@cd $(OBJ_DIR) && $(ARMCC) $(LDFLAGS) -T ../../$< -o ../../$@ $(OBJS_REL) $(LIB)
 	$(FIX) $@ -t"$(TITLE)" -c$(GAME_CODE) -m$(MAKER_CODE) -r$(REVISION) --silent
+	@$(CHECK_ENTRY_POINTS)
 else
 # Output .map file, memory usage readout and gc sections to clean-up unused data
-LDFLAGS = -Map ../../$(MAP) --print-memory-usage --gc-sections
-$(ELF): $(LD_SCRIPT) $(OBJS) libagbsyscall
+LDFLAGS = -Map ../../$(MAP) --print-memory-usage --gc-sections --emit-relocs
+$(ELF): $(LD_SCRIPT) $(ROMX_INPUTS) $(OBJS) libagbsyscall
 	@cd $(OBJ_DIR) && $(LD) $(LDFLAGS) -T ../../$<  -o ../../$@ $(OBJS_REL) $(LIB) | cat
 	@echo "cd $(OBJ_DIR) && $(LD) $(LDFLAGS) -T ../../$< -o ../../$@ <objs> <libs> | cat"
 	$(FIX) $@ -t"$(TITLE)" -c$(GAME_CODE) -m$(MAKER_CODE) -r$(REVISION) --silent
+	@$(CHECK_ENTRY_POINTS)
 endif
 
-# Builds the rom from the elf file
-$(ROM): $(ELF) $(if $(filter 1,$(ADMG_SYMBOLS)),$(ADMGSYM) admg-meta.txt)
-	$(OBJCOPY) -O binary $< $@
+# Records ADMG_SYMBOLS, rewritten only when its value changes, so changing it rebuilds the ROM
+ADMG_SYMBOLS_FLAG := $(BUILD_DIR)/admg_symbols.flag
+$(shell mkdir -p $(BUILD_DIR); [ "$$(cat $(ADMG_SYMBOLS_FLAG) 2>/dev/null)" = "$(ADMG_SYMBOLS)" ] || echo "$(ADMG_SYMBOLS)" > $(ADMG_SYMBOLS_FLAG))
+
+# The data tables mods can move, in the order ADMG-101's preparation numbers them (admgsym --relocatable)
+ADMG_RELOCATABLE := tools/admg101/relocatable-symbols.txt
+
+# The game's metadata (title, version, languages, authors, the SHA-1 of the ROM the hack was made from, the hack's id),
+# which admgsym writes into the symbol table when the file exists; tools/admg101/admg-meta.example.txt shows every key
+ADMG_META ?= admg-meta.txt
+# Records which metadata file the ROM was built with, rewritten only when that changes, so removing the file or naming
+# another one rebuilds the ROM (an edit to the file rebuilds it through the prerequisite below)
+ADMG_META_FLAG := $(BUILD_DIR)/admg_meta.flag
+$(shell [ -f $(ADMG_META_FLAG) ] && [ "$$(cat $(ADMG_META_FLAG))" = "$(wildcard $(ADMG_META))" ] || echo "$(wildcard $(ADMG_META))" > $(ADMG_META_FLAG))
+
+# Builds the rom from the elf file. An ELF with extended ROM data (.romx) can't be one: the data would be left out.
+$(ROM): $(ELF) $(ADMG_SYMBOLS_FLAG) $(if $(filter 1,$(ADMG_SYMBOLS)),$(ADMGSYM) $(ADMG_RELOCATABLE) $(ADMG_META_FLAG) $(wildcard $(ADMG_META)))
+	rm -f $(ADMGROM)
+	@if $(OBJDUMP) -h $< | grep ' \.romx ' > /dev/null; then echo "$< links data into the extended ROM (EXTENDED_DATA), so it can't be a .gba; set ADMG_ROMX (ADMG_ROMX=extended for that data alone) to build a .admgrom." >&2; rm -f $@; exit 1; fi
+	$(OBJCOPY) -O binary -R .romx $< $@
 	$(FIX) $@ -p --silent
 ifeq ($(ADMG_SYMBOLS),1)
-	$(ADMGSYM) embed --meta admg-meta.txt $< $@
+	$(ADMGSYM) embed --relocatable $(ADMG_RELOCATABLE) $(if $(wildcard $(ADMG_META)),--meta $(ADMG_META)) $< $@
+endif
+
+# Builds the extended ROM (ADMG_ROMX): the cartridge image without .romx, padded, then admgext appends .romx after it;
+# with ADMG_SYMBOLS=1, admgsym appends the symbol table after that
+$(ADMGROM): $(ELF) $(ADMGEXT) $(ADMG_SYMBOLS_FLAG) $(if $(filter 1,$(ADMG_SYMBOLS)),$(ADMGSYM) $(ADMG_RELOCATABLE) $(ADMG_META_FLAG) $(wildcard $(ADMG_META)))
+	rm -f $(ROM)
+	$(OBJCOPY) -O binary -R .romx $< $(OBJ_DIR)/cartridge.gba
+	$(FIX) $(OBJ_DIR)/cartridge.gba -p --silent
+	$(ADMGEXT) $< $(OBJ_DIR)/cartridge.gba $@
+ifeq ($(ADMG_SYMBOLS),1)
+	$(ADMGSYM) embed --relocatable $(ADMG_RELOCATABLE) $(if $(wildcard $(ADMG_META)),--meta $(ADMG_META)) $< $@
 endif
 
 emerald: all
@@ -654,3 +789,22 @@ hns: all
 # Symbol file (`make syms`)
 $(SYM): $(ELF)
 	$(OBJDUMP) -t $< | sort -u | grep -E "^0[2389]" | $(PERL) -p -e 's/^(\w{8}) (\w).{6} \S+\t(\w{8}) (\S+)$$/\1 \2 \3 \4/g' > $@
+
+
+# Passive native rematch data: generation retains capability without selecting it.
+ADMG_REMATCH_TOOL := tools/admg101/generate_rematch_families.py
+ADMG_REMATCH_INPUTS := tools/admg101/rematch-authority.json tools/admg101/trainer-lock.json
+ADMG_REMATCH_OUTPUTS := include/data/admg_rematch_families.h tools/admg101/rematch-operands.json
+AUTO_GEN_TARGETS += $(ADMG_REMATCH_OUTPUTS)
+$(ADMG_REMATCH_OUTPUTS) &: $(ADMG_REMATCH_TOOL) $(ADMG_REMATCH_INPUTS)
+	$(PYTHON) $(ADMG_REMATCH_TOOL) --authority tools/admg101/rematch-authority.json --lock tools/admg101/trainer-lock.json --emit-directory .
+$(C_BUILDDIR)/admg_rematch.o: include/data/admg_rematch_families.h
+
+ADMG_REMATCH_GRAPHICS_TOOL := tools/admg101/generate_rematch_graphics.py
+ADMG_REMATCH_GRAPHICS_INPUT := tools/admg101/native-rematch-graphics.json
+ADMG_REMATCH_GRAPHICS_OUTPUTS := include/data/admg_rematch_graphics.h tools/admg101/native-rematch-graphics-operands.json
+AUTO_GEN_TARGETS += $(ADMG_REMATCH_GRAPHICS_OUTPUTS)
+$(ADMG_REMATCH_GRAPHICS_OUTPUTS) &: $(ADMG_REMATCH_GRAPHICS_TOOL) $(ADMG_REMATCH_GRAPHICS_INPUT) src/data/object_events/object_event_graphics_info.h src/data/object_events/object_event_pic_tables.h src/data/object_events/object_event_graphics_info_pointers.h $(wildcard graphics/object_events/pics/people/*.png)
+	$(PYTHON) $(ADMG_REMATCH_GRAPHICS_TOOL) --source . --output .
+$(C_BUILDDIR)/event_object_movement.o: include/data/admg_rematch_graphics.h
+generated: $(ADMG_REMATCH_OUTPUTS) $(ADMG_REMATCH_GRAPHICS_OUTPUTS)

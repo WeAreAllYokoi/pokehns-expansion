@@ -1,4 +1,9 @@
 #include "global.h"
+#include "admg_character.h"
+#include "admg_developer_tools.h"
+#include "admg_region.h"
+#include "admg_feature_settings.h"
+#include "admg_feature_bindings.h"
 #include "battle_setup.h"
 #include "bike.h"
 #include "bug_contest.h"
@@ -9,6 +14,7 @@
 #include "faraway_island.h"
 #include "follower_npc.h"
 #include "event_data.h"
+#include "admg_state.h"
 #include "event_object_movement.h"
 #include "event_scripts.h"
 #include "fieldmap.h"
@@ -79,9 +85,7 @@ static bool8 TryStartMiscWalkingScripts(u16);
 static bool8 TryStartStepCountScript(u16);
 static void UpdateFriendshipStepCounter(void);
 static void UpdateFollowerStepCounter(void);
-#if OW_POISON_DAMAGE < GEN_5
 static bool8 UpdatePoisonStepCounter(void);
-#endif // OW_POISON_DAMAGE
 static bool32 TrySetUpWalkIntoSignpostScript(struct MapPosition *position, u32 metatileBehavior, enum Direction playerDirection);
 static void SetMsgSignPostAndVarFacing(enum Direction playerDirection);
 static void SetUpWalkIntoSignScript(const u8 *script, enum Direction playerDirection);
@@ -163,7 +167,7 @@ void FieldGetPlayerInput(struct FieldInput *input, u16 newKeys, u16 heldKeys)
     else if (heldKeys & DPAD_RIGHT)
         input->dpadDirection = DIR_EAST;
 
-    if (DEBUG_OVERWORLD_MENU && !DEBUG_OVERWORLD_IN_MENU)
+    if (DEBUG_OVERWORLD_MENU && !DEBUG_OVERWORLD_IN_MENU && ADMG_DeveloperToolEnabled(ADMG_DEVTOOL_FIELD_MENU))
     {
         if ((heldKeys & DEBUG_OVERWORLD_HELD_KEYS) && input->DEBUG_OVERWORLD_TRIGGER_EVENT)
         {
@@ -277,7 +281,7 @@ int ProcessPlayerFieldInput(struct FieldInput *input)
         return TRUE;
 #endif
 
-    if (input->input_field_1_2 && DEBUG_OVERWORLD_MENU && !DEBUG_OVERWORLD_IN_MENU)
+    if (input->input_field_1_2 && DEBUG_OVERWORLD_MENU && !DEBUG_OVERWORLD_IN_MENU && ADMG_DeveloperToolEnabled(ADMG_DEVTOOL_FIELD_MENU))
     {
         PlaySE(SE_WIN_OPEN);
         FreezeObjectEvents();
@@ -493,12 +497,15 @@ static const u8 *GetInteractedBackgroundEventScript(struct MapPosition *position
     case BG_EVENT_HIDDEN_ITEM:
         if (bgEvent->bgUnion.hiddenItem.underfoot == TRUE)
             return NULL;
-        gSpecialVar_0x8004 = bgEvent->bgUnion.hiddenItem.hiddenItemId + FLAG_HIDDEN_ITEMS_START;
-        gSpecialVar_0x8005 = bgEvent->bgUnion.hiddenItem.item;
-        gSpecialVar_0x8009 = bgEvent->bgUnion.hiddenItem.quantity;
-        if (FlagGet(gSpecialVar_0x8004) == TRUE)
-            return NULL;
-        return EventScript_HiddenItemScript;
+        {
+            bool8 collected;
+            if (!ADMG_ReadHiddenItemFlag(bgEvent->bgUnion.hiddenItem.hiddenItemId, &collected) || collected)
+                return NULL;
+            gSpecialVar_0x8004 = bgEvent->bgUnion.hiddenItem.hiddenItemId + FLAG_HIDDEN_ITEMS_START;
+            gSpecialVar_0x8005 = bgEvent->bgUnion.hiddenItem.item;
+            gSpecialVar_0x8009 = bgEvent->bgUnion.hiddenItem.quantity;
+            return EventScript_HiddenItemScript;
+        }
     case BG_EVENT_SECRET_BASE:
         if (direction == DIR_NORTH)
         {
@@ -518,7 +525,7 @@ static const u8 *GetInteractedMetatileScript(struct MapPosition *position, u8 me
 
     if (MetatileBehavior_IsPlayerFacingTVScreen(metatileBehavior, direction) == TRUE)
     {
-        if (IS_FRLG)
+        if (ADMG_IsFrlgContext())
             return EventScript_PlayerFacingTVScreen;
         else
             return EventScript_TV;
@@ -539,6 +546,8 @@ static const u8 *GetInteractedMetatileScript(struct MapPosition *position, u8 me
         return Route110_TrickHousePuzzle_EventScript_Door;
     if (MetatileBehavior_IsRegionMap(metatileBehavior) == TRUE)
         return EventScript_RegionMap;
+    if (metatileBehavior == MB_MIRROR && ADMG_IsPlayersRoom())
+        return EventScript_Mirror;
     if (MetatileBehavior_IsRunningShoesManual(metatileBehavior) == TRUE)
         return EventScript_RunningShoesManual;
     if (MetatileBehavior_IsPictureBookShelf(metatileBehavior) == TRUE)
@@ -563,7 +572,7 @@ static const u8 *GetInteractedMetatileScript(struct MapPosition *position, u8 me
         return EventScript_Questionnaire;
     if (MetatileBehavior_IsTrainerHillTimer(metatileBehavior) == TRUE)
         return EventScript_TrainerHillTimer;
-    if (IS_FRLG)
+    if (ADMG_IsFrlgContext())
     {
         if (MetatileBehavior_IsFood(metatileBehavior) == TRUE)
             return EventScript_Food;
@@ -806,13 +815,11 @@ static bool8 TryStartStepCountScript(u16 metatileBehavior)
 
     if (!(gPlayerAvatar.flags & PLAYER_AVATAR_FLAG_FORCED_MOVE) && !MetatileBehavior_IsForcedMovementTile(metatileBehavior))
     {
-    #if OW_POISON_DAMAGE < GEN_5
-        if (UpdatePoisonStepCounter() == TRUE)
+        if (OW_POISON_DAMAGE < GEN_5 && UpdatePoisonStepCounter() == TRUE)
         {
             ScriptContext_SetupScript(EventScript_FieldPoison);
             return TRUE;
         }
-    #endif
         if (ShouldEggHatch())
         {
             IncrementGameStat(GAME_STAT_HATCHED_EGGS);
@@ -886,7 +893,7 @@ static void UNUSED ClearFriendshipStepCounter(void)
 
 static void UpdateFriendshipStepCounter(void)
 {
-    u16 *ptr = GetVarPointer(VAR_FRIENDSHIP_STEP_COUNTER);
+    u32 *ptr = ADMG_REQUIRE_VAR_SPAN(VAR_FRIENDSHIP_STEP_COUNTER, 1);
     int i;
 
     (*ptr)++;
@@ -913,14 +920,13 @@ void ClearPoisonStepCounter(void)
     VarSet(VAR_POISON_STEP_COUNTER, 0);
 }
 
-#if OW_POISON_DAMAGE < GEN_5
 static bool8 UpdatePoisonStepCounter(void)
 {
-    u16 *ptr;
+    u32 *ptr; // Script variables use 32-bit storage
 
     if (gMapHeader.mapType != MAP_TYPE_SECRET_BASE)
     {
-        ptr = GetVarPointer(VAR_POISON_STEP_COUNTER);
+        ptr = ADMG_REQUIRE_VAR_SPAN(VAR_POISON_STEP_COUNTER, 1, FALSE);
         (*ptr)++;
         (*ptr) %= 4;
         if (*ptr == 0)
@@ -938,7 +944,6 @@ static bool8 UpdatePoisonStepCounter(void)
     }
     return FALSE;
 }
-#endif // OW_POISON_DAMAGE
 
 void RestartWildEncounterImmunitySteps(void)
 {
@@ -948,19 +953,19 @@ void RestartWildEncounterImmunitySteps(void)
 
 static bool32 ShouldDisableRandomEncounters(void)
 {
-    if (FlagGet(WE_FLAG_NO_ENCOUNTER))
+    if (FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_WE_FLAG_NO_ENCOUNTER)))
         return TRUE;
 
-    if (!WE_VANILLA_RANDOM && WE_OW_ENCOUNTERS)
+    if (!ADMG_GetFeatureSetting(ADMG_SETTING_VANILLA_RANDOM) && ADMG_OverworldEncountersEnabled())
     {
-        if (gMapHeader.mapLayoutId == LAYOUT_BATTLE_FRONTIER_BATTLE_PIKE_ROOM_WILD_MONS && !WE_OWE_BATTLE_PIKE)
+        if (gMapHeader.mapLayoutId == LAYOUT_BATTLE_FRONTIER_BATTLE_PIKE_ROOM_WILD_MONS && !ADMG_GetFeatureSetting(ADMG_SETTING_OWE_BATTLE_PIKE))
             return FALSE;
 
-        if (gMapHeader.mapLayoutId == LAYOUT_BATTLE_FRONTIER_BATTLE_PYRAMID_FLOOR && !WE_OWE_BATTLE_PYRAMID)
+        if (gMapHeader.mapLayoutId == LAYOUT_BATTLE_FRONTIER_BATTLE_PYRAMID_FLOOR && !ADMG_GetFeatureSetting(ADMG_SETTING_OWE_BATTLE_PYRAMID))
             return FALSE;
     }
 
-    return !WE_VANILLA_RANDOM;
+    return !ADMG_GetFeatureSetting(ADMG_SETTING_VANILLA_RANDOM);
 }
 
 static bool8 CheckStandardWildEncounter(u16 metatileBehavior)
@@ -1138,7 +1143,7 @@ static void SetupWarp(struct MapHeader *unused, s8 warpEventId, struct MapPositi
         warpEvent = &gMapHeader.events->warps[warpEventId];
     }
 
-    if (warpEvent->mapNum == MAP_NUM(MAP_DYNAMIC))
+    if (MAP_NUM(warpEvent->mapId) == MAP_NUM(MAP_DYNAMIC))
     {
         SetWarpDestinationToDynamicWarp(warpEvent->warpId);
     }
@@ -1146,11 +1151,11 @@ static void SetupWarp(struct MapHeader *unused, s8 warpEventId, struct MapPositi
     {
         const struct MapHeader *mapHeader;
 
-        SetWarpDestinationToMapWarp(warpEvent->mapGroup, warpEvent->mapNum, warpEvent->warpId);
+        SetWarpDestinationToMapWarp(warpEvent->mapId, warpEvent->warpId);
         UpdateEscapeWarp(position->x, position->y);
-        mapHeader = Overworld_GetMapHeaderByGroupAndId(warpEvent->mapGroup, warpEvent->mapNum);
-        if (mapHeader->events->warps[warpEvent->warpId].mapNum == MAP_NUM(MAP_DYNAMIC))
-            SetDynamicWarp(mapHeader->events->warps[warpEventId].warpId, gSaveBlock1Ptr->location.mapGroup, gSaveBlock1Ptr->location.mapNum, warpEventId);
+        mapHeader = GetMapHeader(warpEvent->mapId);
+        if (MAP_NUM(mapHeader->events->warps[warpEvent->warpId].mapId) == MAP_NUM(MAP_DYNAMIC))
+            SetDynamicWarp(mapHeader->events->warps[warpEventId].warpId, gSaveBlock1Ptr->location.mapId, warpEventId);
     }
 }
 
@@ -1200,12 +1205,11 @@ static s8 GetWarpEventAtPosition(struct MapHeader *mapHeader, u16 x, u16 y, u8 e
 
 static bool32 ShouldTriggerScriptRun(const struct CoordEvent *coordEvent)
 {
-    u16 *varPtr = GetVarPointer(coordEvent->trigger);
-    // Treat non Vars as flags
-    if (varPtr == NULL)
-        return (FlagGet(coordEvent->trigger) == coordEvent->index);
-    else
-        return (*varPtr == coordEvent->index);
+    u32 value;
+    bool8 flag;
+    if (coordEvent->trigger >= VARS_START)
+        return ADMG_TryReadVar(coordEvent->trigger, &value, FALSE) && value == coordEvent->index;
+    return ADMG_TryReadFlag(coordEvent->trigger, &flag) && flag == coordEvent->index;
 }
 
 static const u8 *TryRunCoordEventScript(const struct CoordEvent *coordEvent)
@@ -1447,20 +1451,34 @@ void CancelSignPostMessageBox(struct FieldInput *input)
     CreateTask(Task_OpenStartMenu, 8);
 }
 
-u16 GetBoulderRevealFlagByLocalIdAndMap(u8 localId, u8 mapNum, u8 mapGroup)
+u16 GetBoulderRevealFlagByLocalIdAndMap(u8 localId, MapId mapId)
 {
     // Pushable boulder object events store the flag to reveal the boulder
     // on the floor below in their trainer type field.
-    return GetObjectEventTemplateByLocalIdAndMap(localId, mapNum, mapGroup)->trainerType;
+    const struct ObjectEventTemplate *template = GetObjectEventTemplateByLocalIdAndMap(localId, mapId);
+    if (template == NULL)
+    {
+        ADMG_StateAccessRejected(localId, __func__);
+        return 0xFFFF;
+    }
+    return template->trainerType;
 }
 
 void HandleBoulderFallThroughHole(struct ObjectEvent * object)
 {
+    if (object == NULL || gSaveBlock1Ptr == NULL)
+        return;
     if (MapGridGetMetatileBehaviorAt(object->currentCoords.x, object->currentCoords.y) == MB_MT_PYRE_HOLE)
     {
+        u16 revealFlag = GetBoulderRevealFlagByLocalIdAndMap(object->localId, gSaveBlock1Ptr->location.mapId);
+        if (!ADMG_IsFlagIdValid(revealFlag))
+        {
+            ADMG_StateAccessRejected(revealFlag, __func__);
+            return;
+        }
         PlaySE(SE_FALL);
-        RemoveObjectEventByLocalIdAndMap(object->localId, gSaveBlock1Ptr->location.mapNum, gSaveBlock1Ptr->location.mapGroup);
-        FlagClear(GetBoulderRevealFlagByLocalIdAndMap(object->localId, gSaveBlock1Ptr->location.mapNum, gSaveBlock1Ptr->location.mapGroup));
+        RemoveObjectEventByLocalIdAndMap(object->localId, gSaveBlock1Ptr->location.mapId);
+        FlagClear(revealFlag);
     }
 }
 

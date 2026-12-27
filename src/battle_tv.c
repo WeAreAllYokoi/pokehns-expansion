@@ -15,7 +15,7 @@
 
 // this file's functions
 static bool8 IsNotSpecialBattleString(enum StringID stringId);
-static void AddMovePoints(u8 caseId, u16 arg1, u8 arg2, u8 arg3);
+static void AddMovePoints(u8 caseId, u32 arg1, u32 arg2, u32 arg3);
 static void TrySetBattleSeminarShow(void);
 static void AddPointsOnFainting(void);
 static void AddPointsBasedOnWeather(u16 weatherFlags, enum Move move, enum MoveSlot moveSlot);
@@ -76,7 +76,7 @@ enum {
 };
 
 // const rom data
-static const u16 sVariableDmgMoves[] =
+static const enum Move sVariableDmgMoves[] =
 {
     MOVE_COUNTER, MOVE_FISSURE, MOVE_BIDE, MOVE_MIRROR_COAT,
     MOVE_HORN_DRILL, MOVE_FLAIL, MOVE_REVERSAL, MOVE_HIDDEN_POWER,
@@ -821,7 +821,7 @@ void TryPutLinkBattleTvShowOnAir(void)
     PutBattleUpdateOnTheAir(opposingBattler, move, playerBestSpecies, opponentBestSpecies);
 }
 
-static void AddMovePoints(u8 caseId, u16 arg1, u8 arg2, u8 arg3)
+static void AddMovePoints(u8 caseId, u32 arg1, u32 arg2, u32 arg3)
 {
     struct BattleTvMovePoints *movePoints = &gBattleStruct->tvMovePoints;
     struct BattleTv *tvPtr = &gBattleStruct->tv;
@@ -841,7 +841,7 @@ static void AddMovePoints(u8 caseId, u16 arg1, u8 arg2, u8 arg3)
     case PTS_MOVE_EFFECT: // arg1 -> move slot, arg2 -> move
     {
         enum BattleMoveEffects effect = GetMoveEffect(move);
-        u8 baseFromEffect = gBattleMoveEffects[effect].battleTvScore;
+        u8 baseFromEffect = GetBattleMoveEffectInfo(effect)->battleTvScore;
 
         // Changes depending on the effect
         switch (effect)
@@ -1312,7 +1312,7 @@ static void TrySetBattleSeminarShow(void)
     s32 i;
     s32 dmgByMove[MAX_MON_MOVES];
     u16 powerOverride;
-    u16 currMoveSaved;
+    enum Move currMoveSaved;
 
     if (HasAnyBattleFlags(BATTLE_TYPE_DOUBLE | BATTLE_TYPE_LINK | BATTLE_TYPE_RECORDED_LINK))
         return;

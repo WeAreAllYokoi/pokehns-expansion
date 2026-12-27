@@ -1,0 +1,17 @@
+{
+  "format": "admg101-s2-b-required-resources",
+  "format_version": 2,
+  "auxiliary_maps": [
+    "Route19_UnusedHouse_Frlg",
+    "Route23_UnusedHouse",
+    "Route6_UnusedHouse_Frlg",
+    "SevenIsland_UnusedHouse"
+  ],
+  "object_roots": [
+    "gObjectEventGraphicsInfoPointers",
+    "sAnim_RunSouthFrlg",
+    "sAnim_RunNorthFrlg",
+    "sAnim_RunWestFrlg",
+    "sAnim_RunEastFrlg"
+  ]
+}

@@ -1,4 +1,5 @@
 #include "global.h"
+#include "admg_feature_bindings.h"
 #include "battle.h"
 #include "event_data.h"
 #include "caps.h"
@@ -98,7 +99,7 @@ u32 GetCurrentLevelCap(void)
     }
     else if (B_LEVEL_CAP_TYPE == LEVEL_CAP_VARIABLE)
     {
-        return VarGet(B_LEVEL_CAP_VARIABLE);
+        return VarGet(ADMG_GetFeatureBinding(ADMG_BINDING_B_LEVEL_CAP_VARIABLE));
     }
 
     return MAX_LEVEL;
@@ -173,7 +174,7 @@ u32 GetCurrentEVCap(void)
     }
     else if (B_EV_CAP_TYPE == EV_CAP_VARIABLE)
     {
-        return VarGet(B_EV_CAP_VARIABLE);
+        return VarGet(ADMG_GetFeatureBinding(ADMG_BINDING_B_EV_CAP_VARIABLE));
     }
     else if (B_EV_CAP_TYPE == EV_CAP_NO_GAIN)
     {

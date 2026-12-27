@@ -317,7 +317,7 @@
 
 	.macro jumpifmovetypeequal type:req, jumpInstr:req
 	.byte 0x33
-	.byte \type
+	.4byte \type
 	.4byte \jumpInstr
 	.endm
 
@@ -336,6 +336,12 @@
 
 	.macro unloadallspritepals
 	.byte 0x35
+	.endm
+
+	.macro jumpifuseroftype type:req, jumpInstr:req
+	.byte 0x36
+	.4byte \type
+	.4byte \jumpInstr
 	.endm
 
 @ useful macros

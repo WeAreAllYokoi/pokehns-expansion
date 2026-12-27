@@ -116,9 +116,9 @@ SafariZoneGate_EventScript_IncenseClerk::
 
 	.align 2
 SafariZoneGate_Pokemart_Incenses:
-	.2byte ITEM_SEA_INCENSE
-	.2byte ITEM_LAX_INCENSE
-	.2byte ITEM_NONE
+	.4byte ITEM_SEA_INCENSE
+	.4byte ITEM_LAX_INCENSE
+	.4byte ITEM_NONE
 	release
 	end
 
@@ -135,11 +135,11 @@ SafariZoneGate_EventScript_IncenseClerkFinite::
 
 	.align 2
 SafariZoneGate_Pokemart_Incenses2:
-	.2byte ITEM_TM_HIDDEN_POWER
-	.2byte ITEM_TM_SECRET_POWER
-	.2byte ITEM_SEA_INCENSE
-	.2byte ITEM_LAX_INCENSE
-	.2byte ITEM_NONE
+	.4byte ITEM_TM_HIDDEN_POWER
+	.4byte ITEM_TM_SECRET_POWER
+	.4byte ITEM_SEA_INCENSE
+	.4byte ITEM_LAX_INCENSE
+	.4byte ITEM_NONE
 	release
 	end
 
@@ -155,13 +155,13 @@ SafariZoneGate_EventScript_VitaminGuru::
 
 	.align 2
 SafariZoneGate_Pokemart_VitaminGuru:
-	.2byte ITEM_PROTEIN
-	.2byte ITEM_IRON
-	.2byte ITEM_CARBOS
-	.2byte ITEM_ZINC
-	.2byte ITEM_CALCIUM
-	.2byte ITEM_HP_UP
-	.2byte ITEM_NONE
+	.4byte ITEM_PROTEIN
+	.4byte ITEM_IRON
+	.4byte ITEM_CARBOS
+	.4byte ITEM_ZINC
+	.4byte ITEM_CALCIUM
+	.4byte ITEM_HP_UP
+	.4byte ITEM_NONE
 	release
 	end
 

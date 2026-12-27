@@ -100,7 +100,8 @@ struct MartInfo
 {
     void (*callback)(void);
     const struct MenuAction *menuActions;
-    const u16 *itemList;
+    const u32 *itemList; // Current 32-bit item or decoration list, ending in ITEM_NONE or DECOR_NONE
+    // The normal Buy menu can replace the supplied list with its own filtered copy
     u16 itemCount;
     u8 windowId;
     u8 martType;
@@ -142,7 +143,7 @@ static EWRAM_DATA struct ShopData *sShopData = NULL;
 static EWRAM_DATA struct ListMenuItem *sListMenuItems = NULL;
 static EWRAM_DATA u8 (*sItemNames)[ITEM_NAME_LENGTH + 2] = {0};
 static EWRAM_DATA u8 sPurchaseHistoryId = 0;
-static EWRAM_DATA u16 sKurtCurrentBerry = ITEM_NONE;
+static EWRAM_DATA u32 sKurtCurrentBerry = ITEM_NONE;
 static EWRAM_DATA u8 sBerryIconSpriteId = 0;
 static EWRAM_DATA u8 sQuantityBerryIconSpriteId = 0;
 static EWRAM_DATA const struct BPShopEntry *sBPShopEntries = NULL;
@@ -243,7 +244,7 @@ static const struct SpriteTemplate sSpriteTemplate_QuantityBerryIcon =
     .callback = SpriteCallbackDummy,
 };
 
-static void AddBerryIcon(u16 berryItem)
+static void AddBerryIcon(u32 berryItem)
 {
     u8 spriteId;
 
@@ -360,7 +361,7 @@ static void PrintBPAmountInMoneyBox(u8 windowId, u32 bp, u8 speed)
 #if IS_HNS
 static u8 GetNumberOfBadges(void);
 
-static const u16 sShopInventory_ZeroBadges[] = {
+static const u32 sShopInventory_ZeroBadges[] = {
     ITEM_POKE_BALL,
     ITEM_POTION,
     ITEM_ANTIDOTE,
@@ -373,7 +374,7 @@ static const u16 sShopInventory_ZeroBadges[] = {
     ITEM_NONE
 };
 
-static const u16 sShopInventory_OneBadge[] = {
+static const u32 sShopInventory_OneBadge[] = {
     ITEM_POKE_BALL,
     ITEM_GREAT_BALL,
     ITEM_POTION,
@@ -388,7 +389,7 @@ static const u16 sShopInventory_OneBadge[] = {
     ITEM_NONE
 };
 
-static const u16 sShopInventory_TwoBadges[] = {
+static const u32 sShopInventory_TwoBadges[] = {
     ITEM_POKE_BALL,
     ITEM_GREAT_BALL,
     ITEM_POTION,
@@ -404,7 +405,7 @@ static const u16 sShopInventory_TwoBadges[] = {
     ITEM_NONE
 };
 
-static const u16 sShopInventory_ThreeBadges[] = {
+static const u32 sShopInventory_ThreeBadges[] = {
     ITEM_POKE_BALL,
     ITEM_GREAT_BALL,
     ITEM_POTION,
@@ -421,7 +422,7 @@ static const u16 sShopInventory_ThreeBadges[] = {
     ITEM_NONE
 };
 
-static const u16 sShopInventory_FourBadges[] = {
+static const u32 sShopInventory_FourBadges[] = {
     ITEM_POKE_BALL,
     ITEM_GREAT_BALL,
     ITEM_POTION,
@@ -438,7 +439,7 @@ static const u16 sShopInventory_FourBadges[] = {
     ITEM_NONE
 };
 
-static const u16 sShopInventory_FiveBadges[] = {
+static const u32 sShopInventory_FiveBadges[] = {
     ITEM_POKE_BALL,
     ITEM_GREAT_BALL,
     ITEM_ULTRA_BALL,
@@ -458,7 +459,7 @@ static const u16 sShopInventory_FiveBadges[] = {
     ITEM_NONE
 };
 
-static const u16 sShopInventory_SixBadges[] = {
+static const u32 sShopInventory_SixBadges[] = {
     ITEM_POKE_BALL,
     ITEM_GREAT_BALL,
     ITEM_ULTRA_BALL,
@@ -479,7 +480,7 @@ static const u16 sShopInventory_SixBadges[] = {
     ITEM_NONE
 };
 
-static const u16 sShopInventory_SevenBadges[] = {
+static const u32 sShopInventory_SevenBadges[] = {
     ITEM_POKE_BALL,
     ITEM_GREAT_BALL,
     ITEM_ULTRA_BALL,
@@ -502,7 +503,7 @@ static const u16 sShopInventory_SevenBadges[] = {
     ITEM_NONE
 };
 
-static const u16 sShopInventory_EightBadges[] = {
+static const u32 sShopInventory_EightBadges[] = {
     ITEM_POKE_BALL,
     ITEM_GREAT_BALL,
     ITEM_ULTRA_BALL,
@@ -526,7 +527,7 @@ static const u16 sShopInventory_EightBadges[] = {
     ITEM_NONE
 };
 
-static const u16 *const sShopInventories[] =
+static const u32 *const sShopInventories[] =
 {
     sShopInventory_ZeroBadges,
     sShopInventory_OneBadge,
@@ -539,7 +540,7 @@ static const u16 *const sShopInventories[] =
     sShopInventory_EightBadges
 };
 
-static const u16 sShopInventory_ZeroBadges_PC[] = {
+static const u32 sShopInventory_ZeroBadges_PC[] = {
     ITEM_POKE_BALL,
     ITEM_POTION,
     ITEM_ETHER,
@@ -553,7 +554,7 @@ static const u16 sShopInventory_ZeroBadges_PC[] = {
     ITEM_NONE
 };
 
-static const u16 sShopInventory_OneBadge_PC[] = {
+static const u32 sShopInventory_OneBadge_PC[] = {
     ITEM_POKE_BALL,
     ITEM_GREAT_BALL,
     ITEM_POTION,
@@ -569,7 +570,7 @@ static const u16 sShopInventory_OneBadge_PC[] = {
     ITEM_NONE
 };
 
-static const u16 sShopInventory_TwoBadges_PC[] = {
+static const u32 sShopInventory_TwoBadges_PC[] = {
     ITEM_POKE_BALL,
     ITEM_GREAT_BALL,
     ITEM_POTION,
@@ -587,26 +588,7 @@ static const u16 sShopInventory_TwoBadges_PC[] = {
     ITEM_NONE
 };
 
-static const u16 sShopInventory_ThreeBadges_PC[] = {
-    ITEM_POKE_BALL,
-    ITEM_GREAT_BALL,
-    ITEM_POTION,
-    ITEM_SUPER_POTION,
-    ITEM_ETHER,
-    ITEM_ELIXIR,
-    ITEM_ANTIDOTE,
-    ITEM_BURN_HEAL,
-    ITEM_ICE_HEAL,
-    ITEM_AWAKENING,
-    ITEM_PARALYZE_HEAL,
-    ITEM_REPEL,
-    ITEM_SUPER_REPEL,
-    ITEM_FLUFFY_TAIL,
-    ITEM_ESCAPE_ROPE,
-    ITEM_NONE
-};
-
-static const u16 sShopInventory_FourBadges_PC[] = {
+static const u32 sShopInventory_ThreeBadges_PC[] = {
     ITEM_POKE_BALL,
     ITEM_GREAT_BALL,
     ITEM_POTION,
@@ -625,7 +607,26 @@ static const u16 sShopInventory_FourBadges_PC[] = {
     ITEM_NONE
 };
 
-static const u16 sShopInventory_FiveBadges_PC[] = {
+static const u32 sShopInventory_FourBadges_PC[] = {
+    ITEM_POKE_BALL,
+    ITEM_GREAT_BALL,
+    ITEM_POTION,
+    ITEM_SUPER_POTION,
+    ITEM_ETHER,
+    ITEM_ELIXIR,
+    ITEM_ANTIDOTE,
+    ITEM_BURN_HEAL,
+    ITEM_ICE_HEAL,
+    ITEM_AWAKENING,
+    ITEM_PARALYZE_HEAL,
+    ITEM_REPEL,
+    ITEM_SUPER_REPEL,
+    ITEM_FLUFFY_TAIL,
+    ITEM_ESCAPE_ROPE,
+    ITEM_NONE
+};
+
+static const u32 sShopInventory_FiveBadges_PC[] = {
     ITEM_POKE_BALL,
     ITEM_GREAT_BALL,
     ITEM_ULTRA_BALL,
@@ -648,7 +649,7 @@ static const u16 sShopInventory_FiveBadges_PC[] = {
     ITEM_NONE
 };
 
-static const u16 sShopInventory_SixBadges_PC[] = {
+static const u32 sShopInventory_SixBadges_PC[] = {
     ITEM_POKE_BALL,
     ITEM_GREAT_BALL,
     ITEM_ULTRA_BALL,
@@ -672,7 +673,7 @@ static const u16 sShopInventory_SixBadges_PC[] = {
     ITEM_NONE
 };
 
-static const u16 sShopInventory_SevenBadges_PC[] = {
+static const u32 sShopInventory_SevenBadges_PC[] = {
     ITEM_POKE_BALL,
     ITEM_GREAT_BALL,
     ITEM_ULTRA_BALL,
@@ -698,7 +699,7 @@ static const u16 sShopInventory_SevenBadges_PC[] = {
     ITEM_NONE
 };
 
-static const u16 sShopInventory_EightBadges_PC[] = {
+static const u32 sShopInventory_EightBadges_PC[] = {
     ITEM_POKE_BALL,
     ITEM_GREAT_BALL,
     ITEM_ULTRA_BALL,
@@ -726,7 +727,7 @@ static const u16 sShopInventory_EightBadges_PC[] = {
     ITEM_NONE
 };
 
-static const u16 *const sShopInventories_PC[] =
+static const u32 *const sShopInventories_PC[] =
 {
     sShopInventory_ZeroBadges_PC,
     sShopInventory_OneBadge_PC,
@@ -931,7 +932,7 @@ static const u8 sShopBuyMenuTextColors[][3] =
     [COLORID_GRAY_CURSOR] = {0, 3, 2},
 };
 
-static const enum Item sShopItemsListDummy[] = { ITEM_NONE };
+static const u32 sShopItemsListDummy[] = { ITEM_NONE };
 
 static u8 CreateShopMenu(u8 martType)
 {
@@ -987,34 +988,31 @@ static u8 GetNumberOfBadges(void)
 }
 #endif
 
-static void SetShopItemsForSale(const u16 *items)
+static void SetShopItemsForSale(const u32 *items)
 {
     u16 i = 0;
 
 #if IS_HNS
+    // "pokemart 0" sells what the player's badges unlock
     if (items == NULL)
     {
         u8 badgeCount = GetNumberOfBadges();
         if (badgeCount >= ARRAY_COUNT(sShopInventories))
             badgeCount = ARRAY_COUNT(sShopInventories) - 1;
         if (!gSaveBlock3Ptr->challengeSettings.tx_Challenges_PkmnCenter)
-            sMartInfo.itemList = sShopInventories[badgeCount];
+            items = sShopInventories[badgeCount];
         else
-            sMartInfo.itemList = sShopInventories_PC[badgeCount];
+            items = sShopInventories_PC[badgeCount];
     }
-    else
 #endif
+
+    assertf(items != NULL, "Shop items list should never be set as NULL")
     {
-        sMartInfo.itemList = items;
+        items = sShopItemsListDummy;
     }
 
+    sMartInfo.itemList = items;
     sMartInfo.itemCount = 0;
-
-    assertf(sMartInfo.itemList != NULL, "Shop items list should never be set as NULL")
-    {
-        sMartInfo.itemList = sShopItemsListDummy;
-        return;
-    }
 
     // Read items until ITEM_NONE / DECOR_NONE is reached
     while (sMartInfo.itemList[i])
@@ -1042,7 +1040,7 @@ static void Task_ShopMenu(u8 taskId)
 }
 
 #define tItemCount  data[1]
-#define tItemId     data[5]
+#define tItemId     contentIds[0]
 #define tListTaskId data[7]
 #define tCallbackHi data[8]
 #define tCallbackLo data[9]
@@ -1695,6 +1693,7 @@ static bool8 BuyMenuCheckForOverlapWithMenuBg(int x, int y)
 static void Task_BuyMenu(u8 taskId)
 {
     s16 *data = gTasks[taskId].data;
+    u32 *contentIds = gTasks[taskId].contentIds;
 
     if (!gPaletteFade.active)
     {
@@ -1837,6 +1836,7 @@ static void Task_BuyMenu(u8 taskId)
 static void Task_BuyHowManyDialogueInit(u8 taskId)
 {
     s16 *data = gTasks[taskId].data;
+    u32 *contentIds = gTasks[taskId].contentIds;
 
     u16 quantityInBag = CountTotalItemQuantityInBag(tItemId);
     u16 maxQuantity;
@@ -1875,6 +1875,7 @@ static void Task_BuyHowManyDialogueInit(u8 taskId)
 static void Task_BuyHowManyDialogueHandleInput(u8 taskId)
 {
     s16 *data = gTasks[taskId].data;
+    u32 *contentIds = gTasks[taskId].contentIds;
 
     if (AdjustQuantityAccordingToDPadInput(&tItemCount, sShopData->maxQuantity) == TRUE)
     {
@@ -1939,6 +1940,7 @@ static void BuyMenuConfirmPurchase(u8 taskId)
 static void BuyMenuTryMakePurchase(u8 taskId)
 {
     s16 *data = gTasks[taskId].data;
+    u32 *contentIds = gTasks[taskId].contentIds;
 
     PutWindowTilemap(WIN_ITEM_LIST);
 
@@ -2011,6 +2013,7 @@ static void BuyMenuTryMakePurchase(u8 taskId)
 static void BuyMenuSubtractMoney(u8 taskId)
 {
     s16 *data = gTasks[taskId].data;
+    u32 *contentIds = gTasks[taskId].contentIds;
 
     IncrementGameStat(GAME_STAT_SHOPPED);
     if (sMartInfo.martType == MART_TYPE_KURT)
@@ -2050,6 +2053,7 @@ static void BuyMenuSubtractMoney(u8 taskId)
 static void Task_ReturnToItemListAfterItemPurchase(u8 taskId)
 {
     s16 *data = gTasks[taskId].data;
+    u32 *contentIds = gTasks[taskId].contentIds;
 
     if (JOY_NEW(A_BUTTON | B_BUTTON))
     {
@@ -2120,6 +2124,7 @@ static void BuyMenuReturnToItemList(u8 taskId)
 static void BuyMenuPrintItemQuantityAndPrice(u8 taskId)
 {
     s16 *data = gTasks[taskId].data;
+    u32 *contentIds = gTasks[taskId].contentIds;
 
     FillWindowPixelBuffer(WIN_QUANTITY_PRICE, PIXEL_FILL(1));
     if (sMartInfo.martType == MART_TYPE_KURT)
@@ -2211,6 +2216,7 @@ static void ClearItemPurchases(void)
 static void RecordItemPurchase(u8 taskId)
 {
     s16 *data = gTasks[taskId].data;
+    u32 *contentIds = gTasks[taskId].contentIds;
 
     u16 i;
 
@@ -2240,7 +2246,7 @@ static void RecordItemPurchase(u8 taskId)
 #undef tCallbackHi
 #undef tCallbackLo
 
-void CreatePokemartMenu(const u16 *itemsForSale)
+void CreatePokemartMenu(const u32 *itemsForSale)
 {
     CreateShopMenu(MART_TYPE_NORMAL);
     SetShopItemsForSale(itemsForSale);
@@ -2248,21 +2254,21 @@ void CreatePokemartMenu(const u16 *itemsForSale)
     SetShopMenuCallback(ScriptContext_Enable);
 }
 
-void CreateDecorationShop1Menu(const u16 *itemsForSale)
+void CreateDecorationShop1Menu(const u32 *itemsForSale)
 {
     CreateShopMenu(MART_TYPE_DECOR);
     SetShopItemsForSale(itemsForSale);
     SetShopMenuCallback(ScriptContext_Enable);
 }
 
-void CreateDecorationShop2Menu(const u16 *itemsForSale)
+void CreateDecorationShop2Menu(const u32 *itemsForSale)
 {
     CreateShopMenu(MART_TYPE_DECOR2);
     SetShopItemsForSale(itemsForSale);
     SetShopMenuCallback(ScriptContext_Enable);
 }
 
-static EWRAM_DATA u16 sBPItemList[32] = {0};
+static EWRAM_DATA u32 sBPItemList[32] = {0};
 
 static void SetBPShopItems(const struct BPShopEntry *entries)
 {
@@ -2303,7 +2309,7 @@ void CreateBPPokeBallShop(void) { CreateBPShopCommon(MART_TYPE_BP,      sBPPokeB
 void CreateBPHoldItemShop2(void) { CreateBPShopCommon(MART_TYPE_BP_ITEM, sBPHoldItemShopEntries2); }
 void CreateBPPowerShop(void)    { CreateBPShopCommon(MART_TYPE_BP_ITEM, sBPPowerShopEntries);     }
 
-static const u16 sKurtBallShopItems[] =
+static const u32 sKurtBallShopItems[] =
 {
     ITEM_LOVE_BALL,
     ITEM_LURE_BALL,

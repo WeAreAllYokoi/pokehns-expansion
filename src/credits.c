@@ -23,6 +23,11 @@
 #include "pokedex.h"
 #include "event_data.h"
 #include "random.h"
+#include "admg_feature_settings.h"
+#include "admg_region.h"
+#include "config/overworld.h"
+#include "credits_frlg.h"
+#include "overworld.h"
 
 #if !IS_FRLG && !IS_HNS
 
@@ -66,7 +71,7 @@ enum {
 
 struct CreditsData
 {
-    enum NationalDexOrder monToShow[NUM_MON_SLIDES]; // List of Pokémon species ids that will show during the credits
+    enum NationalDexOrder monToShow[NUM_MON_SLIDES]; // National Pokédex numbers of the Pokémon shown during the credits
     u16 imgCounter; //how many mon images have been shown
     u16 nextImgPos; //if the next image spawns left/center/right
     u16 currShownMon; //index into monToShow
@@ -394,7 +399,26 @@ static void PrintCreditsText(const u8 *string, u8 y, bool8 isTitle)
 
 #define tMainTaskId data[1]
 
+static void CB2_StartCreditsSequenceEmerald(void);
+
 void CB2_StartCreditsSequence(void)
+{
+    bool32 kanto = ADMG_IsFrlgContext();
+
+    // Kanto's Hall of Fame locks the map music before warping here. Emerald's
+    // credits never release it, so clear it now; FireRed's credits set it again
+    // for each of their map scenes and clear it when they finish.
+    if (kanto)
+        gDisableMapMusicChangeOnMapLoad = MUSIC_DISABLE_OFF;
+
+    if (kanto
+     && ADMG_GetFeatureSetting(ADMG_SETTING_KANTO_CREDITS) != KANTO_CREDITS_EMERALD)
+        CB2_StartCreditsSequenceFrlg();
+    else
+        CB2_StartCreditsSequenceEmerald();
+}
+
+static void CB2_StartCreditsSequenceEmerald(void)
 {
     u8 taskId;
     s16 bikeTaskId;

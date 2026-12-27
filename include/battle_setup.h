@@ -15,8 +15,7 @@
 struct RematchTrainer
 {
     u16 trainerIds[REMATCHES_COUNT];
-    u16 mapGroup;
-    u16 mapNum;
+    MapId mapId;
 };
 
 /*
@@ -36,12 +35,12 @@ typedef union PACKED TrainerBattleParameter
         u8 earlyRival:1;
         u8 skipFlagCheck:1;
         u8 objEventLocalIdA;
-        u16 opponentA;
+        enum TrainerId opponentA;
         u8 *introTextA;
         u8 *defeatTextA;
         u8 *battleScriptRetAddrA;
         u8 objEventLocalIdB;
-        u16 opponentB;
+        enum TrainerId opponentB;
         u8 *introTextB;
         u8 *defeatTextB;
         u8 *battleScriptRetAddrB;
@@ -55,7 +54,7 @@ typedef union PACKED TrainerBattleParameter
 extern const struct RematchTrainer gRematchTable[REMATCH_TABLE_ENTRIES];
 
 extern TrainerBattleParameter gTrainerBattleParameter;
-extern u16 gPartnerTrainerId;
+extern enum TrainerId gPartnerTrainerId;
 
 #define TRAINER_BATTLE_PARAM gTrainerBattleParameter.params
 
@@ -107,9 +106,10 @@ bool32 GetTrainerFlagFromScriptPointer(const u8 *data);
 bool32 GetRematchFromScriptPointer(const u8 *data);
 void SetTrainerFacingDirection(void);
 bool8 GetTrainerFlag(void);
-bool8 HasTrainerBeenFought(u16 trainerId);
-void SetTrainerFlag(u16 trainerId);
-void ClearTrainerFlag(u16 trainerId);
+bool8 HasTrainerBeenFought(u32 trainerId);
+void SetTrainerFlag(u32 trainerId);
+void ClearTrainerFlag(u32 trainerId);
+bool32 TrainerIsMatchCallRegistered(s32 i);
 void BattleSetup_StartTrainerBattle(void);
 void BattleSetup_StartRematchBattle(void);
 void ShowTrainerIntroSpeech(void);
@@ -123,12 +123,12 @@ const u8 *GetTrainerWonSpeech(void);
 void UpdateRematchIfDefeated(s32 rematchTableId);
 void ClearCurrentTrainerWantRematchVsSeeker(void);
 void IncrementRematchStepCounter(void);
-void TryUpdateRandomTrainerRematches(u16 mapGroup, u16 mapNum);
+void TryUpdateRandomTrainerRematches(MapId mapId);
 bool32 TrainerIsMatchCallRegistered(s32 i);
 bool32 HasEnoughBadgesForRematch(void);
 u16 GetLastBeatenRematchTrainerId(u16 trainerId);
 bool8 ShouldTryRematchBattle(void);
-bool8 ShouldTryRematchBattleForTrainerId(u16 trainerId);
+bool8 ShouldTryRematchBattleForTrainerId(enum TrainerId trainerId);
 bool8 IsTrainerReadyForRematch(void);
 void ShouldTryGetTrainerScript(void);
 u16 CountMaxPossibleRematch(u16 trainerId);
@@ -139,12 +139,18 @@ void InitTrainerBattleParameter(void);
 
 void DoStandardWildBattle_Debug(void);
 void BattleSetup_StartTrainerBattle_Debug(void);
-s32 TrainerIdToRematchTableId(const struct RematchTrainer *table, u16 trainerId);
-s32 FirstBattleTrainerIdToRematchTableId(const struct RematchTrainer *table, u16 trainerId);
-u16 GetRematchTrainerIdFromTable(const struct RematchTrainer *table, u16 firstBattleTrainerId);
+s32 TrainerIdToRematchTableId(const struct RematchTrainer *table, enum TrainerId trainerId);
+s32 FirstBattleTrainerIdToRematchTableId(const struct RematchTrainer *table, enum TrainerId trainerId);
+u16 GetRematchTrainerIdFromTable(const struct RematchTrainer *table, enum TrainerId firstBattleTrainerId);
 u8 GetRivalBattleFlags(void);
 void BattleSetup_StartBXPYBattle(u32 battleType);
 
 void CreateNPCTrainerPartyFromTrainer(struct Pokemon *party, const struct Trainer *trainer);
+
+/* Retained named selector; compilation does not enable automatic rematches. */
+u16 GetRematchTrainerId(enum TrainerId trainerId);
+
+/* Native family cleanup before the return fade; old dispatch remains named. */
+void ADMG_ClearNativeTrainerBattleRematches(void);
 
 #endif // GUARD_BATTLE_SETUP_H

@@ -1,6 +1,8 @@
 #ifndef GUARD_DEXNAV_H
 #define GUARD_DEXNAV_H
 
+#include "admg_native.h"
+
 #include "config/dexnav.h"
 
 // GUI Info
@@ -65,10 +67,95 @@ enum EncounterType
 #define LIT_STAR_TILE_TAG       0x4010
 #define HELD_ITEM_TAG           0xd750
 
-// DexNav search variable
-#define DEXNAV_MASK_SPECIES         0x3FFF  // First 14 bits
-#define DEXNAV_MASK_ENVIRONMENT     0xC000  // Last two bit
+enum ADMG_DexNavGuiOpenStatus
+{
+    ADMG_DEXNAV_GUI_STARTED = 1,
+    ADMG_DEXNAV_GUI_DISABLED,
+    ADMG_DEXNAV_GUI_MISSING_BINDINGS,
+    ADMG_DEXNAV_GUI_MISSING_STATE,
+    ADMG_DEXNAV_GUI_FIELD_BUSY,
+    ADMG_DEXNAV_GUI_ALLOCATION_FAILED,
+    ADMG_DEXNAV_GUI_INVALID_CALLBACK,
+};
+enum ADMG_DexNavGuiResult
+{
+    ADMG_DEXNAV_GUI_PENDING,
+    ADMG_DEXNAV_GUI_CLOSED,
+    ADMG_DEXNAV_GUI_SEARCH_SELECTED,
+    ADMG_DEXNAV_GUI_SETUP_FAILED,
+};
+enum ADMG_DexNavSearchState
+{
+    ADMG_DEXNAV_SEARCH_IDLE,
+    ADMG_DEXNAV_SEARCH_TRACKING,
+    ADMG_DEXNAV_SEARCH_HIDDEN,
+    ADMG_DEXNAV_SEARCH_CANCELLED,
+    ADMG_DEXNAV_SEARCH_TIMED_OUT,
+    ADMG_DEXNAV_SEARCH_LOST_SIGNAL,
+    ADMG_DEXNAV_SEARCH_MOVED_TOO_FAST,
+    ADMG_DEXNAV_SEARCH_ENCOUNTER_READY,
+    ADMG_DEXNAV_SEARCH_NOT_FOUND,
+    ADMG_DEXNAV_SEARCH_TOO_DARK,
+    ADMG_DEXNAV_SEARCH_ALLOCATION_FAILED,
+    ADMG_DEXNAV_SEARCH_MAP_CHANGED,
+    ADMG_DEXNAV_SEARCH_DISABLED,
+};
+enum ADMG_DexNavSearchStartStatus
+{
+    ADMG_DEXNAV_START_STARTED = 1,
+    ADMG_DEXNAV_START_DISABLED,
+    ADMG_DEXNAV_START_MISSING_BINDINGS,
+    ADMG_DEXNAV_START_MISSING_STATE,
+    ADMG_DEXNAV_START_FIELD_BUSY,
+    ADMG_DEXNAV_START_ALREADY_SEARCHING,
+    ADMG_DEXNAV_START_INVALID_SPECIES,
+    ADMG_DEXNAV_START_INVALID_ENVIRONMENT,
+    ADMG_DEXNAV_START_ALLOCATION_FAILED,
+    ADMG_DEXNAV_START_TOO_DARK,
+    ADMG_DEXNAV_START_NOT_FOUND,
+};
+/* Snapshot of transient DexNav search state, separate from saved search history.
+ * Changing the snapshot does not change the search. */
+struct ADMG_DexNavSearchSnapshot
+{
+    u32 state;
+    u32 species;
+    u32 environment;
+    u32 proximity;
+    s32 tileX;
+    s32 tileY;
+    u32 elapsedFrames;
+    u32 searchLevel;
+    u32 hiddenSearch;
+    u32 movementCount;
+};
+ADMG_NATIVE_ENTRY u32 ADMG_TryStartDexNavSearch(u32 species, u32 environment);
+ADMG_NATIVE_ENTRY u32 ADMG_TryStartRegisteredDexNavSearch(void);
+ADMG_NATIVE_ENTRY bool32 ADMG_ReadDexNavSearch(struct ADMG_DexNavSearchSnapshot *snapshot);
+ADMG_NATIVE_ENTRY bool32 ADMG_CancelDexNavSearch(void);
+ADMG_NATIVE_ENTRY u32 ADMG_GetDexNavDetectorEnabled(void);
+ADMG_NATIVE_ENTRY bool32 ADMG_SetDexNavDetectorEnabled(bool32 enabled);
+ADMG_NATIVE_ENTRY u32 ADMG_GetDexNavDetectorSteps(void);
+ADMG_NATIVE_ENTRY bool32 ADMG_AdvanceDexNavSearchStep(void);
+ADMG_NATIVE_ENTRY bool32 ADMG_AdvanceDexNavDetectorStep(void);
 
+ADMG_NATIVE_ENTRY u32 ADMG_TryOpenDexNavGui(void (*returnCallback)(void));
+ADMG_NATIVE_ENTRY u32 ADMG_GetDexNavGuiResult(void);
+ADMG_NATIVE_ENTRY u32 ADMG_GetDexNavGuiExitSpecies(void);
+ADMG_NATIVE_ENTRY u32 ADMG_GetDexNavGuiExitEnvironment(void);
+ADMG_NATIVE_ENTRY bool32 ADMG_DexNavEnabled(void);
+ADMG_NATIVE_ENTRY bool32 ADMG_DexNavSelectionAvailable(void);
+ADMG_NATIVE_ENTRY u32 ADMG_GetDexNavRegisteredSpecies(void);
+ADMG_NATIVE_ENTRY u32 ADMG_GetDexNavRegisteredEnvironment(void);
+ADMG_NATIVE_ENTRY bool32 ADMG_SetDexNavSelection(u32 species, u32 environment);
+/* Search history uses host-owned state and can be accessed even when DexNav gameplay is disabled.
+ * ADMG_GetDexNavSearchLevel returns 0xFFFFFFFF for SPECIES_NONE, an invalid species ID,
+ * or unavailable state. Zero is a valid stored search level. */
+ADMG_NATIVE_ENTRY bool32 ADMG_DexNavSearchLevelsAvailable(void);
+ADMG_NATIVE_ENTRY u32 ADMG_GetDexNavSearchLevel(u32 species);
+ADMG_NATIVE_ENTRY bool32 ADMG_SetDexNavSearchLevel(u32 species, u32 level);
+ADMG_NATIVE_ENTRY bool32 ADMG_IncrementDexNavSearchLevel(u32 species);
+ADMG_NATIVE_ENTRY u32 ADMG_GetEffectiveDexNavSearchLevel(u32 species);
 void EndDexNavSearch(void);
 void Task_OpenDexNavFromStartMenu(u8 taskId);
 bool32 TryStartDexNavSearch(void);

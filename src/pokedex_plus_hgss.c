@@ -1,4 +1,7 @@
 #include "global.h"
+#include "admg_character.h"
+#include "admg_feature_policies.h"
+#include "type_icon_anim.h"
 #include "battle_main.h"
 #include "battle_util.h"
 #include "bg.h"
@@ -429,7 +432,7 @@ static const struct WindowTemplate sInfoScreen_WindowTemplates[] =
 
 bool32 TryInitWindows_HGSS(void)
 {
-    if (!POKEDEX_PLUS_HGSS)
+    if (!ADMG_GetFeaturePolicy(ADMG_POLICY_HGSS_POKEDEX))
         return FALSE;
 
     InitWindows(sInfoScreen_WindowTemplates);
@@ -576,7 +579,7 @@ static const struct WindowTemplate sNewEntryInfoScreen_WindowTemplates[] =
 //************************************
 bool32 TryOpenPokedexPage_HGSS(u8 taskId, u8 page)
 {
-    if (!POKEDEX_PLUS_HGSS)
+    if (!ADMG_GetFeaturePolicy(ADMG_POLICY_HGSS_POKEDEX))
         return FALSE;
 
     if (LoadPokedexListPage(page))
@@ -589,7 +592,7 @@ bool32 TryOpenPokedexPage_HGSS(u8 taskId, u8 page)
 
 bool32 TryLoadPokedexBgPalette_HGSS(bool8 isSearchResults)
 {
-    if (!POKEDEX_PLUS_HGSS)
+    if (!ADMG_GetFeaturePolicy(ADMG_POLICY_HGSS_POKEDEX))
         return FALSE;
 
     if (!HGSS_DARK_MODE)
@@ -738,7 +741,7 @@ static bool8 LoadPokedexListPage(u8 page)
 #define MON_LIST_X 2
 bool32 TryCreateMonListEntry_HGSS(u8 position, u16 b, u16 ignored)
 {
-    if (!POKEDEX_PLUS_HGSS)
+    if (!ADMG_GetFeaturePolicy(ADMG_POLICY_HGSS_POKEDEX))
         return FALSE;
 
     s16 entryNum;
@@ -1150,7 +1153,7 @@ static void CreateInterfaceSprites(u8 page)
 
 bool32 TryMoveMonForInfoScreen_HGSS(struct Sprite *sprite)
 {
-    if (!POKEDEX_PLUS_HGSS)
+    if (!ADMG_GetFeaturePolicy(ADMG_POLICY_HGSS_POKEDEX))
         return FALSE;
 
     if (sprite->x > MON_PAGE_X)
@@ -1388,7 +1391,7 @@ static void SpriteCB_StatBarsBg(struct Sprite *sprite)
 
 bool32 Task_TryLoadInfoScreen_HGSS(u8 taskId)
 {
-    if (!POKEDEX_PLUS_HGSS)
+    if (!ADMG_GetFeaturePolicy(ADMG_POLICY_HGSS_POKEDEX))
         return FALSE;
 
     switch (gMain.state)
@@ -1497,10 +1500,10 @@ bool32 Task_TryLoadInfoScreen_HGSS(u8 taskId)
 
 bool32 TryHandleInfoScreenInput_HGSS(u8 taskId)
 {
-    if (!POKEDEX_PLUS_HGSS)
+    if (!ADMG_GetFeaturePolicy(ADMG_POLICY_HGSS_POKEDEX))
         return FALSE;
 
-    if (POKEDEX_PLUS_HGSS && ((JOY_NEW(DPAD_RIGHT) || (JOY_NEW(R_BUTTON) && gSaveBlock2Ptr->optionsButtonMode == OPTIONS_BUTTON_MODE_LR))))
+    if (ADMG_GetFeaturePolicy(ADMG_POLICY_HGSS_POKEDEX) && ((JOY_NEW(DPAD_RIGHT) || (JOY_NEW(R_BUTTON) && gSaveBlock2Ptr->optionsButtonMode == OPTIONS_BUTTON_MODE_LR))))
     {
         sPokedexView->selectedScreen = AREA_SCREEN;
         BeginNormalPaletteFade(0xFFFFFFEB, 0, 0, 0x10, RGB_BLACK);
@@ -1521,7 +1524,7 @@ bool32 TryHandleInfoScreenInput_HGSS(u8 taskId)
 //************************************
 bool32 TryLoadAreaScreen_HGSS(u8 taskId)
 {
-    if (!POKEDEX_PLUS_HGSS)
+    if (!ADMG_GetFeaturePolicy(ADMG_POLICY_HGSS_POKEDEX))
         return FALSE;
 
     switch (gMain.state)
@@ -1557,7 +1560,7 @@ bool32 TryLoadAreaScreen_HGSS(u8 taskId)
 
 bool32 TrySwitchScreensFromAreaScreen_HGSS(u8 taskId)
 {
-    if (!POKEDEX_PLUS_HGSS)
+    if (!ADMG_GetFeaturePolicy(ADMG_POLICY_HGSS_POKEDEX))
         return FALSE;
 
     switch (sPokedexView->screenSwitchState)
@@ -1599,7 +1602,7 @@ static void LoadScreenSelectBarMain(u16 unused)
 //*                                  *
 //************************************
 #define tState         data[0]
-#define tSpecies       data[1]
+#define tSpecies       contentIds[0]
 #define tPalTimer      data[2]
 #define tMonSpriteId   data[3]
 #define tOtIdLo        data[12]
@@ -1619,8 +1622,8 @@ void Task_DisplayCaughtMonDexPageHGSS(u8 taskId)
     enum Species species;
     enum NationalDexOrder dexNum;
 
-    if (!POKEDEX_PLUS_HGSS) return; // prevents the compiler from emitting static .rodata
-                                    // if the feature is disabled
+    // Skip the HGSS caught-Pokémon page when its runtime policy is disabled.
+    if (!ADMG_GetFeaturePolicy(ADMG_POLICY_HGSS_POKEDEX)) return;
 
     species = gTasks[taskId].tSpecies;
     dexNum = SpeciesToNationalPokedexNum(species);
@@ -1775,16 +1778,21 @@ void SetSpriteInvisibility(u8 spriteArrayId, bool8 invisible)
     gSprites[sPokedexView->typeIconSpriteIds[spriteArrayId]].invisible = invisible;
 }
 
-static void SetTypeIconPosAndPal(u8 typeId, u8 x, u8 y, u8 spriteArrayId)
+static void SetTypeIconPosAndPal(enum Type typeId, u8 x, u8 y, u8 spriteArrayId)
 {
     struct Sprite *sprite;
 
     sprite = &gSprites[sPokedexView->typeIconSpriteIds[spriteArrayId]];
-    StartSpriteAnim(sprite, typeId);
-    if (typeId < NUMBER_OF_MON_TYPES)
-        sprite->oam.paletteNum = gTypesInfo[typeId].palette + TYPE_INFO_PALETTE_NUM_OFFSET;
+    if (typeId & TYPE_ICON_CONTEST_CATEGORY_FLAG)
+    {
+        StartSpriteAnim(sprite, NUMBER_OF_MON_TYPES + (typeId & ~TYPE_ICON_CONTEST_CATEGORY_FLAG));
+        sprite->oam.paletteNum = gContestCategoryInfo[typeId & ~TYPE_ICON_CONTEST_CATEGORY_FLAG].palette  + TYPE_INFO_PALETTE_NUM_OFFSET;
+    }
     else
-        sprite->oam.paletteNum = gContestCategoryInfo[typeId - NUMBER_OF_MON_TYPES].palette  + TYPE_INFO_PALETTE_NUM_OFFSET;
+    {
+        SetTypeIconSpriteAnim(sprite, typeId);
+        sprite->oam.paletteNum = gTypesInfo[typeId].palette + TYPE_INFO_PALETTE_NUM_OFFSET;
+    }
     sprite->x = x + 16;
     sprite->y = y + 8;
     SetSpriteInvisibility(spriteArrayId, FALSE);
@@ -2273,7 +2281,7 @@ static void PrintStatsScreen_DestroyMoveItemIcon(u8 taskId)
 static u32 CountSpeciesEggMoves(enum Species species)
 {
     u32 numEggMoves = 0;
-    const u16 *eggMoveLearnset = GetSpeciesEggMoves(species);
+    const enum Move *eggMoveLearnset = GetSpeciesEggMoves(species);
     for (u32 i = 0; eggMoveLearnset[i] != MOVE_UNAVAILABLE; i++)
         numEggMoves++;
 
@@ -2305,7 +2313,7 @@ static bool8 CalculateMoves(void)
         numLevelUpMoves++;
 
     // TM and Tutor moves
-    const u16 *teachableLearnset = GetSpeciesTeachableLearnset(species);
+    const enum Move *teachableLearnset = GetSpeciesTeachableLearnset(species);
     for (i = 0; teachableLearnset[i] != MOVE_UNAVAILABLE; i++)
         numTeachableMoves++;
 
@@ -2404,7 +2412,7 @@ static void PrintStatsScreen_Moves_Top(u8 taskId)
     }
     else
     {
-        SetTypeIconPosAndPal(NUMBER_OF_MON_TYPES + GetMoveContestCategory(move), moves_x + 146, moves_y + 17, 1);
+        SetTypeIconPosAndPal(TYPE_ICON_CONTEST_CATEGORY(GetMoveContestCategory(move)), moves_x + 146, moves_y + 17, 1);
         SetSpriteInvisibility(0, TRUE);
     }
 
@@ -3511,7 +3519,7 @@ static u8 PrintPreEvolutions(u8 taskId, enum Species species)
     u8 base_y = 51;
     u8 base_y_offset = 9;
 
-    u16 preEvolutionOne = 0;
+    enum Species preEvolutionOne = 0;
     u16 preEvolutionTwo = 0;
     u8 numPreEvolutions = 0;
 
@@ -3548,7 +3556,7 @@ static u8 PrintPreEvolutions(u8 taskId, enum Species species)
     }
 
     //Calculate previous evolution
-    for (i = 0; i < NUM_SPECIES; i++)
+    for (i = 0; i < RUNTIME_SPECIES_COUNT; i = NEXT_SPECIES_ID(i))
     {
         if (!IsSpeciesEnabled(i))
             continue;
@@ -3597,7 +3605,7 @@ static u8 PrintPreEvolutions(u8 taskId, enum Species species)
     //Calculate if previous evolution also has a previous evolution
     if (numPreEvolutions != 0)
     {
-        for (i = 0; i < NUM_SPECIES; i++)
+        for (i = 0; i < RUNTIME_SPECIES_COUNT; i = NEXT_SPECIES_ID(i))
         {
             if (!IsSpeciesEnabled(i))
                 continue;
@@ -3928,12 +3936,12 @@ static void PrintEvolutionTargetSpeciesAndMethod(u8 taskId, enum Species species
                     break;
                 case IF_IN_MAPSEC:
                     StringAppend(gStringVar4, COMPOUND_STRING("in "));
-                    StringCopy(gStringVar2, GetActiveRegionMapEntries()[evolutions[i].params[j].arg1].name);
+                    StringCopy(gStringVar2, (*GetRegionMapLocation(evolutions[i].params[j].arg1)).name);
                     StringAppend(gStringVar4, gStringVar2);
                     break;
                 case IF_IN_MAP:
                     StringAppend(gStringVar4, COMPOUND_STRING("in "));
-                    GetMapName(gStringVar2, Overworld_GetMapHeaderByGroupAndId(evolutions[i].params[j].arg1 >> 8, evolutions[i].params[j].arg1 & 0xFF)->regionMapSectionId, 0);
+                    GetMapName(gStringVar2, GetMapHeader(evolutions[i].params[j].arg1)->regionMapSectionId, 0);
                     StringAppend(gStringVar4, gStringVar2);
                     break;
                 case IF_KNOWS_MOVE:
@@ -4353,13 +4361,13 @@ static void Task_HandleFormsScreenInput(u8 taskId)
     }
 }
 
-#define FORM_SPECIES_END (0xffff)
+/* Use FORM_SPECIES_END from pokemon.h so form lists share the same 32-bit sentinel. */
 
 static void PrintForms(u8 taskId, enum Species species)
 {
     u8 i;
     u8 j = 1;
-    u16 speciesForm;
+    enum Species speciesForm;
 
     u8 base_x = 5;
     u8 base_y = 52;
@@ -4466,7 +4474,7 @@ static void Task_ExitFormsScreen(u8 taskId)
 
 bool32 TryLoadCryScreen_HGSS(u8 taskId)
 {
-    if (!POKEDEX_PLUS_HGSS)
+    if (!ADMG_GetFeaturePolicy(ADMG_POLICY_HGSS_POKEDEX))
         return FALSE;
 
     switch (gMain.state)
@@ -4574,7 +4582,7 @@ bool32 TryLoadCryScreen_HGSS(u8 taskId)
 
 bool32 TrySwitchScreensFromCryScreen_HGSS(u8 taskId)
 {
-    if (!POKEDEX_PLUS_HGSS)
+    if (!ADMG_GetFeaturePolicy(ADMG_POLICY_HGSS_POKEDEX))
         return FALSE;
 
     switch (sPokedexView->screenSwitchState)
@@ -4602,7 +4610,7 @@ bool32 TrySwitchScreensFromCryScreen_HGSS(u8 taskId)
 //************************************
 bool32 TryLoadSizeScreen_HGSS(u8 taskId)
 {
-    if (!POKEDEX_PLUS_HGSS)
+    if (!ADMG_GetFeaturePolicy(ADMG_POLICY_HGSS_POKEDEX))
         return FALSE;
 
     u8 spriteId;
@@ -4648,6 +4656,7 @@ bool32 TryLoadSizeScreen_HGSS(u8 taskId)
         break;
     case 5:
         spriteId = CreateSizeScreenTrainerPic(PlayerGenderToFrontTrainerPicId(gSaveBlock2Ptr->playerGender), 152, 56, 0);
+        ADMG_ShowPlayerSilhouetteOnSprite(spriteId);
         gSprites[spriteId].oam.affineMode = ST_OAM_AFFINE_NORMAL;
         gSprites[spriteId].oam.matrixNum = 1;
         gSprites[spriteId].oam.priority = 0;
@@ -4703,7 +4712,7 @@ bool32 TryLoadSizeScreen_HGSS(u8 taskId)
 
 bool32 TryLoadPlayArrowPalette_HGSS(bool8 cryPlaying)
 {
-    if (!POKEDEX_PLUS_HGSS)
+    if (!ADMG_GetFeaturePolicy(ADMG_POLICY_HGSS_POKEDEX))
         return FALSE;
 
     u16 color;
@@ -4770,7 +4779,7 @@ bool32 TryLoadPlayArrowPalette_HGSS(bool8 cryPlaying)
 
 bool32 TryLoadSearchMenu_HGSS(u8 taskId)
 {
-    if (!POKEDEX_PLUS_HGSS)
+    if (!ADMG_GetFeaturePolicy(ADMG_POLICY_HGSS_POKEDEX))
         return FALSE;
 
     u16 i;
@@ -4856,7 +4865,7 @@ bool32 TryLoadSearchMenu_HGSS(u8 taskId)
 
 void HandleDestroyStatBars_HGSS(void)
 {
-    if (!POKEDEX_PLUS_HGSS)
+    if (!ADMG_GetFeaturePolicy(ADMG_POLICY_HGSS_POKEDEX))
         return;
 
     TryDestroyStatBars();
@@ -4864,7 +4873,7 @@ void HandleDestroyStatBars_HGSS(void)
 
 void HandleDestroyStatBarsBg_HGSS(void)
 {
-    if (!POKEDEX_PLUS_HGSS)
+    if (!ADMG_GetFeaturePolicy(ADMG_POLICY_HGSS_POKEDEX))
         return;
 
     TryDestroyStatBarsBg();
@@ -4872,7 +4881,7 @@ void HandleDestroyStatBarsBg_HGSS(void)
 
 void HandleCreateStatBars_HGSS(void)
 {
-    if (!POKEDEX_PLUS_HGSS)
+    if (!ADMG_GetFeaturePolicy(ADMG_POLICY_HGSS_POKEDEX))
         return;
 
     if (sPokedexView->menuIsOpen == FALSE && sPokedexView->menuY == 8)
@@ -4884,7 +4893,7 @@ void HandleCreateStatBars_HGSS(void)
 
 void HandleCreateStatBarsDPAD_HGSS(void)
 {
-    if (!POKEDEX_PLUS_HGSS)
+    if (!ADMG_GetFeaturePolicy(ADMG_POLICY_HGSS_POKEDEX))
         return;
 
     if (!sPokedexView->scrollTimer && !sPokedexView->scrollSpeed &&sPokedexView->justScrolled)
@@ -4893,7 +4902,7 @@ void HandleCreateStatBarsDPAD_HGSS(void)
 
 void HandleCaughtMonPageTypeIcons_HGSS(void)
 {
-    if (!POKEDEX_PLUS_HGSS)
+    if (!ADMG_GetFeaturePolicy(ADMG_POLICY_HGSS_POKEDEX))
         return;
 
     SetSpriteInvisibility(0, TRUE);
@@ -4902,7 +4911,7 @@ void HandleCaughtMonPageTypeIcons_HGSS(void)
 
 bool32 TryHandleCaughtMonPageFlicker_HGSS(u8 taskId)
 {
-    if (!POKEDEX_PLUS_HGSS)
+    if (!ADMG_GetFeaturePolicy(ADMG_POLICY_HGSS_POKEDEX))
         return FALSE;
 
     // Implementation of HGSS screen flickering like vanilla did not

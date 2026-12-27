@@ -1,8 +1,11 @@
+#include "constants/admg_state_ids.h"
+#include "constants/admg_feature_policy_ids.h"
 #include "config/general.h"
 #include "config/battle.h"
 #include "config/item.h"
 #include "config/randomizer.h"
 #include "constants/global.h"
+#include "constants/admg_config_extra.h"
 #include "constants/apprentice.h"
 #include "constants/apricorn_tree.h"
 #include "constants/battle.h"
@@ -609,9 +612,10 @@ gStdScripts_End::
 	.include "data/maps/Route119_House/scripts.inc"
 	.include "data/maps/Route124_DivingTreasureHuntersHouse/scripts.inc"
 
-.if IS_FRLG
+@ Retained FRLG script bodies; existing common dispatch branches stay unchanged.
 
-@ FRLG scripts
+@ FRLG scripts. Heart & Soul has a Kanto of its own, whose scripts use the same names
+.if !IS_HNS
 	.include "data/maps/BattleColosseum_2P_Frlg/scripts.inc"
 	.include "data/maps/TradeCenter_Frlg/scripts.inc"
 	.include "data/maps/RecordCorner_Frlg/scripts.inc"
@@ -1055,8 +1059,9 @@ gStdScripts_End::
 	.include "data/text/ingame_trade_frlg.inc"
 	.include "data/scripts/flavor_text.inc"
 	.include "data/scripts/pkmn_center_nurse_frlg.inc"
-
 .endif
+
+	.include "data/maps/admg_aux_scripts.inc"
 
 	.include "data/scripts/std_msgbox.inc"
 	.include "data/scripts/trainer_battle.inc"
@@ -1270,6 +1275,21 @@ Common_EventScript_OutOfCenterPartyHeal::
 	callnative UpdateFollowingPokemon
 	fadescreenswapbuffers FADE_FROM_BLACK
 	return
+
+EventScript_Mirror::
+	lockall
+	msgbox EventScript_Text_Mirror, MSGBOX_YESNO
+	closemessage
+	goto_if_eq VAR_RESULT, NO, EventScript_Mirror_End
+	fadescreen FADE_TO_BLACK
+	special ADMG_UseMirror
+EventScript_Mirror_End::
+	releaseall
+	end
+
+EventScript_Text_Mirror:
+	.string "It's a mirror.\n"
+	.string "Change how you look?$"
 
 EventScript_RegionMap::
 	lockall

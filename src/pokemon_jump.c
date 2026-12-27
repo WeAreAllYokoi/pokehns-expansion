@@ -152,7 +152,7 @@ enum {
 struct PokemonJump_MonInfo
 {
     u16 isShiny:1;
-    enum Species species:15;
+    enum Species species;
     u32 otId;
     u32 personality;
 };
@@ -3783,7 +3783,7 @@ struct MonInfoPacket
 {
     u8 id;
     u16 isShiny:1;
-    u16 species:15;
+    enum Species species;
     u32 personality;
     u32 otId;
 };

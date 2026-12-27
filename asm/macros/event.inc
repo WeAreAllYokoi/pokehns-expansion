@@ -6,6 +6,17 @@
 
 	.set _last_implicit_waitstate, -1
 
+	@ Sets .Ladmg_is_var to whether value is a VAR_ identifier (the generated ranges of constants/admg_state_ids.h).
+	@ Script files reach here through the C preprocessor; a test's inline scripts (include/test/overworld_script.h)
+	@ define this macro themselves first, since inline assembly is not preprocessed.
+	.ifndef .Ladmg_is_var_operand_defined
+	.set .Ladmg_is_var_operand_defined, 1
+	.macro admg_is_var_operand value:req
+	.set .Ladmg_operand, \value
+	.set .Ladmg_is_var, ADMG_STATE_IS_VAR_OPERAND(.Ladmg_operand)
+	.endm
+	.endif
+
 	@ Does nothing.
 	.macro nop
 	.byte SCR_OP_NOP
@@ -153,12 +164,22 @@
 
 	@ Changes the value of destination to value.
 	.macro setvar destination:req, value:req, warn=TRUE
-	.if \warn && ((\value >= VARS_START && \value <= VARS_END) || (\value >= SPECIAL_VARS_START && \value <= SPECIAL_VARS_END))
+	admg_is_var_operand \value
+	.if \warn && .Ladmg_is_var
 	.warning "setvar with a value that might be a VAR_ constant; did you mean copyvar instead?"
 	.endif
 	.byte SCR_OP_SETVAR
 	.2byte \destination
 	.2byte \value
+	.endm
+
+	@ Set a variable to a 32-bit value
+	@ Value operands read through VarGet use a halfword: IDs below VARS_START are literals, others are variable IDs
+	@ Use setvarword first to pass a content ID that exceeds the literal range
+	.macro setvarword destination:req, value:req
+	callnative ScrCmd_setvarword, requests_effects=1
+	.2byte \destination
+	.4byte \value
 	.endm
 
 	@ Changes the value of destination by adding value to it. Overflow is not prevented (0xFFFF + 1 = 0x0000).
@@ -177,7 +198,8 @@
 
 	@ Copies the value of source into destination.
 	.macro copyvar destination:req, source:req, warn=TRUE
-	.if \warn && (\source != 0) && !((\source >= VARS_START && \source <= VARS_END) || (\source >= SPECIAL_VARS_START && \source <= SPECIAL_VARS_END))
+	admg_is_var_operand \source
+	.if \warn && (.Ladmg_operand != 0) && !.Ladmg_is_var
 	.warning "copyvar with a value that is not a VAR_ constant; did you mean setvar instead?"
 	.endif
 	.byte SCR_OP_COPYVAR
@@ -257,9 +279,10 @@
 	.endm
 
 	@ Generic compare macro which attempts to deduce argument types based on their values
-	@ Any values between VARS_START to VARS_END and SPECIAL_VARS_START to SPECIAL_VARS_END are considered event variable identifiers
+	@ Variable identifiers follow the approved generated domains; raw alias mirrors are excluded
 	.macro compare var:req, arg:req
-		.if ((\arg >= VARS_START && \arg <= VARS_END) || (\arg >= SPECIAL_VARS_START && \arg <= SPECIAL_VARS_END))
+		admg_is_var_operand \arg
+		.if .Ladmg_is_var
 			compare_var_to_var \var, \arg
 		.else
 			compare_var_to_value \var, \arg
@@ -797,8 +820,7 @@
 	.macro showplayer
 	.byte SCR_OP_SHOWOBJECTAT
 	.2byte LOCALID_PLAYER
-	.byte 0 @ map group
-	.byte 0 @ map num
+	.4byte 0 @ map: MAP_ID(0, 0), a 32-bit MapId as ScrCmd_showobjectat reads it
 	.endm
 
 	@ Sets the specified object's invisibility to TRUE.
@@ -812,8 +834,7 @@
 	.macro hideplayer
 	.byte SCR_OP_HIDEOBJECTAT
 	.2byte LOCALID_PLAYER
-	.byte 0 @ map group
-	.byte 0 @ map num
+	.4byte 0 @ map: MAP_ID(0, 0), a 32-bit MapId as ScrCmd_hideobjectat reads it
 	.endm
 
 	@ Turns the currently selected object (if there is one) to face the player.
@@ -845,12 +866,12 @@
 	.ifgt \skipFlagCheck; .set trainerbattle_flags, trainerbattle_flags | (1 << 7); .endif
 	.byte trainerbattle_flags
 	.byte \localIdA             @ objEventLocalIdA
-	.2byte \trainer_a           @ opponentA
+	.4byte \trainer_a           @ opponentA
 	.4byte \intro_text_a        @ introTextA
 	.4byte \lose_text_a         @ defeatTextA
 	.4byte \event_script_a      @ retAddrA
 	.byte  \localIdB            @ objEventLocalIdB
-	.2byte \trainer_b           @ opponentB
+	.4byte \trainer_b           @ opponentB
 	.4byte \intro_text_b        @ introTextB
 	.4byte \lose_text_b         @ defeatTextB
 	.4byte \event_script_b      @ retAddrB
@@ -1365,7 +1386,7 @@
 	.endm
 
 	@ Opens the Pokemart system, offering the specified products for sale.
-	@ Products should be a list of .2byte item values preceded by an .align 2
+	@ Products should be a list of .4byte item values (full-width item IDs) preceded by an .align 2
 	.macro pokemart products=Pokemart_DefaultItemList
 	.byte SCR_OP_POKEMART
 	.4byte \products
@@ -1373,13 +1394,13 @@
 
 	@ Used as the endpoint for a Pokemart item list
 	.macro pokemartlistend
-	.2byte ITEM_NONE
+	.4byte ITEM_NONE
 	release
 	end
 	.endm
 
 	@ Opens the Pokemart system and treats the list of items as decorations.
-	@ Products should be a list of .2byte decoration values preceded by an .align 2
+	@ Products should be a list of .4byte decoration values preceded by an .align 2
 	.macro pokemartdecoration products:req
 	.byte SCR_OP_POKEMARTDECORATION
 	.4byte \products
@@ -1531,7 +1552,7 @@
 	@ Sets which healing location (HEAL_LOCATION_*) the player will return to if all of the Pokemon in their party faint.
 	.macro setrespawn heallocation:req
 	.byte SCR_OP_SETRESPAWN
-	.2byte \heallocation
+	.4byte \heallocation
 	.endm
 
 	@ Checks the player's gender. Stores the result (MALE (0) or FEMALE (1)) in VAR_RESULT.
@@ -1594,7 +1615,7 @@
 	@ This should be done before the layout is loaded, typically in the ON_TRANSITION map script.
 	.macro setmaplayoutindex index:req
 	.byte SCR_OP_SETMAPLAYOUTINDEX
-	.2byte \index
+	.4byte \index
 	.endm
 
 	@ Sets the specified object's sprite's subpriority, and sets fixedPriority to TRUE.
@@ -2364,7 +2385,9 @@
 	.endm
 
 	.macro ai_vs_ai_battle trainer1:req, trainer2:req
-	setflag B_FLAG_AI_VS_AI_BATTLE
+	callnative ADMG_ScriptWriteFeatureFlag, requests_effects=1
+	.2byte ADMG_BINDING_B_FLAG_AI_VS_AI_BATTLE
+	.byte TRUE
 	setvar VAR_0x8004, \trainer1
 	callnative CreateTrainerPartyForPlayer, requests_effects=1
 	trainerbattle_no_intro \trainer2, NULL
@@ -2768,9 +2791,9 @@
 
 	.macro setmultitrainerbattle trainer_a:req, lose_text_a:req, trainer_b:req, lose_text_b:req, partnerId:req
 	callnative SetMultiTrainerBattle
-	.2byte \trainer_a
+	.4byte \trainer_a
 	.4byte \lose_text_a
-	.2byte \trainer_b
+	.4byte \trainer_b
 	.4byte \lose_text_b
 	.2byte \partnerId
 	.endm
@@ -2853,55 +2876,44 @@
 	.endm
 
 @ Follower NPCs
+	@ Keep these commands assembled so NPC followers can be enabled at runtime
 
 	@ Sets an existing NPC up to follow the player.
 	@ Follower flags are defined in include/constants/follower_npc.h
 	@ If you want to specify a battle partner without specifying a custom script, you can set the script parameter to 0.
 	.macro setfollowernpc localId:req, flags:req, script=0, battlePartner=0
-	.if FNPC_ENABLE_NPC_FOLLOWERS
-		checkfollowernpc
-		compare VAR_RESULT, FALSE
-		goto_if_ne 1f
-		hidefollower
-		waitmovement OBJ_EVENT_ID_FOLLOWER
-		callnative ScriptSetFollowerNPC
-		.if \script == 0
-			.set setScript, FALSE
-		.else
-			.set setScript, TRUE
-		.endif
-		.byte \localId
-		.2byte \flags
-		.byte setScript
-		.2byte \battlePartner
-		.4byte \script
-		updatefollowingmon
-		1:
+	checkfollowernpc
+	compare VAR_RESULT, FALSE
+	goto_if_ne 1f
+	hidefollower
+	waitmovement OBJ_EVENT_ID_FOLLOWER
+	callnative ScriptSetFollowerNPC
+	.if \script == 0
+		.set setScript, FALSE
 	.else
-		.error "setfollowernpc unavailable with FNPC_ENABLE_NPC_FOLLOWERS defined as FALSE"
+		.set setScript, TRUE
 	.endif
+	.byte \localId
+	.2byte \flags
+	.byte setScript
+	.2byte \battlePartner
+	.4byte \script
+	updatefollowingmon
+	1:
 	.endm
 
 	@ Creates a new follower NPC with the specified graphics id.
 	.macro createfollowernpc gfx:req, flags:req, script=0, battlePartner=0
-	.if FNPC_ENABLE_NPC_FOLLOWERS
-		callnative ScriptCreateFollowerNPC
-		.2byte \gfx
-		.2byte \flags
-		.4byte \script
-		.2byte \battlePartner
-	.else
-		.error "createfollowernpc unavailable with FNPC_ENABLE_NPC_FOLLOWERS defined as FALSE"
-	.endif
+	callnative ScriptCreateFollowerNPC
+	.2byte \gfx
+	.2byte \flags
+	.4byte \script
+	.2byte \battlePartner
 	.endm
 
 	@ Remove the follower NPC (assumes there will only ever be one).
 	.macro destroyfollowernpc
-	.if FNPC_ENABLE_NPC_FOLLOWERS
-		callnative ScriptDestroyFollowerNPC
-	.else
-		.error "destroyfollowernpc unavailable with FNPC_ENABLE_NPC_FOLLOWERS defined as FALSE"
-	.endif
+	callnative ScriptDestroyFollowerNPC
 	.endm
 
 	@ Makes the player and follower NPC face one another.
@@ -3079,6 +3091,12 @@
 	.byte \safariId
 	.endm
 
+	@ Sets the Safari warp state (SAFARI_WARP_*) for the active Safari's region (SetSafariWarpState)
+	.macro setsafariwarpstate state:req
+	callnative ScrCmd_setsafariwarpstate
+	.byte \state
+	.endm
+
 	.macro safari_exitnowarp
 	callnative ScrCmd_safari_exit
 	.byte FALSE
@@ -3206,8 +3224,9 @@
 	@ This mimics Battle Stadium behavior in official titles (Scarlet/Violet, Sword/Shield, etc.)
 	@ which is also used for tournament settings like VGC.
 	.macro bringxpicky battleType:req, bringSize:req, pickSize:req, trainer_a: req, lose_text_a:req, trainer_b = TRAINER_NONE, lose_text_b=NULL, partnerId=PARTNER_NONE
-	.if B_FLAG_BXPY == 0 || B_FLAG_BXPY > FLAGS_COUNT
-		.error "bringxpicky B_FLAG_BXPY must be assigned to a flag for the feature to function"
+	@ B_FLAG_BXPY can be set at run time too, so ScrCmd_bringxpicky checks that there is one
+	.if B_FLAG_BXPY > FLAGS_COUNT
+		.error "bringxpicky B_FLAG_BXPY must be a flag"
 	.endif
 	.if \battleType > BXPY_BATTLE_DOUBLE
 		.error "bringxpicky battleType (\battleType) must be either BXPY_BATTLE_SINGLE (\BXPY_BATTLE_SINGLE) or BXPY_BATTLE_DOUBLE (\BXPY_BATTLE_DOUBLE)"
@@ -3258,9 +3277,9 @@
 	.2byte \battleType
 	.2byte \bringSize
 	.2byte \pickSize
-	.2byte \trainer_a
+	.4byte \trainer_a           @ ADMG-101: trainer IDs are 32-bit, as in trainerbattle
 	.4byte \lose_text_a
-	.2byte \trainer_b
+	.4byte \trainer_b
 	.4byte \lose_text_b
 	.2byte \partnerId
 	waitstate

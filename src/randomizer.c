@@ -217,7 +217,7 @@ static inline bool32 GenScopeMaskGet(u16 species)
 static void MarkGenScopeFamily(u16 species, u32 stage)
 {
     const struct Evolution *evos;
-    const u16 *forms;
+    const enum Species *forms;
     u32 i;
 
     if (species == SPECIES_NONE || species >= RANDOMIZER_SPECIES_COUNT)
@@ -500,15 +500,15 @@ u16 RandomizeFoundItem(u16 itemId, u8 mapNum, u8 mapGroup, u8 localId)
 
 }
 
-static inline void RandomizeFoundItemScript(u16 *scriptVar)
+static inline void RandomizeFoundItemScript(u32 *scriptVar)
 {
     if (RandomizerFeatureEnabled(RANDOMIZE_FIELD_ITEMS))
     {
         u8 objEvent = gSelectedObjectEvent;
         *scriptVar = RandomizeFoundItem(
             *scriptVar,
-            gObjectEvents[objEvent].mapGroup,
-            gObjectEvents[objEvent].mapNum,
+            MAP_GROUP(gObjectEvents[objEvent].mapId),
+            MAP_NUM(gObjectEvents[objEvent].mapId),
             gObjectEvents[objEvent].localId);
     }
 }
@@ -531,8 +531,8 @@ void ObtainItemRandomize_NativeCall(struct ScriptContext *ctx)
     {
         gSpecialVar_0x8000 = RandomizeFoundItem(
             gSpecialVar_0x8000,
-            gSaveBlock1Ptr->location.mapNum,
-            gSaveBlock1Ptr->location.mapGroup,
+            MAP_NUM(gSaveBlock1Ptr->location.mapId),
+            MAP_GROUP(gSaveBlock1Ptr->location.mapId),
             gSpecialVar_LastTalked);
     }
 }
@@ -953,7 +953,7 @@ u16 RandomizeMonBaseForm(enum RandomizerReason reason, enum RandomizerSpeciesMod
 
 static u16 ChooseRandomForm(struct Sfc32State *state, const u16 baseSpecies)
 {
-    const u16 *formsTable = gSpeciesInfo[baseSpecies].formSpeciesIdTable;
+    const enum Species *formsTable = gSpeciesInfo[baseSpecies].formSpeciesIdTable;
     if (formsTable)
     {
         u32 formCount = 0;

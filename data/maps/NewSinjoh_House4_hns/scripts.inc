@@ -13,16 +13,16 @@ NewSinjoh_Cafe_Script_Sister::
 
 	.align 2
 NewSinjoh_Cafe_Pokemart_Resturant:
-	.2byte ITEM_YACHE_BERRY
-    .2byte ITEM_LANSAT_BERRY
-    .2byte ITEM_ROWAP_BERRY
-    .2byte ITEM_BERRY_JUICE
-	.2byte ITEM_SODA_POP
-	.2byte ITEM_LAVA_COOKIE
-	.2byte ITEM_HEAL_POWDER
-	.2byte ITEM_LEEK
-	.2byte ITEM_BIG_ROOT
-	.2byte ITEM_NONE
+	.4byte ITEM_YACHE_BERRY
+    .4byte ITEM_LANSAT_BERRY
+    .4byte ITEM_ROWAP_BERRY
+    .4byte ITEM_BERRY_JUICE
+	.4byte ITEM_SODA_POP
+	.4byte ITEM_LAVA_COOKIE
+	.4byte ITEM_HEAL_POWDER
+	.4byte ITEM_LEEK
+	.4byte ITEM_BIG_ROOT
+	.4byte ITEM_NONE
 	release
 	end
 

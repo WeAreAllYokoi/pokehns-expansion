@@ -109,6 +109,7 @@ bool32 StoreGfxTag(u32 tag);
 // battle_intro.c
 void DrawBattlerOnBg(int bgId, u8 x, u8 y, enum BattlerPosition battlerPosition, u8 paletteId, u8 *tiles, u16 *tilemap, u16 tilesOffset);
 void HandleIntroSlide(u8 environment);
+void BattleIntroSlideEnd(u8 taskId);
 void BattleIntroSlide1(u8 taskId);
 void BattleIntroSlide2(u8 taskId);
 void BattleIntroSlide3(u8 taskId);
@@ -606,5 +607,7 @@ void AnimIceBeamParticle(struct Sprite *sprite);
 void AnimTranslateStinger(struct Sprite *sprite);
 
 extern const struct BattleAnimBackground gBattleAnimBackgroundTable[];
+const struct BattleAnimation *ADMG_GetBattleAnimation(u32 tag);
+const struct BattleAnimBackground *ADMG_GetBattleAnimBackground(u32 bgId);
 
 #endif // GUARD_BATTLE_ANIM_H

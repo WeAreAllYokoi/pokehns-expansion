@@ -1,4 +1,5 @@
 #include "global.h"
+#include "admg_feature_policies.h"
 #include "main.h"
 #include "event_object_movement.h"
 #include "fieldmap.h"
@@ -47,19 +48,10 @@ static u32 CalculateFishingTimeOfDayBoost(void);
 #define FISHING_TIME_OF_DAY_BOOST 20   //Active if config I_FISHING_TIME_OF_DAY_BOOST is TRUE
 #define FISHING_GEN3_STICKY_CHANCE 85  //Active if config I_FISHING_STICKY_BOOST is set to GEN_3 or lower
 
-#if I_FISHING_BITE_ODDS >= GEN_4
-    #define FISHING_OLD_ROD_ODDS 25
-    #define FISHING_GOOD_ROD_ODDS 50
-    #define FISHING_SUPER_ROD_ODDS 75
-#elif I_FISHING_BITE_ODDS >= GEN_3
-    #define FISHING_OLD_ROD_ODDS 50
-    #define FISHING_GOOD_ROD_ODDS 50
-    #define FISHING_SUPER_ROD_ODDS 50
-#else
-    #define FISHING_OLD_ROD_ODDS 100
-    #define FISHING_GOOD_ROD_ODDS 33
-    #define FISHING_SUPER_ROD_ODDS 50
-#endif
+// Choose the base rod bite chances at runtime from I_FISHING_BITE_ODDS
+#define FISHING_OLD_ROD_ODDS (I_FISHING_BITE_ODDS >= GEN_4 ? 25 : I_FISHING_BITE_ODDS >= GEN_3 ? 50 : 100)
+#define FISHING_GOOD_ROD_ODDS (I_FISHING_BITE_ODDS >= GEN_4 ? 50 : I_FISHING_BITE_ODDS >= GEN_3 ? 50 : 33)
+#define FISHING_SUPER_ROD_ODDS (I_FISHING_BITE_ODDS >= GEN_4 ? 75 : 50)
 
 static const u8 sText_OhABite[] = _("Oh! A bite!");
 static const u8 sText_PokemonOnHook[] = _("A POKéMON's on the hook!{PAUSE_UNTIL_PRESS}");
@@ -636,7 +628,7 @@ static void AlignFishingAnimationFrames(void)
 
 void UpdateChainFishingStreak()
 {
-    if (!I_FISHING_CHAIN)
+    if (!ADMG_GetFeaturePolicy(ADMG_POLICY_FISHING_CHAIN))
         return;
 
     if (gChainFishingDexNavStreak == MAX_u8)
@@ -647,7 +639,7 @@ void UpdateChainFishingStreak()
 
 u32 CalculateChainFishingShinyRolls(void)
 {
-    if (!I_FISHING_CHAIN || !gIsFishingEncounter)
+    if (!ADMG_GetFeaturePolicy(ADMG_POLICY_FISHING_CHAIN) || !gIsFishingEncounter)
         return 0;
     u32 a = 2 * min(gChainFishingDexNavStreak, FISHING_CHAIN_SHINY_STREAK_MAX);
     return a;

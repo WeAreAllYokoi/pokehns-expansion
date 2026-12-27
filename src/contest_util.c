@@ -888,11 +888,11 @@ static void Task_ShowWinnerMonBanner(u8 taskId)
                                 species,
                                 personality);
 
-        LoadSpritePaletteWithTag(GetMonSpritePalFromSpeciesAndPersonality(species, isShiny, personality), species);
+        LoadSpritePaletteWithTag(GetMonSpritePalFromSpeciesAndPersonality(species, isShiny, personality), SpeciesSpriteTag(species));
         SetMultiuseSpriteTemplateToPokemon(species, B_POSITION_OPPONENT_LEFT);
-        gMultiuseSpriteTemplate.paletteTag = species;
+        gMultiuseSpriteTemplate.paletteTag = SpeciesSpriteTag(species);
         spriteId = CreateSprite(&gMultiuseSpriteTemplate, DISPLAY_WIDTH + 32, DISPLAY_HEIGHT / 2, 10);
-        gSprites[spriteId].data[1] = species;
+        gSprites[spriteId].contentId = species;
         gSprites[spriteId].oam.priority = 0;
         gSprites[spriteId].callback = SpriteCB_WinnerMonSlideIn;
         sContestResults->data->winnerMonSpriteId = spriteId;
@@ -1532,7 +1532,7 @@ static void SpriteCB_WinnerMonSlideIn(struct Sprite *sprite)
     {
         if (++sprite->data[0] == 10)
         {
-            PlayCry_Normal(sprite->data[1], 0);
+            PlayCry_Normal(sprite->contentId, 0);
             sprite->data[1] = 0;
         }
     }
@@ -1612,7 +1612,7 @@ static void SpriteCB_Confetti(struct Sprite *sprite)
 
 #define tMonIndex  data[0]
 #define tNumFrames data[1]
-#define tSpecies   data[2]
+#define tSpecies   contentIds[0]
 #define tTimer     data[10]
 #define tBounced   data[11]
 
@@ -2158,7 +2158,7 @@ void Task_LinkContest_FinalizeConnection(u8 taskId)
             StringGet_Nickname(gContestMons[i].nickname);
 
         DestroyTask(taskId);
-        SetDynamicWarp(0, gSaveBlock1Ptr->location.mapGroup, gSaveBlock1Ptr->location.mapNum, WARP_ID_NONE);
+        SetDynamicWarp(0, gSaveBlock1Ptr->location.mapId, WARP_ID_NONE);
         UnlockPlayerFieldControls();
         ScriptContext_Enable();
     }
@@ -2418,7 +2418,7 @@ void LoadLinkContestPlayerPalettes(void)
     {
         for (i = 0; i < gNumLinkContestPlayers; i++)
         {
-            objectEventId = GetObjectEventIdByLocalIdAndMap(sContestantLocalIds[i], gSaveBlock1Ptr->location.mapNum, gSaveBlock1Ptr->location.mapGroup);
+            objectEventId = GetObjectEventIdByLocalIdAndMap(sContestantLocalIds[i], gSaveBlock1Ptr->location.mapId);
             sprite = &gSprites[gObjectEvents[objectEventId].spriteId];
             version = (u8)gLinkPlayers[i].version;
             if (version == VERSION_RUBY || version == VERSION_SAPPHIRE)
@@ -2486,12 +2486,12 @@ void ShowContestEntryMonPic(void)
         isShiny = gContestMons[gSpecialVar_0x8006].isShiny;
         taskId = CreateTask(Task_ShowContestEntryMonPic, 0x50);
         gTasks[taskId].data[0] = 0;
-        gTasks[taskId].data[1] = species;
+        gTasks[taskId].contentIds[0] = species;
         HandleLoadSpecialPokePic(TRUE, gMonSpritesGfxPtr->spritesGfx[B_POSITION_OPPONENT_LEFT], species, personality);
 
-        LoadSpritePaletteWithTag(GetMonSpritePalFromSpeciesAndPersonality(species, isShiny, personality), species);
+        LoadSpritePaletteWithTag(GetMonSpritePalFromSpeciesAndPersonality(species, isShiny, personality), SpeciesSpriteTag(species));
         SetMultiuseSpriteTemplateToPokemon(species, B_POSITION_OPPONENT_LEFT);
-        gMultiuseSpriteTemplate.paletteTag = species;
+        gMultiuseSpriteTemplate.paletteTag = SpeciesSpriteTag(species);
         spriteId = CreateSprite(&gMultiuseSpriteTemplate, (left + 1) * 8 + 32, (top * 8) + 40, 0);
 
         if (gLinkContestFlags & LINK_CONTEST_FLAG_IS_LINK)
@@ -2569,7 +2569,7 @@ void GetContestMultiplayerId(void)
 void GenerateContestRand(void)
 {
     u16 random;
-    u16 *result;
+    u32 *result;
 
     if (gLinkContestFlags & LINK_CONTEST_FLAG_IS_LINK)
     {

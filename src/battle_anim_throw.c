@@ -213,16 +213,6 @@ static const union AnimCmd *const sAnims_BallParticles[] =
     sAnim_UltraRepeatTimerBall,
 };
 
-struct PokeBallParticles
-{
-    struct CompressedSpriteSheet pic;
-    struct SpritePalette palette;
-    struct SpriteTemplate spriteTemplate;
-    u16 openFadeColor; //To Do: assign different colors
-    u8 animNums;
-    TaskFunc particleAnimationFunc; //To Do: assign and possibly create different particles
-};
-
 #define POKE_BALL_ANIMATION(AnimTag, Gfx, Pal)    \
     .pic = {Gfx, 0x100, AnimTag},                 \
     .palette = {Pal, AnimTag},                    \
@@ -232,9 +222,11 @@ struct PokeBallParticles
         .paletteTag = AnimTag,                    \
         .oam = &gOamData_AffineOff_ObjNormal_8x8, \
         .anims = sAnims_BallParticles,            \
+        .freeable = TRUE,                         \
+        .freeFunction = DestroyBallOpenAnimationParticle \
     }
 
-static const struct PokeBallParticles sBallParticles[POKEBALL_COUNT] =
+const struct PokeBallParticles gBallParticles[POKEBALL_COUNT] =
 {
     [BALL_STRANGE] =
     {
@@ -469,6 +461,15 @@ static const struct PokeBallParticles sBallParticles[POKEBALL_COUNT] =
     },
 };
 
+const struct PokeBallParticles *GetBallParticles(enum PokeBall ball)
+{
+    if ((u32)ball < POKEBALL_COUNT)
+        return &gBallParticles[ball];
+    if (IsBallIdValid(ball))
+        return &gADMG_AddedBalls[ball - FIRST_ADDED_BALL].particles;
+    return &gBallParticles[BALL_STRANGE];
+}
+
 const struct SpriteTemplate gPokeblockSpriteTemplate =
 {
     .tileTag = ANIM_TAG_POKEBLOCK,
@@ -697,7 +698,7 @@ void AnimTask_ThrowBall(u8 taskId)
     u8 spriteId;
 
     enum PokeBall ballId = ItemIdToBallId(gLastUsedItem);
-    spriteId = CreateSprite(&gPokeBalls[ballId].spriteTemplate, 32, 80, 29);
+    spriteId = CreateSprite(&GetBallSprite(ballId)->spriteTemplate, 32, 80, 29);
     gSprites[spriteId].sDuration = 34;
     gSprites[spriteId].sTargetX = GetBattlerSpriteCoord(gBattleAnimTarget, BATTLER_COORD_X);
     gSprites[spriteId].sTargetY = GetBattlerSpriteCoord(gBattleAnimTarget, BATTLER_COORD_Y) - 16;
@@ -735,7 +736,7 @@ void AnimTask_ThrowBall_StandingTrainer(u8 taskId)
 
     ballId = ItemIdToBallId(gLastUsedItem);
     subpriority = GetBattlerSpriteSubpriority(GetBattlerAtPosition(B_POSITION_OPPONENT_LEFT)) + 1;
-    spriteId = CreateSprite(&gPokeBalls[ballId].spriteTemplate, x + 32, y | 80, subpriority);
+    spriteId = CreateSprite(&GetBallSprite(ballId)->spriteTemplate, x + 32, y | 80, subpriority);
     gSprites[spriteId].sDuration = 34;
     gSprites[spriteId].sTargetX = GetBattlerSpriteCoord(gBattleAnimTarget, BATTLER_COORD_X);
     gSprites[spriteId].sTargetY = GetBattlerSpriteCoord(gBattleAnimTarget, BATTLER_COORD_Y) - 16;
@@ -1374,7 +1375,7 @@ static void MakeCaptureStars(struct Sprite *sprite)
     LoadBallParticleGfx(BALL_MASTER);
     for (i = 0; i < ARRAY_COUNT(sCaptureStars); i++)
     {
-        u8 spriteId = CreateSpriteUnchecked(&sBallParticles[BALL_MASTER].spriteTemplate, sprite->x, sprite->y, subpriority);
+        u8 spriteId = CreateSpriteUnchecked(&gBallParticles[BALL_MASTER].spriteTemplate, sprite->x, sprite->y, subpriority);
         if (spriteId != MAX_SPRITES)
         {
             gSprites[spriteId].sDuration = 24;
@@ -1383,7 +1384,7 @@ static void MakeCaptureStars(struct Sprite *sprite)
             gSprites[spriteId].sAmplitude = sCaptureStars[i].amplitude;
             InitAnimArcTranslation(&gSprites[spriteId]);
             gSprites[spriteId].callback = SpriteCB_CaptureStar_Flicker;
-            StartSpriteAnim(&gSprites[spriteId], sBallParticles[BALL_MASTER].animNums);
+            StartSpriteAnim(&gSprites[spriteId], gBallParticles[BALL_MASTER].animNums);
         }
     }
 }
@@ -1502,10 +1503,11 @@ static void SpriteCB_Ball_Block_Step(struct Sprite *sprite)
 
 static void LoadBallParticleGfx(enum PokeBall ballId)
 {
-    if (GetSpriteTileStartByTag(sBallParticles[ballId].pic.tag) == 0xFFFF)
+    const struct PokeBallParticles *particles = GetBallParticles(ballId);
+    if (GetSpriteTileStartByTag(particles->pic.tag) == 0xFFFF)
     {
-        LoadCompressedSpriteSheetUsingHeap(&sBallParticles[ballId].pic);
-        LoadSpritePalette(&sBallParticles[ballId].palette);
+        LoadCompressedSpriteSheetUsingHeap(&particles->pic);
+        LoadSpritePalette(&particles->palette);
     }
 }
 
@@ -1514,7 +1516,7 @@ u8 AnimateBallOpenParticles(u8 x, u8 y, u8 priority, u8 subpriority, enum PokeBa
     u8 taskId;
 
     LoadBallParticleGfx(ballId);
-    taskId = CreateTask(sBallParticles[ballId].particleAnimationFunc, 5);
+    taskId = CreateTask(GetBallParticles(ballId)->particleAnimationFunc, 5);
     gTasks[taskId].data[1] = x;
     gTasks[taskId].data[2] = y;
     gTasks[taskId].data[3] = priority;
@@ -1547,11 +1549,12 @@ static void PokeBallOpenParticleAnimation(u8 taskId)
         priority = gTasks[taskId].data[3];
         subpriority = gTasks[taskId].data[4];
 
-        spriteId = CreateSpriteUnchecked(&sBallParticles[ballId].spriteTemplate, x, y, subpriority);
+        const struct PokeBallParticles *particles = GetBallParticles(ballId);
+        spriteId = CreateSpriteUnchecked(&particles->spriteTemplate, x, y, subpriority);
         if (spriteId != MAX_SPRITES)
         {
             IncrBallParticleCount();
-            StartSpriteAnim(&gSprites[spriteId], sBallParticles[ballId].animNums);
+            StartSpriteAnim(&gSprites[spriteId], particles->animNums);
             gSprites[spriteId].callback = PokeBallOpenParticleAnimation_Step1;
             gSprites[spriteId].oam.priority = priority;
 
@@ -1604,13 +1607,14 @@ static void TimerBallOpenParticleAnimation(u8 taskId)
     priority = gTasks[taskId].data[3];
     subpriority = gTasks[taskId].data[4];
 
+    const struct PokeBallParticles *particles = GetBallParticles(ballId);
     for (i = 0; i < 8; i++)
     {
-        spriteId = CreateSpriteUnchecked(&sBallParticles[ballId].spriteTemplate, x, y, subpriority);
+        spriteId = CreateSpriteUnchecked(&particles->spriteTemplate, x, y, subpriority);
         if (spriteId != MAX_SPRITES)
         {
             IncrBallParticleCount();
-            StartSpriteAnim(&gSprites[spriteId], sBallParticles[ballId].animNums);
+            StartSpriteAnim(&gSprites[spriteId], particles->animNums);
             gSprites[spriteId].callback = FanOutBallOpenParticles_Step1;
             gSprites[spriteId].oam.priority = priority;
             gSprites[spriteId].data[0] = i * 32;
@@ -1638,13 +1642,14 @@ static void DiveBallOpenParticleAnimation(u8 taskId)
     priority = gTasks[taskId].data[3];
     subpriority = gTasks[taskId].data[4];
 
+    const struct PokeBallParticles *particles = GetBallParticles(ballId);
     for (i = 0; i < 8; i++)
     {
-        spriteId = CreateSpriteUnchecked(&sBallParticles[ballId].spriteTemplate, x, y, subpriority);
+        spriteId = CreateSpriteUnchecked(&particles->spriteTemplate, x, y, subpriority);
         if (spriteId != MAX_SPRITES)
         {
             IncrBallParticleCount();
-            StartSpriteAnim(&gSprites[spriteId], sBallParticles[ballId].animNums);
+            StartSpriteAnim(&gSprites[spriteId], particles->animNums);
             gSprites[spriteId].callback = FanOutBallOpenParticles_Step1;
             gSprites[spriteId].oam.priority = priority;
             gSprites[spriteId].data[0] = i * 32;
@@ -1673,13 +1678,14 @@ static void SafariBallOpenParticleAnimation(u8 taskId)
     priority = gTasks[taskId].data[3];
     subpriority = gTasks[taskId].data[4];
 
+    const struct PokeBallParticles *particles = GetBallParticles(ballId);
     for (i = 0; i < 8; i++)
     {
-        spriteId = CreateSpriteUnchecked(&sBallParticles[ballId].spriteTemplate, x, y, subpriority);
+        spriteId = CreateSpriteUnchecked(&particles->spriteTemplate, x, y, subpriority);
         if (spriteId != MAX_SPRITES)
         {
             IncrBallParticleCount();
-            StartSpriteAnim(&gSprites[spriteId], sBallParticles[ballId].animNums);
+            StartSpriteAnim(&gSprites[spriteId], particles->animNums);
             gSprites[spriteId].callback = FanOutBallOpenParticles_Step1;
             gSprites[spriteId].oam.priority = priority;
             gSprites[spriteId].data[0] = i * 32;
@@ -1708,13 +1714,14 @@ static void UltraBallOpenParticleAnimation(u8 taskId)
     priority = gTasks[taskId].data[3];
     subpriority = gTasks[taskId].data[4];
 
+    const struct PokeBallParticles *particles = GetBallParticles(ballId);
     for (i = 0; i < 10; i++)
     {
-        spriteId = CreateSpriteUnchecked(&sBallParticles[ballId].spriteTemplate, x, y, subpriority);
+        spriteId = CreateSpriteUnchecked(&particles->spriteTemplate, x, y, subpriority);
         if (spriteId != MAX_SPRITES)
         {
             IncrBallParticleCount();
-            StartSpriteAnim(&gSprites[spriteId], sBallParticles[ballId].animNums);
+            StartSpriteAnim(&gSprites[spriteId], particles->animNums);
             gSprites[spriteId].callback = FanOutBallOpenParticles_Step1;
             gSprites[spriteId].oam.priority = priority;
             gSprites[spriteId].data[0] = i * 25;
@@ -1749,13 +1756,14 @@ static void GreatBallOpenParticleAnimation(u8 taskId)
         priority = gTasks[taskId].data[3];
         subpriority = gTasks[taskId].data[4];
 
+        const struct PokeBallParticles *particles = GetBallParticles(ballId);
         for (i = 0; i < 8; i++)
         {
-            spriteId = CreateSpriteUnchecked(&sBallParticles[ballId].spriteTemplate, x, y, subpriority);
+            spriteId = CreateSpriteUnchecked(&particles->spriteTemplate, x, y, subpriority);
             if (spriteId != MAX_SPRITES)
             {
                 IncrBallParticleCount();
-                StartSpriteAnim(&gSprites[spriteId], sBallParticles[ballId].animNums);
+                StartSpriteAnim(&gSprites[spriteId], particles->animNums);
                 gSprites[spriteId].callback = FanOutBallOpenParticles_Step1;
                 gSprites[spriteId].oam.priority = priority;
                 gSprites[spriteId].data[0] = i * 32;
@@ -1799,13 +1807,14 @@ static void RepeatBallOpenParticleAnimation(u8 taskId)
     priority = gTasks[taskId].data[3];
     subpriority = gTasks[taskId].data[4];
 
+    const struct PokeBallParticles *particles = GetBallParticles(ballId);
     for (i = 0; i < 12; i++)
     {
-        spriteId = CreateSpriteUnchecked(&sBallParticles[ballId].spriteTemplate, x, y, subpriority);
+        spriteId = CreateSpriteUnchecked(&particles->spriteTemplate, x, y, subpriority);
         if (spriteId != MAX_SPRITES)
         {
             IncrBallParticleCount();
-            StartSpriteAnim(&gSprites[spriteId], sBallParticles[ballId].animNums);
+            StartSpriteAnim(&gSprites[spriteId], particles->animNums);
             gSprites[spriteId].callback = RepeatBallOpenParticleAnimation_Step1;
             gSprites[spriteId].oam.priority = priority;
             gSprites[spriteId].data[0] = i * 21;
@@ -1841,15 +1850,16 @@ static void MasterBallOpenParticleAnimation(u8 taskId)
     priority = gTasks[taskId].data[3];
     subpriority = gTasks[taskId].data[4];
 
+    const struct PokeBallParticles *particles = GetBallParticles(ballId);
     for (j = 0; j < 2; j++)
     {
         for (i = 0; i < 8; i++)
         {
-            spriteId = CreateSpriteUnchecked(&sBallParticles[ballId].spriteTemplate, x, y, subpriority);
+            spriteId = CreateSpriteUnchecked(&particles->spriteTemplate, x, y, subpriority);
             if (spriteId != MAX_SPRITES)
             {
                 IncrBallParticleCount();
-                StartSpriteAnim(&gSprites[spriteId], sBallParticles[ballId].animNums);
+                StartSpriteAnim(&gSprites[spriteId], particles->animNums);
                 gSprites[spriteId].callback = FanOutBallOpenParticles_Step1;
                 gSprites[spriteId].oam.priority = priority;
                 gSprites[spriteId].data[0] = i * 32;
@@ -1887,13 +1897,14 @@ static void PremierBallOpenParticleAnimation(u8 taskId)
     priority = gTasks[taskId].data[3];
     subpriority = gTasks[taskId].data[4];
 
+    const struct PokeBallParticles *particles = GetBallParticles(ballId);
     for (i = 0; i < 8; i++)
     {
-        spriteId = CreateSpriteUnchecked(&sBallParticles[ballId].spriteTemplate, x, y, subpriority);
+        spriteId = CreateSpriteUnchecked(&particles->spriteTemplate, x, y, subpriority);
         if (spriteId != MAX_SPRITES)
         {
             IncrBallParticleCount();
-            StartSpriteAnim(&gSprites[spriteId], sBallParticles[ballId].animNums);
+            StartSpriteAnim(&gSprites[spriteId], particles->animNums);
             gSprites[spriteId].callback = PremierBallOpenParticleAnimation_Step1;
             gSprites[spriteId].oam.priority = priority;
             gSprites[spriteId].data[0] = i * 32;
@@ -1919,8 +1930,6 @@ static void PremierBallOpenParticleAnimation_Step1(struct Sprite *sprite)
 
 static void DestroyBallOpenAnimationParticle(struct Sprite *sprite)
 {
-    s32 i, j;
-
     if (!gMain.inBattle)
     {
         if (sprite->data[7] == 1)
@@ -1933,18 +1942,23 @@ static void DestroyBallOpenAnimationParticle(struct Sprite *sprite)
         gBattleSpritesDataPtr->animationData->numBallParticles--;
         if (gBattleSpritesDataPtr->animationData->numBallParticles == 0)
         {
-            for (i = 0; i < POKEBALL_COUNT; i++)
+            bool32 anyActive = FALSE;
+            for (u32 i = BALL_STRANGE; i < RUNTIME_BALLS_END; i = NEXT_BALL_ID(i))
             {
-                if (FuncIsActiveTask(sBallParticles[i].particleAnimationFunc) == TRUE)
+                if (FuncIsActiveTask(GetBallParticles(i)->particleAnimationFunc) == TRUE)
+                {
+                    anyActive = TRUE;
                     break;
+                }
             }
 
-            if (i == POKEBALL_COUNT)
+            if (!anyActive)
             {
-                for (j = 0; j < POKEBALL_COUNT; j++)
+                for (u32 j = BALL_STRANGE; j < RUNTIME_BALLS_END; j = NEXT_BALL_ID(j))
                 {
-                    FreeSpriteTilesByTag(sBallParticles[j].pic.tag);
-                    FreeSpritePaletteByTag(sBallParticles[j].palette.tag);
+                    const struct PokeBallParticles *particles = GetBallParticles(j);
+                    FreeSpriteTilesByTag(particles->pic.tag);
+                    FreeSpritePaletteByTag(particles->palette.tag);
                 }
             }
 
@@ -1977,12 +1991,12 @@ u8 LaunchBallFadeMonTask(bool8 unfadeLater, u8 spritePalNum, u32 selectedPalette
 
     if (!unfadeLater)
     {
-        BlendPalette(OBJ_PLTT_ID(spritePalNum), 16, 0, sBallParticles[ballId].openFadeColor);
+        BlendPalette(OBJ_PLTT_ID(spritePalNum), 16, 0, GetBallParticles(ballId)->openFadeColor);
         gTasks[taskId].tdCoeff = 1;
     }
     else
     {
-        BlendPalette(OBJ_PLTT_ID(spritePalNum), 16, 16, sBallParticles[ballId].openFadeColor);
+        BlendPalette(OBJ_PLTT_ID(spritePalNum), 16, 16, GetBallParticles(ballId)->openFadeColor);
         gTasks[taskId].tCoeff = 16;
         gTasks[taskId].tdCoeff = -1;
         gTasks[taskId].func = Task_FadeMon_ToNormal;
@@ -1998,7 +2012,7 @@ static void Task_FadeMon_ToBallColor(u8 taskId)
 
     if (gTasks[taskId].tTimer <= 16)
     {
-        BlendPalette(OBJ_PLTT_ID(gTasks[taskId].tPalOffset), 16, gTasks[taskId].tCoeff, sBallParticles[ballId].openFadeColor);
+        BlendPalette(OBJ_PLTT_ID(gTasks[taskId].tPalOffset), 16, gTasks[taskId].tCoeff, GetBallParticles(ballId)->openFadeColor);
         gTasks[taskId].tCoeff += gTasks[taskId].tdCoeff;
         gTasks[taskId].tTimer++;
     }
@@ -2026,7 +2040,7 @@ static void Task_FadeMon_ToNormal_Step(u8 taskId)
 
     if (gTasks[taskId].tTimer <= 16)
     {
-        BlendPalette(OBJ_PLTT_ID(gTasks[taskId].tPalOffset), 16, gTasks[taskId].tCoeff, sBallParticles[ballId].openFadeColor);
+        BlendPalette(OBJ_PLTT_ID(gTasks[taskId].tPalOffset), 16, gTasks[taskId].tCoeff, GetBallParticles(ballId)->openFadeColor);
         gTasks[taskId].tCoeff += gTasks[taskId].tdCoeff;
         gTasks[taskId].tTimer++;
     }
@@ -2178,8 +2192,8 @@ void TryShinyAnimation(enum BattlerId battler, struct Pokemon *mon)
         {
             if (GetSpriteTileStartByTag(ANIM_TAG_GOLD_STARS) == 0xFFFF)
             {
-                LoadCompressedSpriteSheetUsingHeap(&gBattleAnimTable[GET_TRUE_SPRITE_INDEX(ANIM_TAG_GOLD_STARS)].pic);
-                LoadSpritePalette(&gBattleAnimTable[GET_TRUE_SPRITE_INDEX(ANIM_TAG_GOLD_STARS)].palette);
+                LoadCompressedSpriteSheetUsingHeap(&ADMG_GetBattleAnimation(ANIM_TAG_GOLD_STARS)->pic);
+                LoadSpritePalette(&ADMG_GetBattleAnimation(ANIM_TAG_GOLD_STARS)->palette);
             }
 
             taskCirc = CreateTask(Task_ShinyStars, 10);
@@ -2331,8 +2345,8 @@ static void SpriteCB_ShinyStars_Diagonal(struct Sprite *sprite)
 
 void AnimTask_LoadPokeblockGfx(u8 taskId)
 {
-    LoadCompressedSpriteSheetUsingHeap(&gBattleAnimTable[GET_TRUE_SPRITE_INDEX(ANIM_TAG_POKEBLOCK)].pic);
-    LoadSpritePalette(&gBattleAnimTable[GET_TRUE_SPRITE_INDEX(ANIM_TAG_POKEBLOCK)].palette);
+    LoadCompressedSpriteSheetUsingHeap(&ADMG_GetBattleAnimation(ANIM_TAG_POKEBLOCK)->pic);
+    LoadSpritePalette(&ADMG_GetBattleAnimation(ANIM_TAG_POKEBLOCK)->palette);
     DestroyAnimVisualTask(taskId);
 }
 

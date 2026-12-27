@@ -1,4 +1,5 @@
 #include "global.h"
+#include "admg_feature_bindings.h"
 #include "m4a.h"
 #include "malloc.h"
 #include "reload_save.h"
@@ -165,8 +166,10 @@ static const struct BlockRequest sBlockRequests[] = {
     [BLOCK_REQ_SIZE_200]  = {gBlockSendBuffer, 200},
     [BLOCK_REQ_SIZE_100]  = {gBlockSendBuffer, 100},
     [BLOCK_REQ_SIZE_220]  = {gBlockSendBuffer, 220},
-    [BLOCK_REQ_SIZE_40]   = {gBlockSendBuffer,  40}
+    [BLOCK_REQ_SIZE_40]   = {gBlockSendBuffer,  40},
+    [BLOCK_REQ_SIZE_PARTY_PAIR] = {gBlockSendBuffer, LINK_PARTY_PAIR_SIZE},
 };
+STATIC_ASSERT(LINK_PARTY_PAIR_SIZE <= BLOCK_BUFFER_SIZE, linkPartyPairFitsTheBlockBuffer);
 static const u8 sBGControlRegs[] = {
     REG_OFFSET_BG0CNT,
     REG_OFFSET_BG1CNT,
@@ -657,7 +660,8 @@ static void BuildSendCmd(u16 command)
         break;
     case LINKCMD_SEND_ITEM:
         gSendCmd[0] = LINKCMD_SEND_ITEM;
-        gSendCmd[1] = gSpecialVar_ItemId;
+        gSendCmd[1] = gSpecialVar_ItemId & 0xFFFF;
+        gSendCmd[2] = gSpecialVar_ItemId >> 16;
         break;
     case LINKCMD_SEND_BLOCK_REQ:
         gSendCmd[0] = LINKCMD_SEND_BLOCK_REQ;
@@ -2322,10 +2326,10 @@ bool32 ShouldCheckForUnionRoom(void)
     if (OW_UNION_DISABLE_CHECK)
         return FALSE;
 
-    if (OW_FLAG_MOVE_UNION_ROOM_CHECK == 0)
+    if (ADMG_GetFeatureBinding(ADMG_BINDING_OW_FLAG_MOVE_UNION_ROOM_CHECK) == 0)
         return TRUE;
 
-    if (FlagGet(OW_FLAG_MOVE_UNION_ROOM_CHECK))
+    if (FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_OW_FLAG_MOVE_UNION_ROOM_CHECK)))
         return TRUE;
 
     return FALSE;

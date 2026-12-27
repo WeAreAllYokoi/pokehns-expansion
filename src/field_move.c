@@ -1,13 +1,29 @@
 #include "global.h"
+#include "admg_native.h"
+#include "admg_retention.h"
+#include "admg_region.h"
+#include "admg_feature_settings.h"
 #include "event_data.h"
+#include "admg_state.h"
 #include "field_move.h"
 #include "fldeff.h"
 #include "fldeff_misc.h"
 #include "party_menu.h"
 #include "strings.h"
+#include "config/overworld.h"
 #include "constants/field_move.h"
 #include "constants/moves.h"
 #include "constants/party_menu.h"
+
+const struct FieldMoveInfo *FieldMove_GetInfo(enum FieldMove fieldMove)
+{
+    if ((u32)fieldMove >= FIELD_MOVES_COUNT)
+    {
+        ADMG_StateAccessRejected((u32)fieldMove, __func__);
+        return NULL;
+    }
+    return &gFieldMoveInfo[fieldMove];
+}
 
 static bool32 IsAlwaysFalse(enum FieldMove fieldMove)
 {
@@ -19,9 +35,53 @@ static bool32 IsAlwaysTrue(enum FieldMove fieldMove)
     return TRUE;
 }
 
+#define FLAG_TO_BADGE(flag) flag - FLAG_BADGE01_GET
+#define NO_BADGE_INDEX 0xFFFFFFFF
+
+// FireRed unlocks these HMs with a different badge from Hoenn.
+static u32 GetKantoBadgeIndex(enum FieldMove fieldMove)
+{
+    switch (fieldMove)
+    {
+    case FIELD_MOVE_CUT:        return FLAG_TO_BADGE(FLAG_BADGE02_GET);
+    case FIELD_MOVE_FLASH:      return FLAG_TO_BADGE(FLAG_BADGE01_GET);
+    case FIELD_MOVE_ROCK_SMASH: return FLAG_TO_BADGE(FLAG_BADGE06_GET);
+    case FIELD_MOVE_FLY:        return FLAG_TO_BADGE(FLAG_BADGE03_GET);
+    case FIELD_MOVE_WATERFALL:  return FLAG_TO_BADGE(FLAG_BADGE07_GET);
+    default:                    return NO_BADGE_INDEX;
+    }
+}
+
 static bool32 HasBadgeForFieldMove(enum FieldMove fieldMove)
 {
-    return FlagGet(gFieldMoveInfo[fieldMove].arg + FLAG_BADGE01_GET);
+    const struct FieldMoveInfo *info = FieldMove_GetInfo(fieldMove);
+    u16 flagId;
+    bool8 unlocked;
+    if (info == NULL)
+        return FALSE;
+
+    if (ADMG_IsFrlgContext())
+    {
+        u32 setting = ADMG_GetFeatureSetting(ADMG_SETTING_KANTO_HM_BADGES);
+
+        // Kanto's badge order, which a setting can replace or supplement with Hoenn's.
+        if (setting != KANTO_HM_BADGES_HOENN)
+        {
+            u32 kantoIndex = GetKantoBadgeIndex(fieldMove);
+            if (kantoIndex == NO_BADGE_INDEX)
+                kantoIndex = info->arg;
+            if (ADMG_TryGetIndexedFlagId(ADMG_KANTO_FLAG_BADGE01_GET, kantoIndex, NUM_BADGES, 1, &flagId)
+             && ADMG_TryReadFlag(flagId, &unlocked) && unlocked)
+                return TRUE;
+            if (setting == KANTO_HM_BADGES_KANTO)
+                return FALSE;
+        }
+    }
+
+    if (!ADMG_TryGetIndexedFlagId(FLAG_BADGE01_GET, info->arg, NUM_BADGES, 1, &flagId)
+     || !ADMG_TryReadFlag(flagId, &unlocked))
+        return FALSE;
+    return unlocked;
 }
 
 const struct FieldMoveUnlock gFieldMoveUnlocks[FIELD_MOVE_UNLOCK_COUNT] =
@@ -43,8 +103,6 @@ const struct FieldMoveUnlock gFieldMoveUnlocks[FIELD_MOVE_UNLOCK_COUNT] =
     },
 };
 
-#define FLAG_TO_BADGE(flag) flag - FLAG_BADGE01_GET
-
 const struct FieldMoveInfo gFieldMoveInfo[FIELD_MOVES_COUNT] =
 {
     [FIELD_MOVE_CUT] =
@@ -53,7 +111,7 @@ const struct FieldMoveInfo gFieldMoveInfo[FIELD_MOVES_COUNT] =
         .unlockType = BADGE_UNLOCK,
         .moveID = MOVE_CUT,
         .partyMsgID = PARTY_MSG_NOTHING_TO_CUT,
-        .arg = IS_HNS ? FLAG_TO_BADGE(FLAG_BADGE02_GET) : IS_FRLG ? FLAG_TO_BADGE(FLAG_BADGE02_GET) : FLAG_TO_BADGE(FLAG_BADGE01_GET),
+        .arg = IS_HNS ? FLAG_TO_BADGE(FLAG_BADGE02_GET) : FLAG_TO_BADGE(FLAG_BADGE01_GET),
     },
 
     [FIELD_MOVE_FLASH] =
@@ -62,7 +120,7 @@ const struct FieldMoveInfo gFieldMoveInfo[FIELD_MOVES_COUNT] =
         .unlockType = BADGE_UNLOCK,
         .moveID = MOVE_FLASH,
         .partyMsgID = PARTY_MSG_CANT_USE_HERE,
-        .arg = IS_HNS ? FLAG_TO_BADGE(FLAG_BADGE01_GET) : IS_FRLG ? FLAG_TO_BADGE(FLAG_BADGE01_GET) : FLAG_TO_BADGE(FLAG_BADGE02_GET),
+        .arg = IS_HNS ? FLAG_TO_BADGE(FLAG_BADGE01_GET) : FLAG_TO_BADGE(FLAG_BADGE02_GET),
     },
 
     [FIELD_MOVE_ROCK_SMASH] =
@@ -71,7 +129,7 @@ const struct FieldMoveInfo gFieldMoveInfo[FIELD_MOVES_COUNT] =
         .unlockType = BADGE_UNLOCK,
         .moveID = MOVE_ROCK_SMASH,
         .partyMsgID = PARTY_MSG_CANT_USE_HERE,
-        .arg = IS_HNS ? FLAG_TO_BADGE(FLAG_BADGE01_GET) : IS_FRLG ? FLAG_TO_BADGE(FLAG_BADGE06_GET) : FLAG_TO_BADGE(FLAG_BADGE03_GET),
+        .arg = IS_HNS ? FLAG_TO_BADGE(FLAG_BADGE01_GET) : FLAG_TO_BADGE(FLAG_BADGE03_GET),
     },
 
     [FIELD_MOVE_STRENGTH] =
@@ -98,7 +156,7 @@ const struct FieldMoveInfo gFieldMoveInfo[FIELD_MOVES_COUNT] =
         .unlockType = BADGE_UNLOCK,
         .moveID = MOVE_FLY,
         .partyMsgID = PARTY_MSG_CANT_USE_HERE,
-        .arg = IS_HNS ? FLAG_TO_BADGE(FLAG_BADGE05_GET) : IS_FRLG ? FLAG_TO_BADGE(FLAG_BADGE03_GET) : FLAG_TO_BADGE(FLAG_BADGE06_GET),
+        .arg = IS_HNS ? FLAG_TO_BADGE(FLAG_BADGE05_GET) : FLAG_TO_BADGE(FLAG_BADGE06_GET),
     },
 
     [FIELD_MOVE_DIVE] =
@@ -116,7 +174,7 @@ const struct FieldMoveInfo gFieldMoveInfo[FIELD_MOVES_COUNT] =
         .unlockType = BADGE_UNLOCK,
         .moveID = MOVE_WATERFALL,
         .partyMsgID = PARTY_MSG_CANT_USE_HERE,
-        .arg = IS_FRLG ? FLAG_TO_BADGE(FLAG_BADGE07_GET) : FLAG_TO_BADGE(FLAG_BADGE08_GET),
+        .arg = FLAG_TO_BADGE(FLAG_BADGE08_GET),
     },
 
     [FIELD_MOVE_TELEPORT] =
@@ -169,7 +227,7 @@ const struct FieldMoveInfo gFieldMoveInfo[FIELD_MOVES_COUNT] =
     [FIELD_MOVE_ROCK_CLIMB] =
     {
         .fieldMoveFunc = SetUpFieldMove_RockClimb,
-#if OW_ROCK_CLIMB_FIELD_MOVE
+#if ADMG_DEFAULT_OW_ROCK_CLIMB_FIELD_MOVE // Store the default here; FieldMove_UnlockType reads the runtime setting
         .unlockType = ALWAYS_UNLOCKED,
 #else
         .unlockType = CANT_UNLOCK,
@@ -181,7 +239,7 @@ const struct FieldMoveInfo gFieldMoveInfo[FIELD_MOVES_COUNT] =
     [FIELD_MOVE_DEFOG] =
     {
         .fieldMoveFunc = SetUpFieldMove_Defog,
-#if OW_DEFOG_FIELD_MOVE
+#if ADMG_DEFAULT_OW_DEFOG_FIELD_MOVE // Store the default here; FieldMove_UnlockType reads the runtime setting
         .unlockType = ALWAYS_UNLOCKED,
 #else
         .unlockType = CANT_UNLOCK,
@@ -191,3 +249,12 @@ const struct FieldMoveInfo gFieldMoveInfo[FIELD_MOVES_COUNT] =
         .hideIfLocked = TRUE,
     },
 };
+
+// Expose the inline IsFieldMoveUnlocked check to native callers, rejecting out-of-range IDs
+// Rock Climb and Defog follow OW_ROCK_CLIMB_FIELD_MOVE and OW_DEFOG_FIELD_MOVE at runtime
+ADMG_NATIVE_ENTRY ADMG_Word ADMG_IsFieldMoveUnlocked(ADMG_Word fieldMove)
+{
+    return fieldMove < FIELD_MOVES_COUNT && IsFieldMoveUnlocked(fieldMove);
+}
+
+ADMG_RETAIN_FUNCTION(ADMG_IsFieldMoveUnlocked);

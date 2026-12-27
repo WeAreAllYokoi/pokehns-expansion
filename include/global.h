@@ -26,6 +26,14 @@
 #include "constants/items.h"
 #include "constants/moves.h"
 #include "config/save.h"
+#include "constants/admg_config_extra.h"
+#include "admg_character_look.h"
+#if !TESTING
+#include "admg_native.h"
+ADMG_NATIVE_ENTRY ADMG_Word ADMG_GetConfig(ADMG_Word tag); // ADMG_CONFIG_EXTRA reads through here
+#else
+u32 ADMG_GetConfig(u32 tag); // Test builds have no host: the test's value of a table option, an extra option's default
+#endif
 
 // Prevent cross-jump optimization.
 #define BLOCK_CROSS_JUMP asm("");
@@ -158,7 +166,7 @@
 #define READ_OTID_FROM_SAVE T1_READ_32(gSaveBlock2Ptr->playerTrainerId)
 
 // NOTE: This uses hardware timers 2 and 3; this will not work during active link connections or with the eReader
-static inline void CycleCountStart()
+SHARED_INLINE void CycleCountStart()
 {
     REG_TM2CNT_H = 0;
     REG_TM3CNT_H = 0;
@@ -171,7 +179,7 @@ static inline void CycleCountStart()
     REG_TM2CNT_H = TIMER_1CLK | TIMER_ENABLE;
 }
 
-static inline u32 CycleCountEnd()
+SHARED_INLINE u32 CycleCountEnd()
 {
     // stop timers
     REG_TM2CNT_H = 0;
@@ -219,10 +227,11 @@ struct UCoords32
 
 struct Time
 {
-    /*0x00*/ s16 days;
-    /*0x02*/ s8 hours;
-    /*0x03*/ s8 minutes;
-    /*0x04*/ s8 seconds;
+    /* Day counts across the full SiiRtcInfo year range exceed both signed and unsigned 16-bit limits. */
+    s32 days;
+    s8 hours;
+    s8 minutes;
+    s8 seconds;
 };
 
 struct NPCFollowerPadding
@@ -268,8 +277,7 @@ struct PokeblockFeeder
 {
     s16 x;
     s16 y;
-    s8 mapNum;
-    s8 mapGroup;
+    MapId mapId;
     u16 stepCounter;
     struct Pokeblock pokeblock;
 };
@@ -386,17 +394,7 @@ struct SaveBlock3
     u8 apricornTrees[NUM_APRICORN_TREE_BYTES];
 #endif
     struct ChallengeSettings challengeSettings;
-    u16 registeredItemHold;
-#if OW_ALLOW_SAFARI_SAVING
-    enum SafariEvents activeSafari:8;
-    u8 numSafariBalls;
-    u8 safariZoneCaughtMons;
-    u8 safariZonePkblkUses;
-    u16 safariZoneStepCounter;
-#if !OW_DISABLE_POKEFEEDERS
-    struct PokeblockFeeder pokeblockFeeders[NUM_POKEBLOCK_FEEDERS];
-#endif // !OW_DISABLE_POKEFEEDERS
-#endif // OW_ALLOW_SAFARI_SAVING
+    enum Item registeredItemHold;
 }; /* max size 1624 bytes */
 
 extern struct SaveBlock3 *gSaveBlock3Ptr;
@@ -553,7 +551,7 @@ struct DomeMonData
 {
     enum Move moves[MAX_MON_MOVES];
     u8 evs[NUM_STATS];
-    u8 nature;
+    nature_t nature;
     //u8 padding;
 };
 
@@ -593,7 +591,7 @@ struct BattleFrontier
               //u8 padding1:4;
     /*0xCAA*/ u16 selectedPartyMons[MAX_FRONTIER_PARTY_SIZE];
     /*0xCB2*/ u16 curChallengeBattleNum; // Battle number / room number (Pike) / floor number (Pyramid)
-    /*0xCB4*/ u16 trainerIds[20];
+    /*0xCB4*/ enum TrainerId trainerIds[20];
     /*0xCDC*/ u32 winStreakActiveFlags;
     /*0xCE0*/ u16 towerWinStreaks[4][FRONTIER_LVL_MODE_COUNT];
     /*0xCF0*/ u16 towerRecordWinStreaks[4][FRONTIER_LVL_MODE_COUNT];
@@ -617,7 +615,7 @@ struct BattleFrontier
     /*0xD14*/ u16 domeRecordWinStreaks[2][FRONTIER_LVL_MODE_COUNT];
     /*0xD1C*/ u16 domeTotalChampionships[2][FRONTIER_LVL_MODE_COUNT];
     /*0xD24*/ struct BattleDomeTrainer domeTrainers[DOME_TOURNAMENT_TRAINERS_COUNT];
-    /*0xD64*/ u16 domeMonIds[DOME_TOURNAMENT_TRAINERS_COUNT][FRONTIER_PARTY_SIZE];
+    /*0xD64*/ enum Species domeMonIds[DOME_TOURNAMENT_TRAINERS_COUNT][FRONTIER_PARTY_SIZE];
     /*0xDC4*/ u16 unused_DC4;
     /*0xDC6*/ u16 palacePrize;
     /*0xDC8*/ u16 palaceWinStreaks[2][FRONTIER_LVL_MODE_COUNT];
@@ -637,7 +635,7 @@ struct BattleFrontier
               u8 pikeHintedRoomType:4;
               u8 pikeHealingRoomsDisabled:1;
     /*0xE11*/ //u8 padding2;
-    /*0xE12*/ u16 pikeHeldItemsBackup[FRONTIER_PARTY_SIZE];
+    enum Item pikeHeldItemsBackup[FRONTIER_PARTY_SIZE];
     /*0xE18*/ u16 pyramidPrize;
     /*0xE1A*/ u16 pyramidWinStreaks[FRONTIER_LVL_MODE_COUNT];
     /*0xE1E*/ u16 pyramidRecordStreaks[FRONTIER_LVL_MODE_COUNT];
@@ -654,7 +652,7 @@ struct BattleFrontier
     /*0xEB8*/ u16 battlePoints;
     /*0xEBA*/ u16 cardBattlePoints;
     /*0xEBC*/ u32 battlesCount;
-    /*0xEC0*/ u16 domeWinningMoves[DOME_TOURNAMENT_TRAINERS_COUNT];
+    enum Move domeWinningMoves[DOME_TOURNAMENT_TRAINERS_COUNT];
     /*0xEE0*/ u8 trainerFlags;
     /*0xEE1*/ u8 opponentNames[FRONTIER_LVL_MODE_COUNT][PLAYER_NAME_LENGTH + 1];
     /*0xEF1*/ u8 opponentTrainerIds[FRONTIER_LVL_MODE_COUNT][TRAINER_ID_LENGTH];
@@ -672,7 +670,7 @@ struct ApprenticeQuestion
     enum MoveSlot moveSlot:2;
     u8 suggestedChange:2; // TRUE if told to use held item or second move, FALSE if told to use no item or first move
     //u8 padding;
-    u16 data; // used both as an itemId and a move
+    u32 data; // Item or move ID
 };
 
 struct PlayersApprentice
@@ -749,7 +747,8 @@ struct SaveBlock2
     /*0x624*/ u16 contestLinkResults[CONTEST_CATEGORIES_COUNT][CONTESTANT_COUNT];
     /*0x64C*/ struct BattleFrontier frontier;
              u8 rivalName[PLAYER_NAME_LENGTH + 1];
-}; // sizeof=0xF2C
+    struct CharacterLook characterLook;
+};
 
 extern struct SaveBlock2 *gSaveBlock2Ptr;
 
@@ -792,8 +791,7 @@ struct SecretBase
 
 struct WarpData
 {
-    s8 mapGroup;
-    s8 mapNum;
+    MapId mapId;
     s8 warpId;
     //u8 padding;
     s16 x, y;
@@ -828,11 +826,10 @@ struct Roamer
 struct RamScriptData
 {
     u8 magic;
-    u8 mapGroup;
-    u8 mapNum;
     u8 localId;
+    u8 unused[2];
+    MapId mapId;
     u8 script[995];
-    //u8 padding;
 };
 
 struct RamScript
@@ -1007,7 +1004,7 @@ struct LilycoveLadyQuiz
     /*0x016*/ u16 playerAnswer;
     /*0x018*/ u8 playerName[PLAYER_NAME_LENGTH + 1];
     /*0x020*/ u16 playerTrainerId[TRAINER_ID_LENGTH];
-    /*0x028*/ u16 prize;
+    enum Item prize;
     /*0x02A*/ bool8 waitingForChallenger;
     /*0x02B*/ u8 questionId;
     /*0x02C*/ u8 prevQuestionId;
@@ -1024,7 +1021,7 @@ struct LilycoveLadyFavor
     /*0x00C*/ u8 favorId;
     /*0x00D*/ //u8 padding1;
     /*0x00E*/ enum Item itemId;
-    /*0x010*/ u16 bestItem;
+    enum Item bestItem;
     /*0x012*/ u8 language;
     /*0x013*/ //u8 padding2;
 };
@@ -1237,14 +1234,14 @@ struct SaveBlock1
     /*0x2F*/ u8 weatherCycleStage;
     /*0x30*/ u8 flashLevel;
     /*0x31*/ //u8 padding1;
-    /*0x32*/ u16 mapLayoutId;
+    /*0x32*/ u32 mapLayoutId;
     /*0x34*/ u16 mapView[0x100];
     /*0x234*/ u8 playerPartyCount;
     /*0x235*/ //u8 padding2[3];
     /*0x238*/ struct Pokemon playerParty[PARTY_SIZE];
     /*0x490*/ u32 money;
     /*0x494*/ u16 coins;
-    /*0x496*/ u16 registeredItem; // registered for use with SELECT button
+    enum Item registeredItem; // registered for use with SELECT button
     /*0x498*/ struct ItemSlot pcItems[PC_ITEMS_COUNT];
     /*0x560 -> 0x848 is bag storage*/
     /*0x560*/ struct Bag bag;
@@ -1263,7 +1260,7 @@ struct SaveBlock1
     /*0xA30*/ struct ObjectEvent objectEvents[OBJECT_EVENTS_COUNT];
     /*0xC70*/ struct ObjectEventTemplate objectEventTemplates[OBJECT_EVENT_TEMPLATES_COUNT];
     /*0x1270*/ u8 flags[NUM_FLAG_BYTES];
-    /*0x139C*/ u16 vars[VARS_COUNT];
+    u32 vars[VARS_COUNT];
     /*0x159C*/ u32 gameStats[NUM_GAME_STATS];
     /*0x169C*/ struct BerryTree berryTrees[BERRY_TREES_COUNT];
     /*0x1A9C*/ struct SecretBase secretBases[SECRET_BASES_COUNT];
@@ -1281,12 +1278,13 @@ struct SaveBlock1
     /*0x27CA*/ //u8 padding4[2];
     /*0x2B50*/ PokeNews pokeNews[POKE_NEWS_COUNT];
     /*0x2B90*/ enum Species outbreakPokemonSpecies;
-    /*0x2B92*/ u8 outbreakLocationMapNum;
-    /*0x2B93*/ u8 outbreakLocationMapGroup;
+    /*0x2B92*/ u8 outbreakUnused0;
+    /*0x2B93*/ u8 outbreakUnused00;
     /*0x2B94*/ u8 outbreakPokemonLevel;
     /*0x2B95*/ u8 outbreakUnused1;
     /*0x2B96*/ u16 outbreakUnused2;
-    /*0x2B98*/ u16 outbreakPokemonMoves[MAX_MON_MOVES];
+    MapId outbreakLocation;
+    enum Move outbreakPokemonMoves[MAX_MON_MOVES];
     /*0x2BA0*/ u8 outbreakUnused3;
     /*0x2BA1*/ u8 outbreakPokemonProbability;
     /*0x2BA2*/ u16 outbreakDaysLeft;
@@ -1380,5 +1378,8 @@ extern bool32 gLoadFail;
 extern bool32 gCountAllocs;
 extern s32 gSpriteAllocs;
 #endif // TESTING
+
+#include "admg_registry.h"
+#include "admg_extended.h"
 
 #endif // GUARD_GLOBAL_H

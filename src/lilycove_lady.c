@@ -247,9 +247,9 @@ bool8 IsFavorLadyThresholdMet(void)
     return numItemsGiven < LILYCOVE_LADY_GIFT_THRESHOLD ? FALSE : TRUE;
 }
 
-u16 FavorLadyGetPrize(void)
+enum Item FavorLadyGetPrize(void)
 {
-    u16 prize;
+    enum Item prize;
 
     sFavorLadyPtr = &gSaveBlock1Ptr->lilycoveLady.favor;
     prize = sFavorLady[sFavorLadyPtr->favorId].prize;

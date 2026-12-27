@@ -1,4 +1,5 @@
 #include "global.h"
+#include "admg_state.h"
 #include "apprentice.h"
 #include "battle.h"
 #include "battle_tower.h"
@@ -81,7 +82,7 @@ COMMON_DATA struct ApprenticeQuestionData *gApprenticeQuestionData = NULL;
 COMMON_DATA void (*gApprenticeFunc)(void) = NULL;
 
 // This file's functions.
-static u16 GetRandomAlternateMove(u8 monId);
+static enum Move GetRandomAlternateMove(u8 monId);
 static bool8 TrySetMove(u8 monId, enum Move move);
 static void CreateChooseAnswerTask(bool8 noBButton, u8 itemsCount, u8 windowId);
 static u8 CreateAndShowWindow(u8 left, u8 top, u8 width, u8 height);
@@ -119,6 +120,11 @@ static void ShiftSavedApprentices(void);
 
 void BufferApprenticeChallengeText(u8 saveApprenticeId)
 {
+    if (gSaveBlock2Ptr == NULL || saveApprenticeId >= APPRENTICE_COUNT)
+    { ADMG_StateAccessRejected(saveApprenticeId, __func__); return; }
+    if (gSaveBlock2Ptr->apprentices[saveApprenticeId].id >= NUM_APPRENTICES)
+    { ADMG_StateAccessRejected(gSaveBlock2Ptr->apprentices[saveApprenticeId].id, __func__); return; }
+
     u8 i, num;
     const u8 *challengeText;
 
@@ -309,7 +315,7 @@ static void SetRandomQuestionData(void)
 
 // Get the second move choice for the "Which move" question
 // Unlike the first move choice, this can be either a level up move or a TM/HM move
-static u16 GetRandomAlternateMove(u8 monId)
+static enum Move GetRandomAlternateMove(u8 monId)
 {
     u8 i, j;
     u8 id;
@@ -434,7 +440,7 @@ static bool8 TrySetMove(u8 monId, enum Move move)
     return TRUE;
 }
 
-static void GetLatestLearnedMoves(enum Species species, u16 *moves)
+static void GetLatestLearnedMoves(enum Species species, enum Move *moves)
 {
     u8 i, j;
     u8 level, numLearnsetMoves;
@@ -1239,6 +1245,9 @@ static void GetShouldApprenticeLeave(void)
 
 const u8 *GetApprenticeNameInLanguage(u32 apprenticeId, enum Language language)
 {
+    if (apprenticeId >= NUM_APPRENTICES)
+    { ADMG_StateAccessRejected(apprenticeId, __func__); return gText_EmptyString2; }
+
     const struct ApprenticeTrainer *apprentice = &gApprentices[apprenticeId];
 
     switch (language)

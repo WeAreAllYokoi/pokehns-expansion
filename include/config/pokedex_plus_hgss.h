@@ -2,12 +2,18 @@
 #define GUARD_CONFIG_POKEDEX_PLUS_HGSS_H
 
 #define POKEDEX_PLUS_HGSS                   TRUE // If TRUE, enables the custom HGSS style Pokedex.
-#define HGSS_DECAPPED                       FALSE // If TRUE, uses decapped gfx and strings.
-#define HGSS_DARK_MODE                      FALSE // If TRUE, enables dark mode.
-#define HGSS_HIDE_UNSEEN_EVOLUTION_NAMES    FALSE // If TRUE, hides evolution mon names.
-#define HGSS_HIDE_UNOWNED_EVOLUTION_METHODS FALSE // If TRUE, hides evolution methods.
-#define HGSS_SORT_TMS_BY_NUM                FALSE // If TRUE, sorts the TMS in HGSS Dex by TM number, rather than alphabetically.
-#define HGSS_SHOW_EGG_MOVES_FOR_EVOS        FALSE // If TRUE, shows Egg Moves for evolved Pokémon too.
+#define ADMG_DEFAULT_HGSS_DECAPPED                       FALSE // If TRUE, uses decapped gfx and strings.
+#define HGSS_DECAPPED ADMG_CONFIG_EXTRA(HGSS_DECAPPED)
+#define ADMG_DEFAULT_HGSS_DARK_MODE                      FALSE // If TRUE, enables dark mode.
+#define HGSS_DARK_MODE ADMG_CONFIG_EXTRA(HGSS_DARK_MODE)
+#define ADMG_DEFAULT_HGSS_HIDE_UNSEEN_EVOLUTION_NAMES    FALSE // If TRUE, hides evolution mon names.
+#define HGSS_HIDE_UNSEEN_EVOLUTION_NAMES ADMG_CONFIG_EXTRA(HGSS_HIDE_UNSEEN_EVOLUTION_NAMES)
+#define ADMG_DEFAULT_HGSS_HIDE_UNOWNED_EVOLUTION_METHODS FALSE // If TRUE, hides evolution methods.
+#define HGSS_HIDE_UNOWNED_EVOLUTION_METHODS ADMG_CONFIG_EXTRA(HGSS_HIDE_UNOWNED_EVOLUTION_METHODS)
+#define ADMG_DEFAULT_HGSS_SORT_TMS_BY_NUM                FALSE // Sort TMs in the HGSS Pokédex by TM number instead of alphabetically
+#define HGSS_SORT_TMS_BY_NUM ADMG_CONFIG_EXTRA(HGSS_SORT_TMS_BY_NUM)
+#define ADMG_DEFAULT_HGSS_SHOW_EGG_MOVES_FOR_EVOS        FALSE // If TRUE, shows Egg Moves for evolved Pokémon too.
+#define HGSS_SHOW_EGG_MOVES_FOR_EVOS ADMG_CONFIG_EXTRA(HGSS_SHOW_EGG_MOVES_FOR_EVOS)
 
 #if IS_HNS
 #define SEPARATE_OBTAINABLE_DEX             TRUE

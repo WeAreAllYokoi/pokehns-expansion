@@ -1,4 +1,7 @@
 #include "global.h"
+#include "admg_region.h"
+#include "admg_trainer_actor.h"
+#include "admg_battle_intro.h"
 #include "battle.h"
 #include "battle_anim.h"
 #include "battle_bg.h"
@@ -14,6 +17,7 @@
 #include "link.h"
 #include "load_save.h"
 #include "main.h"
+#include "malloc.h"
 #include "menu.h"
 #include "overworld.h"
 #include "palette.h"
@@ -83,10 +87,35 @@ static const union AffineAnimCmd sVsLetterAffineAnimCmds1[] =
     AFFINEANIMCMD_END,
 };
 
+static const union AffineAnimCmd sVsLetterAffineAnimCmds_GrowBig[] =
+{
+    AFFINEANIMCMD_FRAME(0x00C0, 0x00C0, 0x00, 0x00),
+    AFFINEANIMCMD_FRAME(0x0018, 0x0018, 0x00, 0x80),
+    AFFINEANIMCMD_FRAME(0x0018, 0x0018, 0x00, 0x80),
+    AFFINEANIMCMD_END,
+};
+
+static const union AffineAnimCmd sVsLetterAffineAnimCmds_Slam[] =
+{
+    AFFINEANIMCMD_FRAME(0x0200, 0x0200, 0x00, 0x00),
+    AFFINEANIMCMD_FRAME(-0x0030, -0x0030, 0x00, 0x08),
+    AFFINEANIMCMD_END,
+};
+
+static const union AffineAnimCmd sVsLetterAffineAnimCmds_SlamBig[] =
+{
+    AFFINEANIMCMD_FRAME(0x0200, 0x0200, 0x00, 0x00),
+    AFFINEANIMCMD_FRAME(-0x0028, -0x0028, 0x00, 0x08),
+    AFFINEANIMCMD_END,
+};
+
 static const union AffineAnimCmd *const sVsLetterAffineAnimTable[] =
 {
     sVsLetterAffineAnimCmds0,
     sVsLetterAffineAnimCmds1,
+    sVsLetterAffineAnimCmds_GrowBig,
+    sVsLetterAffineAnimCmds_Slam,
+    sVsLetterAffineAnimCmds_SlamBig,
 };
 
 #define TAG_VS_LETTERS 10000
@@ -960,6 +989,32 @@ static void LoadBattleEnvironmentEntryGfx(u16 environment)
     DecompressDataWithHeaderVram(tilemap, (void *)BG_SCREEN_ADDR(28));
 }
 
+static bool8 ADMG_TryGetTrainerBackgroundOverride(u8 *environment, bool8 *hasOverride)
+{
+    *hasOverride = FALSE;
+    /* All ten native Secret Base classes select neither override. This loader
+     * also runs after FreeBattleResources in evolution; it must not acquire
+     * a dependency on a destroyed battle-only provider. Keep debug queries. */
+    if ((gBattleTypeFlags & BATTLE_TYPE_SECRET_BASE) && !gIsDebugBattle)
+        return TRUE;
+    // Trainer Tower's opponents aren't in the trainer table, so there's no class to choose a background by
+    if (TRAINER_BATTLE_PARAM.opponentA == TRAINER_NONE && !gIsDebugBattle)
+        return TRUE;
+    u64 generation = ADMG_BeginStateAccessCheck();
+    struct ADMG_TrainerActorRef actor;
+    if (!ADMG_TryClassifyTrainerActor(TRAINER_BATTLE_PARAM.opponentA,
+        ADMG_ACTOR_CONTENT, ADMG_ACTOR_OPPONENT, &actor)) return FALSE;
+    enum TrainerClassID trainerClass = GetTrainerClassFromId(TRAINER_BATTLE_PARAM.opponentA);
+    if (!ADMG_EndStateAccessCheck(generation)) return FALSE;
+    if (trainerClass == TRAINER_CLASS_LEADER)
+    { *environment = BATTLE_ENVIRONMENT_LEADER; *hasOverride = TRUE; }
+    else if (trainerClass == TRAINER_CLASS_CHAMPION)
+    { *environment = BATTLE_ENVIRONMENT_CHAMPION; *hasOverride = TRUE; }
+    return TRUE;
+}
+
+static u8 GetBattleEnvironmentOverride(void) __attribute__((used, noipa));
+
 static u8 GetBattleEnvironmentOverride(void)
 {
     u8 battleScene = GetCurrentMapBattleScene();
@@ -990,17 +1045,21 @@ static u8 GetBattleEnvironmentOverride(void)
     }
     else if (IsTrainerBattle())
     {
-        u32 trainerClass = GetTrainerClassFromId(TRAINER_BATTLE_PARAM.opponentA);
+        u8 environment;
+        bool8 hasOverride;
+        if (!ADMG_TryGetTrainerBackgroundOverride(&environment, &hasOverride)) return gBattleEnvironment;
+        if (hasOverride) return environment;
     #if IS_HNS
+        u32 trainerClass = GetTrainerClassFromId(TRAINER_BATTLE_PARAM.opponentA);
         // Clair's first battle and Blaine use the volcano cave background instead of the usual stadium.
         if (TRAINER_BATTLE_PARAM.opponentA == TRAINER_CLAIR_1_HNS
          || TRAINER_BATTLE_PARAM.opponentA == TRAINER_BLAINE_HNS)
             return BATTLE_ENVIRONMENT_VOLCANO_CAVE;
-    #endif
         if (trainerClass == TRAINER_CLASS_LEADER || trainerClass == TRAINER_CLASS_LEADER_FRLG || trainerClass == TRAINER_CLASS_LEADER_HNS || trainerClass == TRAINER_CLASS_LEADER_KANTO_HNS)
             return BATTLE_ENVIRONMENT_LEADER;
         else if (trainerClass == TRAINER_CLASS_CHAMPION || trainerClass == TRAINER_CLASS_CHAMPION_FRLG || trainerClass == TRAINER_CLASS_CHAMPION_HNS)
             return BATTLE_ENVIRONMENT_CHAMPION;
+    #endif
     }
 
     if (battleScene == MAP_BATTLE_SCENE_NORMAL)
@@ -1020,7 +1079,7 @@ void BattleInitBgsAndWindows(void)
         SetBgTilemapBuffer(1, gBattleAnimBgTilemapBuffer);
         SetBgTilemapBuffer(2, gBattleAnimBgTilemapBuffer);
     }
-    else if (IS_FRLG && (HasAnyBattleFlags(BATTLE_TYPE_FIRST_BATTLE | BATTLE_TYPE_CATCH_TUTORIAL)))
+    else if (ADMG_IsFrlgContext() && (HasAnyBattleFlags(BATTLE_TYPE_FIRST_BATTLE | BATTLE_TYPE_CATCH_TUTORIAL)))
     {
         gBattleScripting.windowsType = B_WIN_TYPE_KANTO_TUTORIAL;
     }
@@ -1051,7 +1110,7 @@ void LoadBattleMenuWindowGfx(void)
     LoadPalette(gBattleWindowTextPalette, BG_PLTT_ID(5), PLTT_SIZE_4BPP);
 
     if (HasAnyBattleFlags(BATTLE_TYPE_ARENA | BATTLE_TYPE_POKEDUDE)
-    || (IS_FRLG && HasAnyBattleFlags(BATTLE_TYPE_FIRST_BATTLE)))
+    || (ADMG_IsFrlgContext() && HasAnyBattleFlags(BATTLE_TYPE_FIRST_BATTLE)))
     {
         // Load graphics for the Battle Arena referee's mid-battle messages.
         Menu_LoadStdPalAt(BG_PLTT_ID(7));
@@ -1061,9 +1120,20 @@ void LoadBattleMenuWindowGfx(void)
     }
 }
 
+static bool8 ADMG_TryGetBattleBackgroundEnvironment(u8 *environment)
+{
+    u64 generation = ADMG_BeginStateAccessCheck();
+    u8 selected = GetBattleEnvironmentOverride();
+    if (!ADMG_EndStateAccessCheck(generation)) return FALSE;
+    *environment = selected;
+    return TRUE;
+}
+
 void DrawMainBattleBackground(void)
 {
-    LoadBattleEnvironmentGfx(GetBattleEnvironmentOverride());
+    u8 environment;
+    if (!ADMG_TryGetBattleBackgroundEnvironment(&environment)) return;
+    LoadBattleEnvironmentGfx(environment);
 }
 
 void LoadBattleTextboxAndBackground(void)
@@ -1226,11 +1296,108 @@ static void DrawLinkBattleVsScreenOutcomeText(void)
     }
 }
 
+#define VS_LETTERS_SIZE 0x1000
+#define VS_LETTERS_ROWS 128 // of 64 pixels: the V's, then the S's
+
+// A row's eight pixels from a tile, or none outside the letter
+static u32 GetVsLetterPixels(const u32 *letters, u32 letter, s32 x, s32 y)
+{
+    if (x < 0 || x > 7 || y < 0 || y > 63)
+        return 0;
+    return letters[((letter * 8 + y / 8) * 8 + x) * 8 + y % 8];
+}
+
+// The letters are white, and the scene behind them can be, too. Each pixel is 4 bits.
+static void OutlineVsLetters(const u32 *letters, u32 *outlined)
+{
+    u32 row, x, distance;
+
+    for (row = 0; row < VS_LETTERS_ROWS; row++)
+    {
+        u32 letter = row / 64, y = row % 64;
+
+        for (x = 0; x < 8; x++)
+        {
+            u32 inside = GetVsLetterPixels(letters, letter, x, y);
+            u32 around = 0;
+            s32 near;
+
+            for (near = -2; near <= 2; near++)
+            {
+                u32 left = GetVsLetterPixels(letters, letter, (s32)x - 1, y + near);
+                u32 middle = GetVsLetterPixels(letters, letter, x, y + near);
+                u32 right = GetVsLetterPixels(letters, letter, x + 1, y + near);
+
+                around |= middle;
+                for (distance = 1; distance <= 2; distance++)
+                    around |= middle << (distance * 4) | middle >> (distance * 4) | left >> (32 - distance * 4) | right << (32 - distance * 4);
+            }
+            outlined[((letter * 8 + y / 8) * 8 + x) * 8 + y % 8] = inside | (around & ~inside & 0x11111111);
+        }
+    }
+}
+
+static void LoadOutlinedVsLetters(void)
+{
+    u32 *letters = Alloc(VS_LETTERS_SIZE);
+    u32 *outlined = Alloc(VS_LETTERS_SIZE);
+
+    if (letters != NULL && outlined != NULL)
+    {
+        struct SpriteSheet sheet = {outlined, VS_LETTERS_SIZE, TAG_VS_LETTERS};
+
+        DecompressDataWithHeaderWram(gVsLettersGfx, letters);
+        OutlineVsLetters(letters, outlined);
+        LoadSpriteSheet(&sheet);
+    }
+    else
+    {
+        LoadCompressedSpriteSheetUsingHeap(&sVsLettersSpriteSheet);
+    }
+    TRY_FREE_AND_SET_NULL(outlined);
+    TRY_FREE_AND_SET_NULL(letters);
+}
+
+static u32 CreateVsLetter(const struct SpriteTemplate *template, u32 letter, s32 x, bool32 isBig)
+{
+    u32 spriteId = CreateSprite(template, x, 80, 0);
+    struct Sprite *sprite = &gSprites[spriteId];
+
+    sprite->oam.tileNum += letter * 0x40;
+    sprite->data[0] = letter;
+    sprite->data[1] = x;
+    sprite->data[2] = 0;
+    sprite->sGrowAnim = isBig ? 2 : 1;
+    StartSpriteAffineAnim(sprite, isBig ? 4 : 3);
+    return spriteId;
+}
+
+void ADMG_ShowVsLetters(bool32 isBig)
+{
+    u32 palette;
+
+    LoadOutlinedVsLetters();
+    palette = AllocSpritePalette(TAG_VS_LETTERS);
+    if (palette == 0xFF)
+        palette = 0;
+    gPlttBufferUnfaded[OBJ_PLTT_ID(palette) + 1] = gPlttBufferFaded[OBJ_PLTT_ID(palette) + 1] = RGB2GBA(32, 32, 48);
+    gPlttBufferUnfaded[OBJ_PLTT_ID(palette) + 15] = gPlttBufferFaded[OBJ_PLTT_ID(palette) + 15] = RGB_WHITE;
+    gBattleStruct->linkBattleVsSpriteId_V = CreateVsLetter(&sVsLetter_V_SpriteTemplate, 0, isBig ? 106 : 111, isBig);
+    gBattleStruct->linkBattleVsSpriteId_S = CreateVsLetter(&sVsLetter_S_SpriteTemplate, 1, isBig ? 134 : 129, isBig);
+}
+
 void InitLinkBattleVsScreen(u8 taskId)
 {
     struct LinkPlayer *linkPlayer;
     u8 *name;
     s32 i, palId;
+
+    if (ADMG_IsBattleIntroActive() && gTasks[taskId].data[5] == 0)
+    {
+        ADMG_SetBattleIntroParties(gTasks[taskId].data[3], gTasks[taskId].data[4]);
+        DestroyTask(taskId);
+        return;
+    }
 
     switch (gTasks[taskId].data[0])
     {
@@ -1336,7 +1503,11 @@ void InitLinkBattleVsScreen(u8 taskId)
 
 void DrawBattleEntryBackground(void)
 {
-    if (HasAnyBattleFlags(BATTLE_TYPE_LINK))
+    if (HasAnyBattleFlags(BATTLE_TYPE_LINK) && ADMG_IsBattleIntroActive())
+    {
+        ADMG_StartBattleIntro();
+    }
+    else if (HasAnyBattleFlags(BATTLE_TYPE_LINK))
     {
         DecompressDataWithHeaderVram(gBattleVSFrame_Gfx, (void *)(BG_CHAR_ADDR(1)));
         DecompressDataWithHeaderVram(gVsLettersGfx, (void *)OBJ_VRAM0);
@@ -1379,16 +1550,18 @@ void DrawBattleEntryBackground(void)
     }
     else if (HasAnyBattleFlags(BATTLE_TYPE_LEGENDARY))
     {
-        LoadBattleEnvironmentEntryGfx(GetBattleEnvironmentOverride());
+        { u8 selected; if (!ADMG_TryGetBattleBackgroundEnvironment(&selected)) return; LoadBattleEnvironmentEntryGfx(selected); }
     }
     else
     {
         if (IsTrainerBattle())
         {
-            enum TrainerClassID trainerClass = GetTrainerClassFromId(TRAINER_BATTLE_PARAM.opponentA);
-            if (trainerClass == TRAINER_CLASS_LEADER || trainerClass == TRAINER_CLASS_CHAMPION)
+            u8 environment;
+            bool8 hasOverride;
+            if (!ADMG_TryGetTrainerBackgroundOverride(&environment, &hasOverride)) return;
+            if (hasOverride)
             {
-                LoadBattleEnvironmentEntryGfx(GetBattleEnvironmentOverride());
+                { u8 selected; if (!ADMG_TryGetBattleBackgroundEnvironment(&selected)) return; LoadBattleEnvironmentEntryGfx(selected); }
                 return;
             }
         }
@@ -1400,6 +1573,11 @@ void DrawBattleEntryBackground(void)
 bool8 LoadChosenBattleElement(u8 caseId)
 {
     bool8 ret = FALSE;
+    u8 environment = 0;
+    /* Existing native callers request only 0/1. Retain callable 3/4/5 without
+     * imposing actor prerequisites on textbox/menu/default cases. */
+    if (caseId >= 3 && caseId <= 5
+        && !ADMG_TryGetBattleBackgroundEnvironment(&environment)) return FALSE;
 
     switch (caseId)
     {
@@ -1414,13 +1592,13 @@ bool8 LoadChosenBattleElement(u8 caseId)
         LoadPalette(gBattleTextboxPalette, BG_PLTT_ID(0), 2 * PLTT_SIZE_4BPP);
         break;
     case 3:
-        DecompressDataWithHeaderVram(gBattleEnvironmentInfo[GetBattleEnvironmentOverride()].background.tileset, (void *)(BG_CHAR_ADDR(2)));
+        DecompressDataWithHeaderVram(gBattleEnvironmentInfo[environment].background.tileset, (void *)(BG_CHAR_ADDR(2)));
         break;
     case 4:
-        DecompressDataWithHeaderVram(gBattleEnvironmentInfo[GetBattleEnvironmentOverride()].background.tilemap, (void *)(BG_SCREEN_ADDR(26)));
+        DecompressDataWithHeaderVram(gBattleEnvironmentInfo[environment].background.tilemap, (void *)(BG_SCREEN_ADDR(26)));
         break;
     case 5:
-        LoadPalette(gBattleEnvironmentInfo[GetBattleEnvironmentOverride()].palette, BG_PLTT_ID(2), 3 * PLTT_SIZE_4BPP);
+        LoadPalette(gBattleEnvironmentInfo[environment].palette, BG_PLTT_ID(2), 3 * PLTT_SIZE_4BPP);
         break;
     case 6:
         LoadBattleMenuWindowGfx();

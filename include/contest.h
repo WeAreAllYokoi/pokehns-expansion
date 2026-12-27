@@ -162,7 +162,7 @@ struct Contest
     s8 applauseLevel;
     u8 prevTurnOrder[CONTESTANT_COUNT];
     u32 unusedRng;
-    u16 moveHistory[CONTEST_NUM_APPEALS][CONTESTANT_COUNT];
+    enum Move moveHistory[CONTEST_NUM_APPEALS][CONTESTANT_COUNT];
     u8 excitementHistory[CONTEST_NUM_APPEALS][CONTESTANT_COUNT];
     u8 applauseMeterSpriteId;
     u8 contestSetupState;
@@ -174,8 +174,8 @@ struct ContestantStatus
     s16 baseAppeal;
     s16 appeal;
     s16 pointTotal;
-    u16 currMove;
-    u16 prevMove;
+    enum Move currMove;
+    enum Move prevMove;
     u8 moveCategory;
     u8 ranking:2;
     u8 unused1:2;
@@ -231,7 +231,7 @@ struct ContestAppealMoveResults
 struct ContestAIInfo
 {
     /*0x00*/ u8 aiState;
-    /*0x02*/ u16 nextMove;
+    enum Move nextMove;
     /*0x04*/ enum MoveSlot nextMoveIndex;
     /*0x05*/ u8 moveScores[MAX_MON_MOVES];
     /*0x09*/ u8 aiAction;
@@ -272,8 +272,8 @@ struct ContestFinalStandings
 
 struct ContestTV
 {
-    u16 appeals[CONTEST_NUM_APPEALS];
-    s16 move;
+    enum Move appeals[CONTEST_NUM_APPEALS];
+    enum Move move;
     u8 winnerFlags;
     u8 loserFlags;
     bool8 madeAppeal:1;

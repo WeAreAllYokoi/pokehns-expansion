@@ -1,4 +1,13 @@
 #include "global.h"
+#include "admg_developer_tools.h"
+#include "admg_region.h"
+#include "admg_retention.h"
+#include "admg_feature_settings.h"
+#include "admg_feature_state.h"
+#include "admg_registry.h"
+#include "admg_feature_bindings.h"
+#include "admg_state.h"
+#include "admg_rematch_state.h"
 #include "overworld.h"
 #include "constants/heal_locations.h"
 #include "battle_pyramid.h"
@@ -31,6 +40,7 @@
 #include "follower_npc.h"
 #include "gpu_regs.h"
 #include "heal_location.h"
+#include "constants/heal_locations.h"
 #include "io_reg.h"
 #include "item.h"
 #include "item_icon.h"
@@ -90,7 +100,7 @@
 #include "nuzlocke.h"
 #include "pokemon_storage_system.h"
 
-STATIC_ASSERT((B_FLAG_FOLLOWERS_DISABLED == 0 || OW_FOLLOWERS_ENABLED), FollowersFlagAssignedWithoutEnablingThem);
+STATIC_ASSERT((B_FLAG_FOLLOWERS_DISABLED == 0 || ADMG_DEFAULT_OW_FOLLOWERS_ENABLED), FollowersFlagAssignedWithoutEnablingThem); // Check the configured default
 
 struct CableClubPlayer
 {
@@ -118,6 +128,9 @@ struct CableClubPlayer
 #define FACING_FORCED_RIGHT 10
 
 extern const struct MapLayout *const gMapLayouts[];
+// Layouts for IDs starting at FIRST_ADDED_LAYOUT, defined in admg_registry_tables.c
+// gADMG_RegistryCounts.addedLayouts gives the row count
+extern const struct MapLayout *const gADMG_AddedLayouts[];
 extern const struct MapHeader *const *const gMapGroups[];
 
 static void Overworld_ResetStateAfterWhiteOut(void);
@@ -242,8 +255,7 @@ static EWRAM_DATA s16 sCreditsOverworld_CmdIndex = 0;
 
 static const struct WarpData sDummyWarpData =
 {
-    .mapGroup = MAP_GROUP(MAP_UNDEFINED),
-    .mapNum = MAP_NUM(MAP_UNDEFINED),
+    .mapId = MAP_UNDEFINED,
     .warpId = WARP_ID_NONE,
     .x = -1,
     .y = -1,
@@ -411,7 +423,7 @@ void DoWhiteOut(void)
             MoveFirstBoxPokemonToParty();
         }
     }
-    if (IS_FRLG)
+    if (ADMG_IsFrlgContext())
         RunScriptImmediately(EventScript_ResetEliteFourEnd);
     else
         RunScriptImmediately(EventScript_WhiteOut);
@@ -420,7 +432,7 @@ void DoWhiteOut(void)
     SetWarpDestinationToLastHealLocation();
     if (GetSafariZoneFlag() && !IS_HNS)
     {
-        VarSet(VAR_SAFARI_WARP_STATE, SAFARI_WARP_WHITEOUT);
+        SetSafariWarpState(SAFARI_WARP_WHITEOUT);
         if (ShouldRetireFromSafariOnWhiteout())
             SetSafariExitWarp();
     }
@@ -458,29 +470,28 @@ void Overworld_ResetStateAfterDigEscRope(void)
     ResetSafariZoneFlag();
 }
 
-#if B_RESET_FLAGS_VARS_AFTER_WHITEOUT == TRUE
+// Keep this available; Overworld_ResetStateAfterWhiteOut calls it when B_RESET_FLAGS_VARS_AFTER_WHITEOUT is enabled
 void Overworld_ResetBattleFlagsAndVars(void)
 {
     ResetStartingStatuses();
 
-    #if B_VAR_WILD_AI_FLAGS != 0
-        VarSet(B_VAR_WILD_AI_FLAGS,0);
-    #endif
+    if (ADMG_GetFeatureBinding(ADMG_BINDING_B_VAR_WILD_AI_FLAGS) != 0)
+        VarSet(ADMG_GetFeatureBinding(ADMG_BINDING_B_VAR_WILD_AI_FLAGS),0);
 
-    #if B_VAR_NO_BAG_USE != 0
-        VarSet(B_VAR_NO_BAG_USE, 0);
-    #endif
 
-    FlagClear(B_FLAG_INVERSE_BATTLE);
-    FlagClear(WE_FLAG_FORCE_DOUBLE_WILD);
-    FlagClear(WE_SMART_WILD_AI_FLAG);
-    FlagClear(WE_FLAG_NO_CATCHING);
-    FlagClear(WE_FLAG_NO_RUNNING);
-    FlagClear(B_FLAG_DYNAMAX_BATTLE);
-    FlagClear(B_FLAG_SKY_BATTLE);
-    FlagClear(B_FLAG_NO_WHITEOUT);
+    if (ADMG_GetFeatureBinding(ADMG_BINDING_B_VAR_NO_BAG_USE) != 0)
+        VarSet(ADMG_GetFeatureBinding(ADMG_BINDING_B_VAR_NO_BAG_USE), 0);
+
+
+    FlagClear(ADMG_GetFeatureBinding(ADMG_BINDING_B_FLAG_INVERSE_BATTLE));
+    FlagClear(ADMG_GetFeatureBinding(ADMG_BINDING_WE_FLAG_FORCE_DOUBLE_WILD));
+    FlagClear(ADMG_GetFeatureBinding(ADMG_BINDING_WE_SMART_WILD_AI_FLAG));
+    FlagClear(ADMG_GetFeatureBinding(ADMG_BINDING_WE_FLAG_NO_CATCHING));
+    FlagClear(ADMG_GetFeatureBinding(ADMG_BINDING_WE_FLAG_NO_RUNNING));
+    FlagClear(ADMG_GetFeatureBinding(ADMG_BINDING_B_FLAG_DYNAMAX_BATTLE));
+    FlagClear(ADMG_GetFeatureBinding(ADMG_BINDING_B_FLAG_SKY_BATTLE));
+    FlagClear(ADMG_GetFeatureBinding(ADMG_BINDING_B_FLAG_NO_WHITEOUT));
 }
-#endif
 
 static void Overworld_ResetStateAfterWhiteOut(void)
 {
@@ -488,7 +499,7 @@ static void Overworld_ResetStateAfterWhiteOut(void)
     FlagClear(FLAG_SYS_CYCLING_ROAD);
     FlagClear(FLAG_SYS_CRUISE_MODE);
     if (!IS_HNS) // Heart & Soul's gates take the Safari Balls back on the next visit
-        VarSet(VAR_SAFARI_WARP_STATE, 0);
+        ClearSafariWarpState();
     FlagClear(FLAG_SYS_USE_STRENGTH);
     FlagClear(FLAG_SYS_USE_FLASH);
     if (B_RESET_FLAGS_VARS_AFTER_WHITEOUT == TRUE)
@@ -566,17 +577,15 @@ void LoadObjEventTemplatesFromHeader(void)
         {
             // load target object from the connecting map
             u8 localId = gMapHeader.events->objectEvents[i].targetLocalId;
-            u8 mapNum = gMapHeader.events->objectEvents[i].targetMapNum;
-            u8 mapGroup = gMapHeader.events->objectEvents[i].targetMapGroup;
-            const struct MapHeader *connectionMap = Overworld_GetMapHeaderByGroupAndId(mapGroup, mapNum);
+            MapId mapId = gMapHeader.events->objectEvents[i].targetMapId;
+            const struct MapHeader *connectionMap = GetMapHeader(mapId);
 
             gSaveBlock1Ptr->objectEventTemplates[i] = connectionMap->events->objectEvents[localId - 1];
             gSaveBlock1Ptr->objectEventTemplates[i].localId = gMapHeader.events->objectEvents[i].localId;
             gSaveBlock1Ptr->objectEventTemplates[i].x = gMapHeader.events->objectEvents[i].x;
             gSaveBlock1Ptr->objectEventTemplates[i].y = gMapHeader.events->objectEvents[i].y;
             gSaveBlock1Ptr->objectEventTemplates[i].targetLocalId = localId;
-            gSaveBlock1Ptr->objectEventTemplates[i].targetMapNum = mapNum;
-            gSaveBlock1Ptr->objectEventTemplates[i].targetMapGroup = mapGroup;
+            gSaveBlock1Ptr->objectEventTemplates[i].targetMapId = mapId;
             gSaveBlock1Ptr->objectEventTemplates[i].kind = OBJ_KIND_CLONE;
         }
         else
@@ -588,12 +597,23 @@ void LoadObjEventTemplatesFromHeader(void)
 
 void LoadSaveblockObjEventScripts(void)
 {
-    const struct ObjectEventTemplate *mapHeaderObjTemplates = gMapHeader.events->objectEvents;
-    struct ObjectEventTemplate *savObjTemplates = gSaveBlock1Ptr->objectEventTemplates;
-    s32 i;
-
-    for (i = 0; i < OBJECT_EVENT_TEMPLATES_COUNT; i++)
-        savObjTemplates[i].script = mapHeaderObjTemplates[i].script;
+    const u8 *scripts[OBJECT_EVENT_TEMPLATES_COUNT];
+    if (gSaveBlock1Ptr == NULL || gMapHeader.events == NULL
+     || gMapHeader.events->objectEventCount > OBJECT_EVENT_TEMPLATES_COUNT)
+    { ADMG_StateAccessRejected(0, __func__); return; }
+    u32 count = gMapHeader.events->objectEventCount;
+    /* Resolve the entire declared category before copying any pointer. The
+     * old fixed-capacity read ran beyond short map arrays and copied unresolved
+     * clone declarations. Saved script addresses are never an identity input. */
+    for (u32 i = 0; i < count; ++i)
+    {
+        const struct ObjectEventTemplate *declared;
+        if (!ADMG_TryGetDeclaredObjectTemplate(gSaveBlock1Ptr->location.mapId,
+                gSaveBlock1Ptr->objectEventTemplates[i].localId, &declared)) return;
+        scripts[i] = declared->script;
+    }
+    for (u32 i = 0; i < count; ++i)
+        gSaveBlock1Ptr->objectEventTemplates[i].script = scripts[i];
 }
 
 static struct ObjectEventTemplate *GetObjectEventTemplate(u8 localId)
@@ -634,8 +654,15 @@ static void InitMapView(void)
     InitTilesetAnimations();
 }
 
-const struct MapLayout *GetMapLayout(u16 mapLayoutId)
+const struct MapLayout *GetMapLayout(u32 mapLayoutId)
 {
+    if (mapLayoutId >= FIRST_ADDED_LAYOUT)
+    {
+        if (mapLayoutId - FIRST_ADDED_LAYOUT < RUNTIME_ADDED_LAYOUTS_COUNT && gADMG_AddedLayouts[mapLayoutId - FIRST_ADDED_LAYOUT] != NULL)
+            return gADMG_AddedLayouts[mapLayoutId - FIRST_ADDED_LAYOUT];
+        ADMG_StateAccessRejected(mapLayoutId, "added layout");
+        return gMapLayouts[0];
+    }
     return gMapLayouts[mapLayoutId - 1];
 }
 
@@ -653,10 +680,9 @@ static void ClearDiveAndHoleWarps(void)
     sFixedHoleWarp = sDummyWarpData;
 }
 
-static void SetWarpData(struct WarpData *warp, s8 mapGroup, s8 mapNum, s8 warpId, s8 x, s8 y)
+static void SetWarpData(struct WarpData *warp, MapId mapId, s8 warpId, s16 x, s16 y)
 {
-    warp->mapGroup = mapGroup;
-    warp->mapNum = mapNum;
+    warp->mapId = mapId;
     warp->warpId = warpId;
     warp->x = x;
     warp->y = y;
@@ -664,9 +690,7 @@ static void SetWarpData(struct WarpData *warp, s8 mapGroup, s8 mapNum, s8 warpId
 
 bool32 IsDummyWarp(struct WarpData *warp)
 {
-    if (warp->mapGroup != (s8)MAP_GROUP(MAP_UNDEFINED))
-        return FALSE;
-    else if (warp->mapNum != (s8)MAP_NUM(MAP_UNDEFINED))
+    if (warp->mapId != MAP_UNDEFINED)
         return FALSE;
     else if (warp->warpId != WARP_ID_NONE)
         return FALSE;
@@ -678,27 +702,49 @@ bool32 IsDummyWarp(struct WarpData *warp)
         return TRUE;
 }
 
-struct MapHeader const *const Overworld_GetMapHeaderByGroupAndId(u16 mapGroup, u16 mapNum)
+/* GetMapHeader calls this hook on each lookup of a built-in or valid added map.
+ * The Petalburg fallback for a rejected added map bypasses it.
+ * Return the selected header unchanged by default; overrides can compose object templates here,
+ * including before the header or its templates are copied into current-map or save state. */
+ADMG_NATIVE_ENTRY const struct MapHeader *ADMG_ComposeMapObjectHeader(u32 mapId, const struct MapHeader *header)
 {
-    return gMapGroups[mapGroup][mapNum];
+    return header;
+}
+ADMG_RETAIN_FUNCTION(ADMG_ComposeMapObjectHeader);
+
+const struct MapHeader *GetMapHeader(MapId mapId)
+{
+    if (mapId >= FIRST_ADDED_MAP)
+    {
+        if (mapId - FIRST_ADDED_MAP < RUNTIME_ADDED_MAPS_COUNT && gADMG_AddedMaps[mapId - FIRST_ADDED_MAP] != NULL)
+            return ADMG_ComposeMapObjectHeader(mapId, gADMG_AddedMaps[mapId - FIRST_ADDED_MAP]);
+        ADMG_StateAccessRejected(mapId, "added map");
+        return gMapGroups[MAP_GROUP(MAP_PETALBURG_CITY)][MAP_NUM(MAP_PETALBURG_CITY)];
+    }
+    return ADMG_ComposeMapObjectHeader(mapId, gMapGroups[MAP_GROUP(mapId)][MAP_NUM(mapId)]);
+}
+
+struct MapHeader const *const Overworld_GetMapHeaderByGroupAndId(u32 mapGroup, u32 mapNum)
+{
+    return GetMapHeader(MAP_ID(mapGroup, mapNum));
 }
 
 struct MapHeader const *const GetDestinationWarpMapHeader(void)
 {
-    return Overworld_GetMapHeaderByGroupAndId(sWarpDestination.mapGroup, sWarpDestination.mapNum);
+    return GetMapHeader(sWarpDestination.mapId);
 }
 
 static void LoadCurrentMapData(void)
 {
     sLastMapSectionId = gMapHeader.regionMapSectionId;
-    gMapHeader = *Overworld_GetMapHeaderByGroupAndId(gSaveBlock1Ptr->location.mapGroup, gSaveBlock1Ptr->location.mapNum);
+    gMapHeader = *GetMapHeader(gSaveBlock1Ptr->location.mapId);
     gSaveBlock1Ptr->mapLayoutId = gMapHeader.mapLayoutId;
     gMapHeader.mapLayout = GetMapLayout(gMapHeader.mapLayoutId);
 }
 
 static void LoadSaveblockMapHeader(void)
 {
-    gMapHeader = *Overworld_GetMapHeaderByGroupAndId(gSaveBlock1Ptr->location.mapGroup, gSaveBlock1Ptr->location.mapNum);
+    gMapHeader = *GetMapHeader(gSaveBlock1Ptr->location.mapId);
     gMapHeader.mapLayout = GetMapLayout(gSaveBlock1Ptr->mapLayoutId);
 }
 
@@ -732,9 +778,9 @@ void WarpIntoMap(void)
     SetPlayerCoordsFromWarp();
 }
 
-void SetWarpDestination(s8 mapGroup, s8 mapNum, s8 warpId, s8 x, s8 y)
+void SetWarpDestination(MapId mapId, s8 warpId, s16 x, s16 y)
 {
-    SetWarpData(&sWarpDestination, mapGroup, mapNum, warpId, x, y);
+    SetWarpData(&sWarpDestination, mapId, warpId, x, y);
 }
 
 void SetWarpDestinationFromWarpData(struct WarpData warp)
@@ -742,19 +788,19 @@ void SetWarpDestinationFromWarpData(struct WarpData warp)
     sWarpDestination = warp;
 }
 
-void SetWarpDestinationToMapWarp(s8 mapGroup, s8 mapNum, s8 warpId)
+void SetWarpDestinationToMapWarp(MapId mapId, s8 warpId)
 {
-    SetWarpDestination(mapGroup, mapNum, warpId, -1, -1);
+    SetWarpDestination(mapId, warpId, -1, -1);
 }
 
-void SetDynamicWarp(s32 unused, s8 mapGroup, s8 mapNum, s8 warpId)
+void SetDynamicWarp(s32 unused, MapId mapId, s8 warpId)
 {
-    SetWarpData(&gSaveBlock1Ptr->dynamicWarp, mapGroup, mapNum, warpId, gSaveBlock1Ptr->pos.x, gSaveBlock1Ptr->pos.y);
+    SetWarpData(&gSaveBlock1Ptr->dynamicWarp, mapId, warpId, gSaveBlock1Ptr->pos.x, gSaveBlock1Ptr->pos.y);
 }
 
-void SetDynamicWarpWithCoords(s32 unused, s8 mapGroup, s8 mapNum, s8 warpId, s8 x, s8 y)
+void SetDynamicWarpWithCoords(s32 unused, MapId mapId, s8 warpId, s16 x, s16 y)
 {
-    SetWarpData(&gSaveBlock1Ptr->dynamicWarp, mapGroup, mapNum, warpId, x, y);
+    SetWarpData(&gSaveBlock1Ptr->dynamicWarp, mapId, warpId, x, y);
 }
 
 void SetWarpDestinationToDynamicWarp(u8 unusedWarpId)
@@ -762,11 +808,11 @@ void SetWarpDestinationToDynamicWarp(u8 unusedWarpId)
     sWarpDestination = gSaveBlock1Ptr->dynamicWarp;
 }
 
-void SetWarpDestinationToHealLocation(u8 healLocationId)
+void SetWarpDestinationToHealLocation(u32 healLocationId)
 {
     const struct HealLocation *healLocation = GetHealLocation(healLocationId);
     if (healLocation)
-        SetWarpDestination(healLocation->mapGroup, healLocation->mapNum, WARP_ID_NONE, healLocation->x, healLocation->y);
+        SetWarpDestination(healLocation->mapId, WARP_ID_NONE, healLocation->x, healLocation->y);
 }
 
 static bool32 IsWhiteoutCutscene(void)
@@ -784,11 +830,11 @@ void SetWarpDestinationToLastHealLocation(void)
         sWarpDestination = gSaveBlock1Ptr->lastHealLocation;
 
 #if IS_HNS
-    if (sWarpDestination.mapGroup == 0 && sWarpDestination.mapNum == 0)
+    if (sWarpDestination.mapId == MAP_ID(0, 0))
     {
         const struct HealLocation *fallback = GetHealLocation(HEAL_LOCATION_NEW_BARK_TOWN_HNS);
         if (fallback)
-            SetWarpDestination(fallback->mapGroup, fallback->mapNum, WARP_ID_NONE, fallback->x, fallback->y);
+            SetWarpDestination(fallback->mapId, WARP_ID_NONE, fallback->x, fallback->y);
     }
 #endif
 }
@@ -798,24 +844,24 @@ void SetWarpDestinationForTeleport(void)
     sWarpDestination = gSaveBlock1Ptr->lastHealLocation;
 }
 
-void SetLastHealLocationWarp(u8 healLocationId)
+void SetLastHealLocationWarp(u32 healLocationId)
 {
     const struct HealLocation *healLocation = GetHealLocation(healLocationId);
     if (healLocation)
-        SetWarpData(&gSaveBlock1Ptr->lastHealLocation, healLocation->mapGroup, healLocation->mapNum, WARP_ID_NONE, healLocation->x, healLocation->y);
+        SetWarpData(&gSaveBlock1Ptr->lastHealLocation, healLocation->mapId, WARP_ID_NONE, healLocation->x, healLocation->y);
 }
 
 void UpdateEscapeWarp(s16 x, s16 y)
 {
     enum MapType currMapType = GetCurrentMapType();
-    enum MapType destMapType = GetMapTypeByGroupAndId(sWarpDestination.mapGroup, sWarpDestination.mapNum);
+    enum MapType destMapType = GetMapTypeByGroupAndId(sWarpDestination.mapId);
     if (IsMapTypeOutdoors(currMapType) && IsMapTypeOutdoors(destMapType) != TRUE)
-        SetEscapeWarp(gSaveBlock1Ptr->location.mapGroup, gSaveBlock1Ptr->location.mapNum, WARP_ID_NONE, x - MAP_OFFSET, y - MAP_OFFSET + 1);
+        SetEscapeWarp(gSaveBlock1Ptr->location.mapId, WARP_ID_NONE, x - MAP_OFFSET, y - MAP_OFFSET + 1);
 }
 
-void SetEscapeWarp(s8 mapGroup, s8 mapNum, s8 warpId, s8 x, s8 y)
+void SetEscapeWarp(MapId mapId, s8 warpId, s16 x, s16 y)
 {
-    SetWarpData(&gSaveBlock1Ptr->escapeWarp, mapGroup, mapNum, warpId, x, y);
+    SetWarpData(&gSaveBlock1Ptr->escapeWarp, mapId, warpId, x, y);
 }
 
 void SetWarpDestinationToEscapeWarp(void)
@@ -823,9 +869,9 @@ void SetWarpDestinationToEscapeWarp(void)
     sWarpDestination = gSaveBlock1Ptr->escapeWarp;
 }
 
-void SetFixedDiveWarp(s8 mapGroup, s8 mapNum, s8 warpId, s8 x, s8 y)
+void SetFixedDiveWarp(MapId mapId, s8 warpId, s16 x, s16 y)
 {
-    SetWarpData(&sFixedDiveWarp, mapGroup, mapNum, warpId, x, y);
+    SetWarpData(&sFixedDiveWarp, mapId, warpId, x, y);
 }
 
 static void SetWarpDestinationToDiveWarp(void)
@@ -833,9 +879,9 @@ static void SetWarpDestinationToDiveWarp(void)
     sWarpDestination = sFixedDiveWarp;
 }
 
-void SetFixedHoleWarp(s8 mapGroup, s8 mapNum, s8 warpId, s8 x, s8 y)
+void SetFixedHoleWarp(MapId mapId, s8 warpId, s16 x, s16 y)
 {
-    SetWarpData(&sFixedHoleWarp, mapGroup, mapNum, warpId, x, y);
+    SetWarpData(&sFixedHoleWarp, mapId, warpId, x, y);
 }
 
 void SetWarpDestinationToFixedHoleWarp(s16 x, s16 y)
@@ -843,7 +889,7 @@ void SetWarpDestinationToFixedHoleWarp(s16 x, s16 y)
     if (IsDummyWarp(&sFixedHoleWarp) == TRUE)
         sWarpDestination = gLastUsedWarp;
     else
-        SetWarpDestination(sFixedHoleWarp.mapGroup, sFixedHoleWarp.mapNum, WARP_ID_NONE, x, y);
+        SetWarpDestination(sFixedHoleWarp.mapId, WARP_ID_NONE, x, y);
 }
 
 static void SetWarpDestinationToContinueGameWarp(void)
@@ -851,11 +897,11 @@ static void SetWarpDestinationToContinueGameWarp(void)
     sWarpDestination = gSaveBlock1Ptr->continueGameWarp;
 }
 
-void SetContinueGameWarpToHealLocation(u8 healLocationId)
+void SetContinueGameWarpToHealLocation(u32 healLocationId)
 {
     const struct HealLocation *healLocation = GetHealLocation(healLocationId);
     if (healLocation)
-        SetWarpData(&gSaveBlock1Ptr->continueGameWarp, healLocation->mapGroup, healLocation->mapNum, WARP_ID_NONE, healLocation->x, healLocation->y);
+        SetWarpData(&gSaveBlock1Ptr->continueGameWarp, healLocation->mapId, WARP_ID_NONE, healLocation->x, healLocation->y);
 }
 
 void SetContinueGameWarpToDynamicWarp(int unused)
@@ -885,7 +931,7 @@ static bool8 SetDiveWarp(enum Connection dir, u16 x, u16 y)
 
     if (connection != NULL)
     {
-        SetWarpDestination(connection->mapGroup, connection->mapNum, WARP_ID_NONE, x, y);
+        SetWarpDestination(connection->mapId, WARP_ID_NONE, x, y);
     }
     else
     {
@@ -907,9 +953,13 @@ bool8 SetDiveWarpDive(u16 x, u16 y)
     return SetDiveWarp(CONNECTION_DIVE, x, y);
 }
 
-void LoadMapFromCameraTransition(u8 mapGroup, u8 mapNum)
+void LoadMapFromCameraTransition(MapId mapId)
 {
-    SetWarpDestination(mapGroup, mapNum, WARP_ID_NONE, -1, -1);
+    const struct Tileset *previousPrimary = gMapHeader.mapLayout->primaryTileset;
+    u32 previousVersion = gMapHeader.mapLayout->layoutVersion;
+    bool32 reloadPrimary;
+
+    SetWarpDestination(mapId, WARP_ID_NONE, -1, -1);
 
     // Dont transition map music between BF Outside West/East
     if (gMapHeader.regionMapSectionId != MAPSEC_BATTLE_FRONTIER)
@@ -924,11 +974,11 @@ void LoadMapFromCameraTransition(u8 mapGroup, u8 mapNum)
     ResetCyclingRoadChallengeData();
     RestartWildEncounterImmunitySteps();
 #if FREE_MATCH_CALL == FALSE
-    TryUpdateRandomTrainerRematches(mapGroup, mapNum);
+    TryUpdateRandomTrainerRematches(mapId);
 #endif //FREE_MATCH_CALL
 
-    if (I_VS_SEEKER_CHARGING != 0)
-        MapResetTrainerRematches(mapGroup, mapNum);
+    if (ADMG_GetFeatureBinding(ADMG_BINDING_I_VS_SEEKER_CHARGING) != 0 || ADMG_HasNativeRematchContext())
+        MapResetTrainerRematches(mapId);
 
     DoTimeBasedEvents();
     SetSavedWeatherFromCurrMapHeader();
@@ -937,12 +987,26 @@ void LoadMapFromCameraTransition(u8 mapGroup, u8 mapNum)
     Overworld_ClearSavedMusic();
     RunOnTransitionMapScript();
     InitMap();
+    // Connected maps usually share the primary tileset; one that doesn't (Hoenn and Kanto) needs it reloaded.
+    // Heart & Soul's maps are drawn to keep the last one's, so that the part still on screen doesn't change.
+    reloadPrimary = !IS_HNS && (gMapHeader.mapLayout->primaryTileset != previousPrimary || gMapHeader.mapLayout->layoutVersion != previousVersion);
+    if (reloadPrimary)
+    {
+        CopyPrimaryTilesetToVramUsingHeap(gMapHeader.mapLayout);
+        LoadPrimaryTilesetPaletteForTransition(gMapHeader.mapLayout);
+    }
     CopySecondaryTilesetToVramUsingHeap(gMapHeader.mapLayout);
     LoadSecondaryTilesetPalette(gMapHeader.mapLayout, TRUE); // skip copying to Faded, gamma shift will take care of it
 
-    ApplyWeatherColorMapToPals(GetNumPalsInPrimary(gMapHeader.mapLayout), NUM_PALS_TOTAL - GetNumPalsInPrimary(gMapHeader.mapLayout)); // palettes [6,12]
+    if (reloadPrimary)
+        ApplyWeatherColorMapToPals(0, NUM_PALS_TOTAL);
+    else
+        ApplyWeatherColorMapToPals(GetNumPalsInPrimary(gMapHeader.mapLayout), NUM_PALS_TOTAL - GetNumPalsInPrimary(gMapHeader.mapLayout)); // palettes [6,12]
 
-    InitSecondaryTilesetAnimation();
+    if (reloadPrimary)
+        InitTilesetAnimations();
+    else
+        InitSecondaryTilesetAnimation();
     UpdateLocationHistoryForRoamer();
     MoveAllRoamers();
     TryShowRoamerFlash();
@@ -992,11 +1056,11 @@ static void LoadMapFromWarp(bool32 a1)
     ResetCyclingRoadChallengeData();
     RestartWildEncounterImmunitySteps();
 #if FREE_MATCH_CALL == FALSE
-    TryUpdateRandomTrainerRematches(gSaveBlock1Ptr->location.mapGroup, gSaveBlock1Ptr->location.mapNum);
+    TryUpdateRandomTrainerRematches(gSaveBlock1Ptr->location.mapId);
 #endif //FREE_MATCH_CALL
 
-    if (I_VS_SEEKER_CHARGING != 0)
-         MapResetTrainerRematches(gSaveBlock1Ptr->location.mapGroup, gSaveBlock1Ptr->location.mapNum);
+    if (ADMG_GetFeatureBinding(ADMG_BINDING_I_VS_SEEKER_CHARGING) != 0 || ADMG_HasNativeRematchContext())
+         MapResetTrainerRematches(gSaveBlock1Ptr->location.mapId);
 
     if (a1 != TRUE)
         DoTimeBasedEvents();
@@ -1083,10 +1147,8 @@ bool8 MetatileBehavior_IsSurfableInSeafoamIslands(u16 metatileBehavior)
 {
     if (MetatileBehavior_IsSurfableWaterOrUnderwater(metatileBehavior) != TRUE)
         return FALSE;
-    if ((gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_SEAFOAM_ISLANDS_B3F)
-          && gSaveBlock1Ptr->location.mapNum == MAP_NUM(MAP_SEAFOAM_ISLANDS_B3F))
-     || (gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_SEAFOAM_ISLANDS_B4F)
-          && gSaveBlock1Ptr->location.mapNum == MAP_NUM(MAP_SEAFOAM_ISLANDS_B4F)))
+    if ((gSaveBlock1Ptr->location.mapId == MAP_SEAFOAM_ISLANDS_B3F)
+     || (gSaveBlock1Ptr->location.mapId == MAP_SEAFOAM_ISLANDS_B4F))
     {
         return TRUE;
     }
@@ -1162,7 +1224,7 @@ u8 GetFlashLevel(void)
     return gSaveBlock1Ptr->flashLevel;
 }
 
-void SetCurrentMapLayout(u16 mapLayoutId)
+void SetCurrentMapLayout(u32 mapLayoutId)
 {
     gSaveBlock1Ptr->mapLayoutId = mapLayoutId;
     gMapHeader.mapLayout = GetMapLayout(mapLayoutId);
@@ -1177,9 +1239,9 @@ static bool16 ShouldLegendaryMusicPlayAtLocation(struct WarpData *warp)
 {
     if (!FlagGet(FLAG_SYS_WEATHER_CTRL))
         return FALSE;
-    if (warp->mapGroup == 0)
+    if (MAP_GROUP(warp->mapId) == 0)
     {
-        switch (warp->mapNum)
+        switch (MAP_NUM(warp->mapId))
         {
         case MAP_NUM(MAP_LILYCOVE_CITY):
         case MAP_NUM(MAP_MOSSDEEP_CITY):
@@ -1194,7 +1256,7 @@ static bool16 ShouldLegendaryMusicPlayAtLocation(struct WarpData *warp)
         default:
             if (VarGet(VAR_SOOTOPOLIS_CITY_STATE) < 4)
                 return FALSE;
-            switch (warp->mapNum)
+            switch (MAP_NUM(warp->mapId))
             {
             case MAP_NUM(MAP_ROUTE129):
             case MAP_NUM(MAP_ROUTE130):
@@ -1210,9 +1272,9 @@ static bool16 NoMusicInSootopolisWithLegendaries(struct WarpData *warp)
 {
     if (VarGet(VAR_SKY_PILLAR_STATE) != 1)
         return FALSE;
-    else if (warp->mapGroup != MAP_GROUP(MAP_SOOTOPOLIS_CITY))
+    else if (MAP_GROUP(warp->mapId) != MAP_GROUP(MAP_SOOTOPOLIS_CITY))
         return FALSE;
-    else if (warp->mapNum == MAP_NUM(MAP_SOOTOPOLIS_CITY))
+    else if (MAP_NUM(warp->mapId) == MAP_NUM(MAP_SOOTOPOLIS_CITY))
         return TRUE;
     else
         return FALSE;
@@ -1222,10 +1284,10 @@ static bool16 IsInfiltratedWeatherInstitute(struct WarpData *warp)
 {
     if (VarGet(VAR_WEATHER_INSTITUTE_STATE))
         return FALSE;
-    else if (warp->mapGroup != MAP_GROUP(MAP_ROUTE119_WEATHER_INSTITUTE_1F))
+    else if (MAP_GROUP(warp->mapId) != MAP_GROUP(MAP_ROUTE119_WEATHER_INSTITUTE_1F))
         return FALSE;
-    else if (warp->mapNum == MAP_NUM(MAP_ROUTE119_WEATHER_INSTITUTE_1F)
-     || warp->mapNum == MAP_NUM(MAP_ROUTE119_WEATHER_INSTITUTE_2F))
+    else if (MAP_NUM(warp->mapId) == MAP_NUM(MAP_ROUTE119_WEATHER_INSTITUTE_1F)
+     || MAP_NUM(warp->mapId) == MAP_NUM(MAP_ROUTE119_WEATHER_INSTITUTE_2F))
         return TRUE;
     else
         return FALSE;
@@ -1237,16 +1299,16 @@ static bool16 IsInfiltratedSpaceCenter(struct WarpData *warp)
         return FALSE;
     else if (VarGet(VAR_MOSSDEEP_CITY_STATE) > 2)
         return FALSE;
-    else if (warp->mapGroup != MAP_GROUP(MAP_MOSSDEEP_CITY_SPACE_CENTER_1F))
+    else if (MAP_GROUP(warp->mapId) != MAP_GROUP(MAP_MOSSDEEP_CITY_SPACE_CENTER_1F))
         return FALSE;
-    else if (warp->mapNum == MAP_NUM(MAP_MOSSDEEP_CITY_SPACE_CENTER_1F)
-     || warp->mapNum == MAP_NUM(MAP_MOSSDEEP_CITY_SPACE_CENTER_2F))
+    else if (MAP_NUM(warp->mapId) == MAP_NUM(MAP_MOSSDEEP_CITY_SPACE_CENTER_1F)
+     || MAP_NUM(warp->mapId) == MAP_NUM(MAP_MOSSDEEP_CITY_SPACE_CENTER_2F))
         return TRUE;
     return FALSE;
 }
 
 #define IS_MAP(mapGroupId, mapNumId) \
-    (gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(mapGroupId) && gSaveBlock1Ptr->location.mapNum == MAP_NUM(mapNumId))
+    (gSaveBlock1Ptr->location.mapId == MAP_ID(MAP_GROUP(mapGroupId), MAP_NUM(mapNumId)))
 
 static bool16 IsRocketTakeover(struct WarpData *warp)
 {
@@ -1293,7 +1355,7 @@ u16 GetLocationMusic(struct WarpData *warp)
     else if (IsInfiltratedWeatherInstitute(warp) == TRUE)
         return MUS_MT_CHIMNEY;
 
-    const struct MapHeader *mapHeader = Overworld_GetMapHeaderByGroupAndId(warp->mapGroup, warp->mapNum);
+    const struct MapHeader *mapHeader = GetMapHeader(warp->mapId);
     if (mapHeader->nightMusic != MUS_NONE && GetTimeOfDay() == TIME_NIGHT)
         return mapHeader->nightMusic;
     
@@ -1305,8 +1367,7 @@ u16 GetCurrLocationDefaultMusic(void)
     u16 music;
 
     // Play the desert music only when the sandstorm is active on Route 111.
-    if (gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_ROUTE111)
-     && gSaveBlock1Ptr->location.mapNum == MAP_NUM(MAP_ROUTE111)
+    if (gSaveBlock1Ptr->location.mapId == MAP_ROUTE111
      && GetSavedWeather() == WEATHER_SANDSTORM)
         return MUS_DESERT;
 
@@ -1333,8 +1394,7 @@ u16 GetWarpDestinationMusic(void)
     }
     else
     {
-        if (gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_MAUVILLE_CITY)
-         && gSaveBlock1Ptr->location.mapNum == MAP_NUM(MAP_MAUVILLE_CITY))
+        if (gSaveBlock1Ptr->location.mapId == MAP_MAUVILLE_CITY)
             return MUS_ROUTE110;
         else
             return MUS_ROUTE119;
@@ -1369,7 +1429,7 @@ void Overworld_PlaySpecialMapMusic(void)
         else if (GetCurrentMapType() == MAP_TYPE_UNDERWATER)
             music = MUS_UNDERWATER;
         else if (TestPlayerAvatarFlags(PLAYER_AVATAR_FLAG_SURFING) && !gSaveblock3.challengeSettings.surfMusic)
-            music = (IS_HNS ? MUS_HG_SURF : IS_FRLG ? MUS_RG_SURF : MUS_SURF);
+            music = (IS_HNS ? MUS_HG_SURF : ADMG_IsFrlgContext() ? MUS_RG_SURF : MUS_SURF);
     }
 
     music = GetNightMusicFromTrack(music);
@@ -1405,10 +1465,10 @@ static void TransitionMapMusic(void)
         if (newMusic != MUS_ABNORMAL_WEATHER && newMusic != MUS_NONE)
         {
             if (currentMusic == MUS_UNDERWATER
-             || (!gSaveblock3.challengeSettings.surfMusic && currentMusic == (IS_HNS ? MUS_HG_SURF : IS_FRLG ? MUS_RG_SURF : MUS_SURF)))
+             || (!gSaveblock3.challengeSettings.surfMusic && currentMusic == (IS_HNS ? MUS_HG_SURF : ADMG_IsFrlgContext() ? MUS_RG_SURF : MUS_SURF)))
                 return;
             if (TestPlayerAvatarFlags(PLAYER_AVATAR_FLAG_SURFING) && !gSaveblock3.challengeSettings.surfMusic)
-                newMusic = (IS_HNS ? MUS_HG_SURF : IS_FRLG ? MUS_RG_SURF : MUS_SURF);
+                newMusic = (IS_HNS ? MUS_HG_SURF : ADMG_IsFrlgContext() ? MUS_RG_SURF : MUS_SURF);
         }
         newMusic = GetNightMusicFromTrack(newMusic);
         if (newMusic != currentMusic)
@@ -1452,15 +1512,12 @@ void TryFadeOutOldMapMusic(void)
     {
         if ((currentMusic == MUS_SURF
             && VarGet(VAR_SKY_PILLAR_STATE) == 2
-            && gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_SOOTOPOLIS_CITY)
-            && gSaveBlock1Ptr->location.mapNum == MAP_NUM(MAP_SOOTOPOLIS_CITY)
-            && sWarpDestination.mapGroup == MAP_GROUP(MAP_SOOTOPOLIS_CITY)
-            && sWarpDestination.mapNum == MAP_NUM(MAP_SOOTOPOLIS_CITY)
+            && gSaveBlock1Ptr->location.mapId == MAP_SOOTOPOLIS_CITY
+            && sWarpDestination.mapId == MAP_SOOTOPOLIS_CITY
             && sWarpDestination.x == 29
             && sWarpDestination.y == 53)
             || (currentMusic == MUS_HG_ROCKET_TAKEOVER
-            && sWarpDestination.mapGroup == MAP_GROUP(MAP_GOLDENROD_CITY_UNDERGROUND_TUNNEL_HNS)
-            && sWarpDestination.mapNum == MAP_NUM(MAP_GOLDENROD_CITY_UNDERGROUND_TUNNEL_HNS)
+            && sWarpDestination.mapId == MAP_GOLDENROD_CITY_UNDERGROUND_TUNNEL_HNS
             && sWarpDestination.warpId == 2))
             return;
         FadeOutMapMusic(GetMapMusicFadeoutSpeed());
@@ -1580,8 +1637,7 @@ void UpdateAmbientCry(s16 *state, u16 *delayCounter)
 
 static void ChooseAmbientCrySpecies(void)
 {
-    if ((gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_ROUTE130)
-     && gSaveBlock1Ptr->location.mapNum == MAP_NUM(MAP_ROUTE130))
+    if ((gSaveBlock1Ptr->location.mapId == MAP_ROUTE130)
      && !IsMirageIslandPresent())
     {
         // Only play water Pokémon cries on this route
@@ -1595,14 +1651,14 @@ static void ChooseAmbientCrySpecies(void)
     }
 }
 
-enum MapType GetMapTypeByGroupAndId(s8 mapGroup, s8 mapNum)
+enum MapType GetMapTypeByGroupAndId(MapId mapId)
 {
-    return Overworld_GetMapHeaderByGroupAndId(mapGroup, mapNum)->mapType;
+    return GetMapHeader(mapId)->mapType;
 }
 
 enum MapType GetMapTypeByWarpData(struct WarpData *warp)
 {
-    return GetMapTypeByGroupAndId(warp->mapGroup, warp->mapNum);
+    return GetMapTypeByGroupAndId(warp->mapId);
 }
 
 enum MapType GetCurrentMapType(void)
@@ -1617,7 +1673,7 @@ enum MapType GetLastUsedWarpMapType(void)
 
 mapsec_u8_t GetLastUsedWarpMapSectionId(void)
 {
-    return Overworld_GetMapHeaderByGroupAndId(gLastUsedWarp.mapGroup, gLastUsedWarp.mapNum)->regionMapSectionId;
+    return GetMapHeader(gLastUsedWarp.mapId)->regionMapSectionId;
 }
 
 bool8 IsMapTypeOutdoors(enum MapType mapType)
@@ -1654,17 +1710,17 @@ bool8 IsMapTypeIndoors(enum MapType mapType)
 
 mapsec_u8_t GetSavedWarpRegionMapSectionId(void)
 {
-    return Overworld_GetMapHeaderByGroupAndId(gSaveBlock1Ptr->dynamicWarp.mapGroup, gSaveBlock1Ptr->dynamicWarp.mapNum)->regionMapSectionId;
+    return GetMapHeader(gSaveBlock1Ptr->dynamicWarp.mapId)->regionMapSectionId;
 }
 
 mapsec_u8_t GetCurrentRegionMapSectionId(void)
 {
-    return Overworld_GetMapHeaderByGroupAndId(gSaveBlock1Ptr->location.mapGroup, gSaveBlock1Ptr->location.mapNum)->regionMapSectionId;
+    return GetMapHeader(gSaveBlock1Ptr->location.mapId)->regionMapSectionId;
 }
 
 enum MapBattleScene GetCurrentMapBattleScene(void)
 {
-    return Overworld_GetMapHeaderByGroupAndId(gSaveBlock1Ptr->location.mapGroup, gSaveBlock1Ptr->location.mapNum)->battleType;
+    return GetMapHeader(gSaveBlock1Ptr->location.mapId)->battleType;
 }
 
 static void InitOverworldBgs(void)
@@ -1908,7 +1964,7 @@ void UpdateAltBgPalettes(u16 palettes)
     }
 }
 
-void UpdatePalettesWithTime(u32 palettes)
+static void MixPalettesWithTime(u32 palettes, u16 *src)
 {
     if (!MapHasNaturalLight(gMapHeader.mapType))
         return;
@@ -1924,7 +1980,18 @@ void UpdatePalettesWithTime(u32 palettes)
     palettes &= PALETTES_MAP | PALETTES_OBJECTS; // Don't blend UI pals
     if (!palettes)
         return;
-    TimeMixPalettes(palettes, gPlttBufferUnfaded, gPlttBufferFaded, &gTimeBlend.startBlend, &gTimeBlend.endBlend, gTimeBlend.weight);
+    TimeMixPalettes(palettes, src, gPlttBufferFaded, &gTimeBlend.startBlend, &gTimeBlend.endBlend, gTimeBlend.weight);
+}
+
+void UpdatePalettesWithTime(u32 palettes)
+{
+    MixPalettesWithTime(palettes, gPlttBufferUnfaded);
+}
+
+// For palettes that already hold a weather's colors.
+void BlendFadedPalettesWithTime(u32 palettes)
+{
+    MixPalettesWithTime(palettes, gPlttBufferFaded);
 }
 
 u8 UpdateSpritePaletteWithTime(u8 paletteNum)
@@ -2031,12 +2098,19 @@ void CB2_NewGame(void)
         gFieldCallback = FieldCB_WarpExitFadeFromBlack;
     else
         gFieldCallback = ExecuteTruckSequence;
+    // Let quickstart prepare the new game; a TRUE result selects the warp fade-in
+    if (ADMG_TakeQuickstartPending() && ADMG_QuickstartPrepare())
+    {
+        ResetInitialPlayerAvatarState();
+        gFieldCallback = FieldCB_WarpExitFadeFromBlack;
+    }
     gFieldCallback2 = NULL;
     DoMapLoadLoop(&gMain.state);
     SetFieldVBlankCallback();
     SetMainCallback1(CB1_Overworld);
     SetMainCallback2(CB2_Overworld);
-    if (UseFakeRtc())
+    // When the fake clock is active, start the new game at 10 AM to match the initial wall clock setting.
+    if (FakeRtc_IsActive())
         RtcCalcLocalTimeOffset(0, 10, 0, 0);
 }
 
@@ -2230,8 +2304,53 @@ static void FieldCB_FadeTryShowMapPopup(void)
     FieldCB_WarpExitFadeFromBlack();
 }
 
+// A saved warp to a map that can't be loaded, which only a removed mod's map can be, goes to the last heal location
+// instead, or to the player's house if that can't be loaded either. Saved objects on such maps are dropped.
+static void FallBackFromUnloadableMaps(void)
+{
+    struct WarpData *warps[] = {
+        &gSaveBlock1Ptr->location, &gSaveBlock1Ptr->continueGameWarp, &gSaveBlock1Ptr->dynamicWarp,
+        &gSaveBlock1Ptr->escapeWarp, &gSaveBlock1Ptr->lastHealLocation,
+    };
+    struct WarpData fallback;
+    u32 i;
+
+    if (ADMG_IsMapLoadable(gSaveBlock1Ptr->lastHealLocation.mapId))
+    {
+        fallback = gSaveBlock1Ptr->lastHealLocation;
+    }
+    else
+    {
+        const struct HealLocation *house = GetHealLocation(gSaveBlock2Ptr->playerGender == MALE
+            ? HEAL_LOCATION_LITTLEROOT_TOWN_BRENDANS_HOUSE_2F : HEAL_LOCATION_LITTLEROOT_TOWN_MAYS_HOUSE_2F);
+        SetWarpData(&fallback, house->mapId, WARP_ID_NONE, house->x, house->y);
+    }
+
+    if (!ADMG_IsMapLoadable(gSaveBlock1Ptr->location.mapId))
+    {
+        DebugPrintfLevel(MGBA_LOG_WARN, "ADMG map 0x%lx can't be loaded (its mod is missing); continuing at 0x%lx",
+            (unsigned long)gSaveBlock1Ptr->location.mapId, (unsigned long)fallback.mapId);
+        gSaveBlock1Ptr->continueGameWarp = fallback;
+        SetContinueGameWarpStatus();
+    }
+    for (i = 0; i < ARRAY_COUNT(warps); i++)
+    {
+        if (!ADMG_IsMapLoadable(warps[i]->mapId))
+            *warps[i] = fallback;
+    }
+    for (i = 0; i < OBJECT_EVENTS_COUNT; i++)
+    {
+        if (gSaveBlock1Ptr->objectEvents[i].active && !gSaveBlock1Ptr->objectEvents[i].isPlayer
+         && !ADMG_IsMapLoadable(gSaveBlock1Ptr->objectEvents[i].mapId))
+            gSaveBlock1Ptr->objectEvents[i].active = FALSE;
+    }
+}
+
 void CB2_ContinueSavedGame(void)
 {
+    FallBackFromUnloadableMaps();
+    ADMG_PrepareNativeRematchContinue();
+
     u8 trainerHillMapId;
 
     FieldClearVBlankHBlankCallbacks();
@@ -2472,12 +2591,7 @@ static bool32 LoadMapInStepsLocal(u8 *state, bool32 a2)
         (*state)++;
         break;
     case 11:
-        if (ShouldRunMapPreview() && CurrentMapHasPreviewScreen(MPS_TYPE_FADE_IN) == TRUE)
-        {
-            MapPreview_LoadGfx(gMapHeader.regionMapSectionId);
-            RunMapPreviewScreenFadeIn(gMapHeader.regionMapSectionId);
-        }
-        else if (gMapHeader.showMapName == TRUE && SecretBaseMapPopupEnabled() == TRUE)
+        if (!ADMG_TryStartAutomaticMapPreview() && gMapHeader.showMapName == TRUE && SecretBaseMapPopupEnabled() == TRUE)
             ShowMapNamePopup();
         (*state)++;
         break;
@@ -3802,20 +3916,23 @@ static void SpriteCB_LinkPlayer(struct Sprite *sprite)
 
 bool8 GetSetItemObtained(enum Item item, enum ItemObtainFlags caseId)
 {
-#if OW_SHOW_ITEM_DESCRIPTIONS == OW_ITEM_DESCRIPTIONS_FIRST_TIME
-    u8 index = item / 8;
-    u8 bit = item % 8;
-    u8 mask = 1 << bit;
-    switch (caseId)
-    {
-    case FLAG_GET_ITEM_OBTAINED:
-        return gSaveBlock3Ptr->itemFlags[index] & mask;
-    case FLAG_SET_ITEM_OBTAINED:
-        gSaveBlock3Ptr->itemFlags[index] |= mask;
-        return TRUE;
-    }
-#endif
-    return FALSE;
+    if (ADMG_GetFeatureSetting(ADMG_SETTING_ITEM_DESCRIPTION_MODE) != OW_ITEM_DESCRIPTIONS_FIRST_TIME
+        || item == ITEM_NONE || !IsItemIdValid(item)
+        || (caseId != FLAG_GET_ITEM_OBTAINED && caseId != FLAG_SET_ITEM_OBTAINED)
+        || ADMG_GetFeatureStateBridgeVersion() != 1)
+        return FALSE;
+
+    if (caseId == FLAG_SET_ITEM_OBTAINED)
+        Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE);
+    struct ADMG_ItemSeenByte *state = (struct ADMG_ItemSeenByte *)ADMG_GetFeatureState(ADMG_FEATURE_STATE_ITEMS_SEEN);
+    if (state == NULL)
+        return FALSE;
+    u32 index = item / 8;
+    u8 mask = 1 << (item % 8);
+    if (caseId == FLAG_GET_ITEM_OBTAINED)
+        return (state[index].bits & mask) != 0;
+    state[index].bits |= mask;
+    return TRUE;
 }
 
 EWRAM_DATA static u8 sHeaderBoxWindowId = 0;
@@ -3835,7 +3952,7 @@ static u8 ReformatItemDescription(enum Item item, u8 *dest)
 void ScriptShowItemDescription(struct ScriptContext *ctx)
 {
     (void) ScriptReadByte(ctx);
-    if (OW_SHOW_ITEM_DESCRIPTIONS == OW_ITEM_DESCRIPTIONS_OFF)
+    if (!ADMG_ItemDescriptionsEnabled())
         return;
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_HARDWARE);
@@ -3874,7 +3991,7 @@ void ScriptShowItemDescription(struct ScriptContext *ctx)
 
 void ScriptHideItemDescription(struct ScriptContext *ctx)
 {
-    if (OW_SHOW_ITEM_DESCRIPTIONS == OW_ITEM_DESCRIPTIONS_OFF)
+    if (!ADMG_ItemDescriptionsEnabled())
         return;
 
     Script_RequestEffects(SCREFF_V1 | SCREFF_SAVE | SCREFF_HARDWARE);
@@ -3991,8 +4108,7 @@ static bool32 SetUpScrollSceneForCredits(u8 *state, u8 unused)
         (*state)++;
         return FALSE;
     case 1:
-        warp.mapGroup = sCreditsOverworld_Script[sCreditsOverworld_CmdIndex].unk_2;
-        warp.mapNum = sCreditsOverworld_Script[sCreditsOverworld_CmdIndex].unk_4;
+        warp.mapId = MAP_ID(sCreditsOverworld_Script[sCreditsOverworld_CmdIndex].unk_2, sCreditsOverworld_Script[sCreditsOverworld_CmdIndex].unk_4);
         warp.warpId = -1;
         sCreditsOverworld_CmdIndex++;
         warp.x = sCreditsOverworld_Script[sCreditsOverworld_CmdIndex].unk_0;

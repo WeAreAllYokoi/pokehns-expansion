@@ -6,7 +6,7 @@
 // Discussion: https://github.com/rh-hideout/pokeemerald-expansion/pull/5075#issuecomment-2384088602
 // Showdown: https://github.com/smogon/Pokemon-Showdown/blob/master/data/pokedex.ts
 
-enum __attribute__((packed)) Species
+enum Species
 {
     SPECIES_NONE = 0,
     SPECIES_BULBASAUR = 1,
@@ -1696,6 +1696,8 @@ enum __attribute__((packed)) Species
 
     SPECIES_EGG = SPECIES_CUSTOM_END,
     NUM_SPECIES = SPECIES_EGG,
+    // Keep the enum 32-bit even while the built-in IDs fit in fewer bits
+    SPECIES_ID_MAX = 0xFFFFFFFF,
 };
 
 #define SPECIES_SHINY_TAG 5000

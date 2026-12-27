@@ -261,28 +261,15 @@ static void BXPY_RemoveIndexFromSelected(u32 currentIndex)
 
 static void BXPY_ChangePosition(s32 delta)
 {
-    u32 current = BXPY_GetPosition();
-    s32 new = delta + current;
-    u32 max = (PARTY_SIZE * 2) - 1;
+    u32 columnStart = BXPY_IsCursorOnEnemy() ? PARTY_SIZE : 0;
+    u32 slot = BXPY_GetPosition() - columnStart;
 
-    if (delta == 6)
-    {
-        if (new > max)
-            new = current - 6;
-    }
-    else if (delta == -6)
-    {
-        if (new < 0)
-            new = current + 6;
-    }
+    if (delta == PARTY_SIZE || delta == -PARTY_SIZE)
+        columnStart = PARTY_SIZE - columnStart;
+    else
+        slot = (slot + PARTY_SIZE + delta) % PARTY_SIZE;
 
-    if (new < 0)
-        new = max;
-
-    if (new > max)
-        new = 0;
-
-    BXPY_SetPosition(new);
+    BXPY_SetPosition(columnStart + slot);
 }
 
 static void BXPY_SetPosition(u32 position)
@@ -483,145 +470,280 @@ static const struct BgTemplate sBXPYBgTemplates[] =
         .priority = 2,
     },
 };
-#if BXPY_SKIN == GEN_CHAMPIONS
-#include "data/bxpy_graphics_champions.h"
-#else
+// Both skins are built, and BXPY_SKIN picks one at run time: index 0 is Emerald's, 1 is Champions'
 #include "data/bxpy_graphics_emerald.h"
-#endif
+#include "data/bxpy_graphics_champions.h"
+#define BXPY_SKIN_INDEX (BXPY_SKIN == GEN_CHAMPIONS)
+
+static const u16 bxpyGenderTiles[] = INCBIN_U16("graphics/bxpy/gender.4bpp");
+static const u16 bxpyHpTiles[] = INCBIN_U16("graphics/bxpy/hp.4bpp");
+static const u16 bxpyTypesTiles[] = INCBIN_U16("graphics/bxpy/types.4bpp");
 
 static const u16 bxpyTypesPalette[] = INCBIN_U16("graphics/bxpy/types.gbapal");
 
 static const struct {
     const u32 *tiles;
     const u32 *tilemap;
-} sBXPY_BackgroundGraphics[BG_BXPY_COUNT] =
+} sBXPY_BackgroundGraphics[2][BG_BXPY_COUNT] =
 {
-    [BG0_BXPY_TEXT] =
     {
-        .tiles = NULL,
-        .tilemap = NULL,
+        [BG0_BXPY_TEXT] =
+        {
+            .tiles = NULL,
+            .tilemap = NULL,
+        },
+        [BG1_BXPY_INFO] =
+        {
+            .tiles = NULL,
+            .tilemap = NULL,
+        },
+        [BG2_BXPY_PARTY_BG] =
+        {
+            .tiles = bxpyPartyBgTilesEmerald,
+            .tilemap = bxpyPartyBgTilemapEmerald,
+        },
+        [BG3_BXPY_WALLPAPER] =
+        {
+            .tiles = bxpyWallpaperTilesEmerald,
+            .tilemap = bxpyWallpaperTilemapEmerald,
+        },
     },
-    [BG1_BXPY_INFO] =
     {
-        .tiles = NULL,
-        .tilemap = NULL,
-    },
-    [BG2_BXPY_PARTY_BG] =
-    {
-        .tiles = bxpyPartyBgTiles,
-        .tilemap = bxpyPartyBgTilemap,
-    },
-    [BG3_BXPY_WALLPAPER] =
-    {
-        .tiles = bxpyWallpaperTiles,
-        .tilemap = bxpyWallpaperTilemap,
+        [BG0_BXPY_TEXT] =
+        {
+            .tiles = NULL,
+            .tilemap = NULL,
+        },
+        [BG1_BXPY_INFO] =
+        {
+            .tiles = NULL,
+            .tilemap = NULL,
+        },
+        [BG2_BXPY_PARTY_BG] =
+        {
+            .tiles = bxpyPartyBgTilesChampions,
+            .tilemap = bxpyPartyBgTilemapChampions,
+        },
+        [BG3_BXPY_WALLPAPER] =
+        {
+            .tiles = bxpyWallpaperTilesChampions,
+            .tilemap = bxpyWallpaperTilemapChampions,
+        },
     },
 };
 
-static const struct BXPYSpriteSheet sBXPYSpriteSheets[BXPY_SPRITEID_COUNT] =
+static const struct BXPYSpriteSheet sBXPYSpriteSheets[2][BXPY_SPRITEID_COUNT] =
 {
-    [BXPY_SPRITEID_CURSOR] =
     {
+        [BXPY_SPRITEID_CURSOR] =
         {
-            .data = bxpyCursorTiles,
-            .size = TILE_OFFSET_4BPP(4),
-            .tag = BXPY_SPRITETAG_CURSOR,
+            {
+                .data = bxpyCursorTilesEmerald,
+                .size = TILE_OFFSET_4BPP(4),
+                .tag = BXPY_SPRITETAG_CURSOR,
+            },
+            {
+                .data = bxpyCursorPaletteEmerald,
+                .tag = BXPY_PALTAG_SPRITE,
+            },
         },
+        [BXPY_SPRITEID_PLAYER_GENDER_0] =
         {
-            .data = bxpyCursorPalette,
-            .tag = BXPY_PALTAG_SPRITE,
+            {
+                .data = bxpyGenderTiles,
+                .size = TILE_OFFSET_4BPP(12),
+                .tag = BXPY_SPRITETAG_GENDER,
+            },
+        },
+        [BXPY_SPRITEID_PLAYER_SELECTED_0] =
+        {
+            {
+                .data = bxpySelectedTilesEmerald,
+                .size = TILE_OFFSET_4BPP(8),
+                .tag = BXPY_SPRITETAG_SELECTED_0,
+            },
+        },
+        [BXPY_SPRITEID_PLAYER_SELECTED_1] =
+        {
+            {
+                .data = bxpySelectedTilesEmerald,
+                .size = TILE_OFFSET_4BPP(8),
+                .tag = BXPY_SPRITETAG_SELECTED_1,
+            },
+        },
+        [BXPY_SPRITEID_PLAYER_SELECTED_2] =
+        {
+            {
+                .data = bxpySelectedTilesEmerald,
+                .size = TILE_OFFSET_4BPP(8),
+                .tag = BXPY_SPRITETAG_SELECTED_2,
+            },
+        },
+        [BXPY_SPRITEID_PLAYER_SELECTED_3] =
+        {
+            {
+                .data = bxpySelectedTilesEmerald,
+                .size = TILE_OFFSET_4BPP(8),
+                .tag = BXPY_SPRITETAG_SELECTED_3,
+            },
+        },
+        [BXPY_SPRITEID_PLAYER_SELECTED_4] =
+        {
+            {
+                .data = bxpySelectedTilesEmerald,
+                .size = TILE_OFFSET_4BPP(8),
+                .tag = BXPY_SPRITETAG_SELECTED_4,
+            },
+        },
+        [BXPY_SPRITEID_PLAYER_SELECTED_5] =
+        {
+            {
+                .data = bxpySelectedTilesEmerald,
+                .size = TILE_OFFSET_4BPP(8),
+                .tag = BXPY_SPRITETAG_SELECTED_5,
+            },
+        },
+        [BXPY_SPRITEID_PLAYER_HP_0] =
+        {
+            {
+                .data = bxpyHpTiles,
+                .size = TILE_OFFSET_4BPP(128),
+                .tag = BXPY_SPRITETAG_HP,
+            },
+        },
+        [BXPY_SPRITEID_HIGHLIGHT_LEFT] =
+        {
+            {
+                .data = bxpyHighlightTilesEmerald,
+                .size = TILE_OFFSET_4BPP(96),
+                .tag = BXPY_SPRITETAG_HIGHLIGHT,
+            },
+            {
+                .data = bxpyHighlightPaletteEmerald,
+                .tag = BXPY_PALTAG_HIGHLIGHT,
+            },
+        },
+        [BXPY_SPRITEID_ENEMY_TYPE_0_MON_0] =
+        {
+            {
+                .data = bxpyTypesTiles,
+                .size = TILE_OFFSET_4BPP(84),
+                .tag = BXPY_SPRITETAG_TYPE,
+            },
+        },
+        [BXPY_SPRITEID_PLAYER_SELECTED_TAIL_0] =
+        {
+            {
+                .data = bxpySelectedTailTilesEmerald,
+                .size = TILE_OFFSET_4BPP(8),
+                .tag = BXPY_SPRITETAG_SELECTED_TAIL,
+            },
         },
     },
-    [BXPY_SPRITEID_PLAYER_GENDER_0] =
     {
+        [BXPY_SPRITEID_CURSOR] =
         {
-            .data = (const u16[])INCBIN_U16("graphics/bxpy/gender.4bpp"),
-            .size = TILE_OFFSET_4BPP(12),
-            .tag = BXPY_SPRITETAG_GENDER,
+            {
+                .data = bxpyCursorTilesChampions,
+                .size = TILE_OFFSET_4BPP(4),
+                .tag = BXPY_SPRITETAG_CURSOR,
+            },
+            {
+                .data = bxpyCursorPaletteChampions,
+                .tag = BXPY_PALTAG_SPRITE,
+            },
         },
-    },
-    [BXPY_SPRITEID_PLAYER_SELECTED_0] =
-    {
+        [BXPY_SPRITEID_PLAYER_GENDER_0] =
         {
-            .data = bxpySelectedTiles,
-            .size = TILE_OFFSET_4BPP(8),
-            .tag = BXPY_SPRITETAG_SELECTED_0,
+            {
+                .data = bxpyGenderTiles,
+                .size = TILE_OFFSET_4BPP(12),
+                .tag = BXPY_SPRITETAG_GENDER,
+            },
         },
-    },
-    [BXPY_SPRITEID_PLAYER_SELECTED_1] =
-    {
+        [BXPY_SPRITEID_PLAYER_SELECTED_0] =
         {
-            .data = bxpySelectedTiles,
-            .size = TILE_OFFSET_4BPP(8),
-            .tag = BXPY_SPRITETAG_SELECTED_1,
+            {
+                .data = bxpySelectedTilesChampions,
+                .size = TILE_OFFSET_4BPP(8),
+                .tag = BXPY_SPRITETAG_SELECTED_0,
+            },
         },
-    },
-    [BXPY_SPRITEID_PLAYER_SELECTED_2] =
-    {
+        [BXPY_SPRITEID_PLAYER_SELECTED_1] =
         {
-            .data = bxpySelectedTiles,
-            .size = TILE_OFFSET_4BPP(8),
-            .tag = BXPY_SPRITETAG_SELECTED_2,
+            {
+                .data = bxpySelectedTilesChampions,
+                .size = TILE_OFFSET_4BPP(8),
+                .tag = BXPY_SPRITETAG_SELECTED_1,
+            },
         },
-    },
-    [BXPY_SPRITEID_PLAYER_SELECTED_3] =
-    {
+        [BXPY_SPRITEID_PLAYER_SELECTED_2] =
         {
-            .data = bxpySelectedTiles,
-            .size = TILE_OFFSET_4BPP(8),
-            .tag = BXPY_SPRITETAG_SELECTED_3,
+            {
+                .data = bxpySelectedTilesChampions,
+                .size = TILE_OFFSET_4BPP(8),
+                .tag = BXPY_SPRITETAG_SELECTED_2,
+            },
         },
-    },
-    [BXPY_SPRITEID_PLAYER_SELECTED_4] =
-    {
+        [BXPY_SPRITEID_PLAYER_SELECTED_3] =
         {
-            .data = bxpySelectedTiles,
-            .size = TILE_OFFSET_4BPP(8),
-            .tag = BXPY_SPRITETAG_SELECTED_4,
+            {
+                .data = bxpySelectedTilesChampions,
+                .size = TILE_OFFSET_4BPP(8),
+                .tag = BXPY_SPRITETAG_SELECTED_3,
+            },
         },
-    },
-    [BXPY_SPRITEID_PLAYER_SELECTED_5] =
-    {
+        [BXPY_SPRITEID_PLAYER_SELECTED_4] =
         {
-            .data = bxpySelectedTiles,
-            .size = TILE_OFFSET_4BPP(8),
-            .tag = BXPY_SPRITETAG_SELECTED_5,
+            {
+                .data = bxpySelectedTilesChampions,
+                .size = TILE_OFFSET_4BPP(8),
+                .tag = BXPY_SPRITETAG_SELECTED_4,
+            },
         },
-    },
-    [BXPY_SPRITEID_PLAYER_HP_0] =
-    {
+        [BXPY_SPRITEID_PLAYER_SELECTED_5] =
         {
-            .data = (const u16[])INCBIN_U16("graphics/bxpy/hp.4bpp"),
-            .size = TILE_OFFSET_4BPP(128),
-            .tag = BXPY_SPRITETAG_HP,
+            {
+                .data = bxpySelectedTilesChampions,
+                .size = TILE_OFFSET_4BPP(8),
+                .tag = BXPY_SPRITETAG_SELECTED_5,
+            },
         },
-    },
-    [BXPY_SPRITEID_HIGHLIGHT_LEFT] =
-    {
+        [BXPY_SPRITEID_PLAYER_HP_0] =
         {
-            .data = bxpyHighlightTiles,
-            .size = TILE_OFFSET_4BPP(96),
-            .tag = BXPY_SPRITETAG_HIGHLIGHT,
+            {
+                .data = bxpyHpTiles,
+                .size = TILE_OFFSET_4BPP(128),
+                .tag = BXPY_SPRITETAG_HP,
+            },
         },
+        [BXPY_SPRITEID_HIGHLIGHT_LEFT] =
         {
-            .data = bxpyHighlightPalette,
-            .tag = BXPY_PALTAG_HIGHLIGHT,
+            {
+                .data = bxpyHighlightTilesChampions,
+                .size = TILE_OFFSET_4BPP(96),
+                .tag = BXPY_SPRITETAG_HIGHLIGHT,
+            },
+            {
+                .data = bxpyHighlightPaletteChampions,
+                .tag = BXPY_PALTAG_HIGHLIGHT,
+            },
         },
-    },
-    [BXPY_SPRITEID_ENEMY_TYPE_0_MON_0] =
-    {
+        [BXPY_SPRITEID_ENEMY_TYPE_0_MON_0] =
         {
-            .data = (const u16[])INCBIN_U16("graphics/bxpy/types.4bpp"),
-            .size = TILE_OFFSET_4BPP(84),
-            .tag = BXPY_SPRITETAG_TYPE,
+            {
+                .data = bxpyTypesTiles,
+                .size = TILE_OFFSET_4BPP(84),
+                .tag = BXPY_SPRITETAG_TYPE,
+            },
         },
-    },
-    [BXPY_SPRITEID_PLAYER_SELECTED_TAIL_0] =
-    {
+        [BXPY_SPRITEID_PLAYER_SELECTED_TAIL_0] =
         {
-            .data = bxpySelectedTailTiles,
-            .size = TILE_OFFSET_4BPP(8),
-            .tag = BXPY_SPRITETAG_SELECTED_TAIL,
+            {
+                .data = bxpySelectedTailTilesChampions,
+                .size = TILE_OFFSET_4BPP(8),
+                .tag = BXPY_SPRITETAG_SELECTED_TAIL,
+            },
         },
     },
 };
@@ -796,7 +918,7 @@ static void SetScheduleBgs(enum BXPYBackgrounds backgroundId)
 
 static bool8 AreTilesOrTilemapEmpty(enum BXPYBackgrounds backgroundId)
 {
-    return (sBXPY_BackgroundGraphics[backgroundId].tiles == NULL || sBXPY_BackgroundGraphics[backgroundId].tilemap == NULL);
+    return (sBXPY_BackgroundGraphics[BXPY_SKIN_INDEX][backgroundId].tiles == NULL || sBXPY_BackgroundGraphics[BXPY_SKIN_INDEX][backgroundId].tilemap == NULL);
 }
 
 static void LoadGraphics(void)
@@ -808,23 +930,23 @@ static void LoadGraphics(void)
         if (AreTilesOrTilemapEmpty(backgroundId))
             continue;
 
-        DecompressAndLoadBgGfxUsingHeap(backgroundId, sBXPY_BackgroundGraphics[backgroundId].tiles,0,0,0);
-        CopyToBgTilemapBuffer(backgroundId, sBXPY_BackgroundGraphics[backgroundId].tilemap,0,0);
+        DecompressAndLoadBgGfxUsingHeap(backgroundId, sBXPY_BackgroundGraphics[BXPY_SKIN_INDEX][backgroundId].tiles,0,0,0);
+        CopyToBgTilemapBuffer(backgroundId, sBXPY_BackgroundGraphics[BXPY_SKIN_INDEX][backgroundId].tilemap,0,0);
     }
 
     LoadBXPYPalettes();
 
     for (u32 spriteId = 0; spriteId < BXPY_SPRITEID_COUNT; spriteId++)
     {
-        if (sBXPYSpriteSheets[spriteId].spriteSheet.tag == 0)
+        if (sBXPYSpriteSheets[BXPY_SKIN_INDEX][spriteId].spriteSheet.tag == 0)
             continue;
 
-        LoadSpriteSheet(&sBXPYSpriteSheets[spriteId].spriteSheet);
+        LoadSpriteSheet(&sBXPYSpriteSheets[BXPY_SKIN_INDEX][spriteId].spriteSheet);
 
-        if (sBXPYSpriteSheets[spriteId].palette.tag == 0)
+        if (sBXPYSpriteSheets[BXPY_SKIN_INDEX][spriteId].palette.tag == 0)
             continue;
 
-        LoadSpritePalette(&sBXPYSpriteSheets[spriteId].palette);
+        LoadSpritePalette(&sBXPYSpriteSheets[BXPY_SKIN_INDEX][spriteId].palette);
     }
     CpuFill32(RGB_BLACK, gPlttBufferFaded, PLTT_SIZE);
 }
@@ -832,9 +954,9 @@ static void LoadGraphics(void)
 static void LoadBXPYPalettes(void)
 {
     LoadMonIconPalettes();
-    LoadPalette(bxpyPartyBgPalette, BXPY_PALETTE_PARTYBG_SLOT, PLTT_SIZE_4BPP*2);
-    LoadPalette(bxpyWallpaperPalette, BXPY_PALETTE_WALLPAPER_SLOT, PLTT_SIZE_4BPP);
-    LoadPalette(bxpyTextPalettes, BXPY_PALETTE_TEXT_SLOT, PLTT_SIZE_4BPP);
+    LoadPalette(BXPY_SKIN_INDEX ? bxpyPartyBgPaletteChampions : bxpyPartyBgPaletteEmerald, BXPY_PALETTE_PARTYBG_SLOT, PLTT_SIZE_4BPP*2);
+    LoadPalette(BXPY_SKIN_INDEX ? bxpyWallpaperPaletteChampions : bxpyWallpaperPaletteEmerald, BXPY_PALETTE_WALLPAPER_SLOT, PLTT_SIZE_4BPP);
+    LoadPalette(BXPY_SKIN_INDEX ? bxpyTextPalettesChampions : bxpyTextPalettesEmerald, BXPY_PALETTE_TEXT_SLOT, PLTT_SIZE_4BPP);
     LoadPalette(bxpyTypesPalette, BXPY_PALETTE_TYPES_SLOT, PLTT_SIZE_4BPP*3);
 }
 
@@ -984,7 +1106,7 @@ static void SpriteCB_BXPYCursor(struct Sprite *sprite)
 
     if (BXPY_IsCursorOnEnemy())
     {
-        u32 enemyPos = position - BXPY_GetBringSize();
+        u32 enemyPos = position - PARTY_SIZE;
         sprite->y = BXPY_Y_POSITION_INITAL_ENEMY + (enemyPos * BXPY_Y_POSITION_OFFSET_ENEMY);
         sprite->x2 = (gSineTable[(u8)sprite->data[0]] / 128) + BXPY_X_POSITION_OFFSET_ENEMY;
         sprite->data[0] += 8;
@@ -2268,7 +2390,8 @@ static void SpriteCB_BXPYType(struct Sprite *sprite)
         sprite->invisible = (type[0] == type[1]);
 
     sprite->oam.paletteNum = gTypesInfo[type[typeIndex]].palette;
-    StartSpriteAnimIfDifferent(sprite,type[typeIndex]);
+    // An added type has no icon here and shows TYPE_MYSTERY's
+    StartSpriteAnimIfDifferent(sprite, type[typeIndex] < NUMBER_OF_MON_TYPES ? type[typeIndex] : TYPE_MYSTERY);
 }
 
 static void BXPY_PrintTypes(enum BXPYWindows windowId, struct Pokemon *mon, enum BattleSide side, u32 partyMonIndex)
@@ -2309,7 +2432,7 @@ static void BXPY_RefreshSelectedSprites(void)
     {
         BXPY_RemovePlayerSelectedSprites(partyMonIndex);
         FreeSpriteTilesByTag(BXPY_SPRITETAG_SELECTED_0 + partyMonIndex);
-        LoadSpriteSheet(&sBXPYSpriteSheets[BXPY_SPRITEID_PLAYER_SELECTED_0 + partyMonIndex].spriteSheet);
+        LoadSpriteSheet(&sBXPYSpriteSheets[BXPY_SKIN_INDEX][BXPY_SPRITEID_PLAYER_SELECTED_0 + partyMonIndex].spriteSheet);
         BXPY_CreateSelectionSprite(partyMonIndex,B_SIDE_PLAYER);
         u32 spriteId = BXPY_GetPlayerSelectedSpriteId(partyMonIndex);
         BXPY_DrawOrderOnSelectionSprite(spriteId, BXPY_GetOrderForMon(partyMonIndex));

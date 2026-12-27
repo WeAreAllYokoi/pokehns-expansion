@@ -1,10 +1,12 @@
 #include "global.h"
+#include "admg_feature_bindings.h"
 #include "battle_info.h"
 #include "battle.h"
 #include "battle_controllers.h"
 #include "battle_gfx_sfx_util.h"
 #include "battle_interface.h"
 #include "battle_gimmick.h"
+#include "battle_partner.h"
 #include "battle_setup.h"
 #include "battle_util.h"
 #include "event_data.h"
@@ -25,6 +27,7 @@
 #include "pokemon.h"
 #include "pokemon_icon.h"
 #include "pokemon_summary_screen.h"
+#include "type_icon_anim.h"
 #include "scanline_effect.h"
 #include "decompress.h"
 #include "sound.h"
@@ -44,7 +47,7 @@
 #include "constants/songs.h"
 #include "constants/pokemon.h"
 
-_Static_assert(B_BATTLE_INFO_BUTTON == R_BUTTON || B_BATTLE_INFO_BUTTON == L_BUTTON, "must be L_BUTTON or R_BUTTON");
+_Static_assert(ADMG_DEFAULT_B_BATTLE_INFO_BUTTON == R_BUTTON || ADMG_DEFAULT_B_BATTLE_INFO_BUTTON == L_BUTTON, "must be L_BUTTON or R_BUTTON");
 
 struct PrintText
 {
@@ -1697,7 +1700,7 @@ static void Detail_RefreshTeraTypeIndicator(void)
 
     Detail_DestroyTeraTypeIndicator();
 
-    if (!FlagGet(B_FLAG_TERA_ORB_CHARGED))
+    if (!FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_B_FLAG_TERA_ORB_CHARGED)))
         return;
 
     enum Type teraType = GetBattlerTeraType(GetSelectedBattler());
@@ -1906,7 +1909,7 @@ static void Detail_DisplayGimmickIndicator(struct PrintText text)
 {
     Detail_DestroyGimmickIndicator();
 
-    if (FlagGet(B_FLAG_TERA_ORB_CHARGED) && IsOnPlayerSide(GetSelectedBattler()))
+    if (FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_B_FLAG_TERA_ORB_CHARGED)) && IsOnPlayerSide(GetSelectedBattler()))
     {
         text.font = FONT_SMALL_NARROWER;
         text.left = 2;
@@ -1970,7 +1973,7 @@ static void Detail_RefreshTypeIcons(void)
 
     u32 spriteId = CreateSprite(&gSpriteTemplate_MoveTypes, type1LeftPx + 16, windowTopPx + 25, 0);
 
-    StartSpriteAnim(&gSprites[spriteId], type1);
+    SetTypeIconSpriteAnim(&gSprites[spriteId], type1);
     gSprites[spriteId].oam.paletteNum = gTypesInfo[type1].palette;
     gSprites[spriteId].oam.priority = 0;
     sData->typeIconSpriteIds[0] = spriteId;
@@ -1980,7 +1983,7 @@ static void Detail_RefreshTypeIcons(void)
 
     spriteId = CreateSprite(&gSpriteTemplate_MoveTypes, type2LeftPx + 16, windowTopPx + 25, 0);
 
-    StartSpriteAnim(&gSprites[spriteId], type2);
+    SetTypeIconSpriteAnim(&gSprites[spriteId], type2);
     gSprites[spriteId].oam.paletteNum = gTypesInfo[type2].palette;
     gSprites[spriteId].oam.priority = 0;
     sData->typeIconSpriteIds[1] = spriteId;
@@ -2259,17 +2262,17 @@ static void Detail_BuildActiveEffectsForBattler(void)
 
     TryAddActiveThirdType(battler, side);
 
-    if (B_DISABLE_TURNS >= GEN_5)
+    if (GetConfig(B_DISABLE_TURNS) >= GEN_5)
         TryAddActiveStatusTimer(INFO_MOVE_DISABLED, vol->disableTimer, B_DISABLE_TIMER, side);
     else
         TryAddActiveStatus(INFO_MOVE_DISABLED, vol->disableTimer, side);
 
-    if (B_UPROAR_TURNS >= GEN_5)
+    if (GetConfig(B_UPROAR_TURNS) >= GEN_5)
         TryAddActiveStatusTimer(INFO_UPROAR, vol->uproarTurns, B_UPROAR_TURN_COUNT - 2, side);
     else
         TryAddActiveStatus(INFO_UPROAR, vol->uproarTurns, side);
 
-    if (B_ENCORE_TURNS >= GEN_5)
+    if (GetConfig(B_ENCORE_TURNS) >= GEN_5)
         TryAddActiveStatusTimer(INFO_ENCORE, vol->encoreTimer, B_ENCORE_TIMER, side);
     else
         TryAddActiveStatus(INFO_ENCORE, vol->encoreTimer, side);
@@ -3317,7 +3320,7 @@ static const u8 *GetTrainerNameForBattler(enum BattlerId battler)
         if (GetBattlerPosition(battler) == B_POSITION_PLAYER_RIGHT && (HasAnyBattleFlags(BATTLE_TYPE_INGAME_PARTNER)))
         {
             static u8 trainerName[TRAINER_NAME_LENGTH + 1];
-            GetFrontierTrainerName(trainerName, gPartnerTrainerId);
+            GetInGamePartnerName(trainerName, gPartnerTrainerId);
             return trainerName;
         }
 

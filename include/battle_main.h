@@ -69,8 +69,10 @@ void CB2_InitBattle(void);
 void BattleMainCB2(void);
 void CB2_QuitRecordedBattle(void);
 void VBlankCB_Battle(void);
+#define sGrowAnim data[3] // the animation a VS letter grows with, or 0 for the VS screen's
 void SpriteCB_VsLetterDummy(struct Sprite *sprite);
 void SpriteCB_VsLetterInit(struct Sprite *sprite);
+void ADMG_PrepareIntroSlideScanlines(void);
 void CB2_InitEndLinkBattle(void);
 u32 GetBattleBgTemplateData(u8 arrayId, u8 caseId);
 u32 GetBattleWindowTemplatePixelWidth(u32 windowsType, u32 tableId);
@@ -124,7 +126,8 @@ extern struct MultiPartnerMenuPokemon *gMultiPartnerParty;
 extern const struct SpriteTemplate gUnusedBattleInitSprite;
 extern const struct OamData gOamData_BattleSpriteOpponentSide;
 extern const struct OamData gOamData_BattleSpritePlayerSide;
-extern const struct TypeInfo gTypesInfo[NUMBER_OF_MON_TYPES];
+extern const struct TypeInfo gTypesInfo[];
+// Use ADMG_TypeChartEntry so lookups follow the registered row width
 extern const uq4_12_t gTypeEffectivenessTable[NUMBER_OF_MON_TYPES][NUMBER_OF_MON_TYPES];
 
 extern const u8 gStatusConditionString_PoisonJpn[8];

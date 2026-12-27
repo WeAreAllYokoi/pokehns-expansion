@@ -160,16 +160,14 @@ u8 CreateMonIconIsEgg(enum Species species, void (*callback)(struct Sprite *), s
         else
             iconTemplate.paletteTag = POKE_ICON_BASE_PAL_TAG + gSpeciesInfo[SPECIES_EGG].iconPalIndex;
     }
-    else if (species > NUM_SPECIES)
+    else if (!IsSpeciesIdValid(species))
     {
         iconTemplate.paletteTag = POKE_ICON_BASE_PAL_TAG;
     }
-#if P_GENDER_DIFFERENCES
-    else if (gSpeciesInfo[species].iconSpriteFemale != NULL && IsPersonalityFemale(species, personality))
+    else if (ADMG_GetFemaleIconSprite(species) != NULL && IsPersonalityFemale(species, personality))
     {
         iconTemplate.paletteTag = POKE_ICON_BASE_PAL_TAG + gSpeciesInfo[species].iconPalIndexFemale;
     }
-#endif
 
     spriteId = CreateMonIconSprite(&iconTemplate, x, y, subpriority);
 
@@ -254,7 +252,8 @@ enum Species GetIconSpeciesNoPersonality(enum Species species)
 {
     species = SanitizeSpeciesId(species);
 
-    if (MailSpeciesToSpecies(species, &species) == SPECIES_UNOWN)
+    u16 unownLetter;
+    if (MailSpeciesToSpecies(species, &unownLetter) == SPECIES_UNOWN)
         return species += SPECIES_UNOWN_B; // TODO
     return GetIconSpecies(species, 0);
 }
@@ -292,11 +291,9 @@ void LoadMonIconPalettePersonality(enum Species species, u32 personality)
 {
     u8 palIndex;
     species = SanitizeSpeciesId(species);
-#if P_GENDER_DIFFERENCES
-    if (gSpeciesInfo[species].iconSpriteFemale != NULL && IsPersonalityFemale(species, personality))
+    if (ADMG_GetFemaleIconSprite(species) != NULL && IsPersonalityFemale(species, personality))
         palIndex = gSpeciesInfo[species].iconPalIndexFemale;
     else
-#endif
         palIndex = gSpeciesInfo[species].iconPalIndex;
     if (IndexOfSpritePaletteTag(gMonIconPaletteTable[palIndex].tag) == 0xFF)
         LoadSpritePalette(&gMonIconPaletteTable[palIndex]);
@@ -338,7 +335,7 @@ const u8 *GetMonIconTilesIsEgg(enum Species species, u32 personality, bool32 isE
 {
     const u8 *iconSprite;
 
-    if (species > NUM_SPECIES)
+    if (!IsSpeciesIdValid(species))
         species = SPECIES_NONE;
 
     if (isEgg)
@@ -350,11 +347,9 @@ const u8 *GetMonIconTilesIsEgg(enum Species species, u32 personality, bool32 isE
     }
     else
     {
-#if P_GENDER_DIFFERENCES
-        if (gSpeciesInfo[species].iconSpriteFemale != NULL && IsPersonalityFemale(species, personality))
-            iconSprite = gSpeciesInfo[species].iconSpriteFemale;
+        if (ADMG_GetFemaleIconSprite(species) != NULL && IsPersonalityFemale(species, personality))
+            iconSprite = ADMG_GetFemaleIconSprite(species);
         else
-#endif
         if (gSpeciesInfo[species].iconSprite != NULL)
             iconSprite = gSpeciesInfo[species].iconSprite;
         else
@@ -369,7 +364,7 @@ const u8 *GetMonIconTilesByIconType(enum Species species, enum SpeciesIconType i
     if (iconType == EGG_ICON)
         return gEggDatas[gSpeciesInfo[species].eggId].eggIcon;
     if (iconType == FEMALE_ICON)
-        return gSpeciesInfo[species].iconSpriteFemale;
+        return ADMG_GetFemaleIconSprite(species);
     return gSpeciesInfo[species].iconSprite;
 }
 

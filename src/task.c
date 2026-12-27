@@ -1,7 +1,7 @@
 #include "global.h"
 #include "task.h"
 
-COMMON_DATA struct Task gTasks[NUM_TASKS] = {0};
+EWRAM_DATA struct Task gTasks[NUM_TASKS] = {0};
 
 static void InsertTask(u8 newTaskId);
 static u8 FindFirstActiveTask(void);
@@ -36,6 +36,7 @@ u8 CreateTask(TaskFunc func, u8 priority)
             gTasks[i].priority = priority;
             InsertTask(i);
             memset(gTasks[i].data, 0, sizeof(gTasks[i].data));
+            memset(gTasks[i].contentIds, 0, sizeof(gTasks[i].contentIds));
             gTasks[i].isActive = TRUE;
             return i;
         }

@@ -1,0 +1,4389 @@
+{
+  "array_designator_role": "native_table_index",
+  "current_map_used": false,
+  "entries": [
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_NONE",
+      "native_table_index": 0,
+      "ordinary_opponent": false,
+      "proposed_canonical_id": 0
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_YOUNGSTER_BEN",
+      "native_table_index": 1,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1025
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_YOUNGSTER_CALVIN",
+      "native_table_index": 2,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1026
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_YOUNGSTER_JOSH",
+      "native_table_index": 3,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1027
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_YOUNGSTER_TIMMY",
+      "native_table_index": 4,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1028
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_YOUNGSTER_JOEY",
+      "native_table_index": 5,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1029
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_YOUNGSTER_DAN",
+      "native_table_index": 6,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1030
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_YOUNGSTER_CHAD",
+      "native_table_index": 7,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1031
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_YOUNGSTER_TYLER",
+      "native_table_index": 8,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1032
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_YOUNGSTER_EDDIE",
+      "native_table_index": 9,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1033
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_YOUNGSTER_DILLON",
+      "native_table_index": 10,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1034
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_YOUNGSTER_YASU",
+      "native_table_index": 11,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1035
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_YOUNGSTER_DAVE",
+      "native_table_index": 12,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1036
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_YOUNGSTER_BEN_2",
+      "native_table_index": 13,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1037
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BUG_CATCHER_RICK",
+      "native_table_index": 14,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1038
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BUG_CATCHER_DOUG",
+      "native_table_index": 15,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1039
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BUG_CATCHER_SAMMY",
+      "native_table_index": 16,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1040
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BUG_CATCHER_COLTON",
+      "native_table_index": 17,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1041
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BUG_CATCHER_GREG",
+      "native_table_index": 18,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1042
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BUG_CATCHER_JAMES",
+      "native_table_index": 19,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1043
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BUG_CATCHER_KENT",
+      "native_table_index": 20,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1044
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BUG_CATCHER_ROBBY",
+      "native_table_index": 21,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1045
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BUG_CATCHER_CALE",
+      "native_table_index": 22,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1046
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BUG_CATCHER_KEIGO",
+      "native_table_index": 23,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1047
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BUG_CATCHER_ELIJAH",
+      "native_table_index": 24,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1048
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BUG_CATCHER_BRENT",
+      "native_table_index": 25,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1049
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BUG_CATCHER_CONNER",
+      "native_table_index": 26,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1050
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_LASS_JANICE",
+      "native_table_index": 27,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1051
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_LASS_SALLY",
+      "native_table_index": 28,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1052
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_LASS_ROBIN",
+      "native_table_index": 29,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1053
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_LASS_CRISSY",
+      "native_table_index": 30,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1054
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_LASS_MIRIAM",
+      "native_table_index": 31,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1055
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_LASS_IRIS",
+      "native_table_index": 32,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1056
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_LASS_RELI",
+      "native_table_index": 33,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1057
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_LASS_ALI",
+      "native_table_index": 34,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1058
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_LASS_HALEY",
+      "native_table_index": 35,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1059
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_LASS_ANN",
+      "native_table_index": 36,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1060
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_LASS_DAWN",
+      "native_table_index": 37,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1061
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_LASS_PAIGE",
+      "native_table_index": 38,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1062
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_LASS_ANDREA",
+      "native_table_index": 39,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1063
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_LASS_MEGAN",
+      "native_table_index": 40,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1064
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_LASS_JULIA",
+      "native_table_index": 41,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1065
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_LASS_KAY",
+      "native_table_index": 42,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1066
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_LASS_LISA",
+      "native_table_index": 43,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1067
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SAILOR_EDMOND",
+      "native_table_index": 44,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1068
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SAILOR_TREVOR",
+      "native_table_index": 45,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1069
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SAILOR_LEONARD",
+      "native_table_index": 46,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1070
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SAILOR_DUNCAN",
+      "native_table_index": 47,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1071
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SAILOR_HUEY",
+      "native_table_index": 48,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1072
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SAILOR_DYLAN",
+      "native_table_index": 49,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1073
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SAILOR_PHILLIP",
+      "native_table_index": 50,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1074
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SAILOR_DWAYNE",
+      "native_table_index": 51,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1075
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CAMPER_LIAM",
+      "native_table_index": 52,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1076
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CAMPER_SHANE",
+      "native_table_index": 53,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1077
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CAMPER_ETHAN",
+      "native_table_index": 54,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1078
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CAMPER_RICKY",
+      "native_table_index": 55,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1079
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CAMPER_JEFF",
+      "native_table_index": 56,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1080
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CAMPER_CHRIS",
+      "native_table_index": 57,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1081
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CAMPER_DREW",
+      "native_table_index": 58,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1082
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PICNICKER_DIANA",
+      "native_table_index": 59,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1083
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PICNICKER_NANCY",
+      "native_table_index": 60,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1084
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PICNICKER_ISABELLE",
+      "native_table_index": 61,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1085
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PICNICKER_KELSEY",
+      "native_table_index": 62,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1086
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PICNICKER_ALICIA",
+      "native_table_index": 63,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1087
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PICNICKER_CAITLIN",
+      "native_table_index": 64,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1088
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PICNICKER_HEIDI",
+      "native_table_index": 65,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1089
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PICNICKER_CAROL",
+      "native_table_index": 66,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1090
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PICNICKER_SOFIA",
+      "native_table_index": 67,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1091
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PICNICKER_MARTHA",
+      "native_table_index": 68,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1092
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PICNICKER_TINA",
+      "native_table_index": 69,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1093
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PICNICKER_HANNAH",
+      "native_table_index": 70,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1094
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_POKEMANIAC_MARK",
+      "native_table_index": 71,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1095
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_POKEMANIAC_HERMAN",
+      "native_table_index": 72,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1096
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_POKEMANIAC_COOPER",
+      "native_table_index": 73,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1097
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_POKEMANIAC_STEVE",
+      "native_table_index": 74,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1098
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_POKEMANIAC_WINSTON",
+      "native_table_index": 75,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1099
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_POKEMANIAC_DAWSON",
+      "native_table_index": 76,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1100
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_POKEMANIAC_ASHTON",
+      "native_table_index": 77,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1101
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SUPER_NERD_JOVAN",
+      "native_table_index": 78,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1102
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SUPER_NERD_MIGUEL",
+      "native_table_index": 79,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1103
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SUPER_NERD_AIDAN",
+      "native_table_index": 80,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1104
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SUPER_NERD_GLENN",
+      "native_table_index": 81,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1105
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SUPER_NERD_LESLIE",
+      "native_table_index": 82,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1106
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SUPER_NERD_ERIK",
+      "native_table_index": 83,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1107
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SUPER_NERD_AVERY",
+      "native_table_index": 84,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1108
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SUPER_NERD_DEREK",
+      "native_table_index": 85,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1109
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SUPER_NERD_ZAC",
+      "native_table_index": 86,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1110
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_HIKER_MARCOS",
+      "native_table_index": 87,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1111
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_HIKER_FRANKLIN",
+      "native_table_index": 88,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1112
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_HIKER_NOB",
+      "native_table_index": 89,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1113
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_HIKER_WAYNE",
+      "native_table_index": 90,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1114
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_HIKER_ALAN",
+      "native_table_index": 91,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1115
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_HIKER_BRICE",
+      "native_table_index": 92,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1116
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_HIKER_CLARK",
+      "native_table_index": 93,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1117
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_HIKER_TRENT",
+      "native_table_index": 94,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1118
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_HIKER_DUDLEY",
+      "native_table_index": 95,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1119
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_HIKER_ALLEN",
+      "native_table_index": 96,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1120
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_HIKER_ERIC",
+      "native_table_index": 97,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1121
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_HIKER_LENNY",
+      "native_table_index": 98,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1122
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_HIKER_OLIVER",
+      "native_table_index": 99,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1123
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_HIKER_LUCAS",
+      "native_table_index": 100,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1124
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIKER_JARED",
+      "native_table_index": 101,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1125
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIKER_MALIK",
+      "native_table_index": 102,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1126
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIKER_ERNEST",
+      "native_table_index": 103,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1127
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIKER_ALEX",
+      "native_table_index": 104,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1128
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIKER_LAO",
+      "native_table_index": 105,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1129
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIKER_HIDEO",
+      "native_table_index": 106,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1130
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIKER_RUBEN",
+      "native_table_index": 107,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1131
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIKER_BILLY",
+      "native_table_index": 108,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1132
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIKER_NIKOLAS",
+      "native_table_index": 109,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1133
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIKER_JAXON",
+      "native_table_index": 110,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1134
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIKER_WILLIAM",
+      "native_table_index": 111,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1135
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIKER_LUKAS",
+      "native_table_index": 112,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1136
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIKER_ISAAC",
+      "native_table_index": 113,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1137
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIKER_GERALD",
+      "native_table_index": 114,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1138
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BURGLAR_QUINN",
+      "native_table_index": 115,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1139
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BURGLAR_RAMON",
+      "native_table_index": 116,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1140
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BURGLAR_DUSTY",
+      "native_table_index": 117,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1141
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BURGLAR_ARNIE",
+      "native_table_index": 118,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1142
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BURGLAR_SIMON",
+      "native_table_index": 119,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1143
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BURGLAR_LEWIS",
+      "native_table_index": 120,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1144
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_ENGINEER_BAILY",
+      "native_table_index": 121,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1145
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_ENGINEER_BRAXTON",
+      "native_table_index": 122,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1146
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_ENGINEER_BERNIE",
+      "native_table_index": 123,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1147
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_FISHERMAN_DALE",
+      "native_table_index": 124,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1148
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_FISHERMAN_BARNY",
+      "native_table_index": 125,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1149
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_FISHERMAN_NED",
+      "native_table_index": 126,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1150
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_FISHERMAN_CHIP",
+      "native_table_index": 127,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1151
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_FISHERMAN_HANK",
+      "native_table_index": 128,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1152
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_FISHERMAN_ELLIOT",
+      "native_table_index": 129,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1153
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_FISHERMAN_RONALD",
+      "native_table_index": 130,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1154
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_FISHERMAN_CLAUDE",
+      "native_table_index": 131,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1155
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_FISHERMAN_WADE",
+      "native_table_index": 132,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1156
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_FISHERMAN_NOLAN",
+      "native_table_index": 133,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1157
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_FISHERMAN_ANDREW",
+      "native_table_index": 134,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1158
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SWIMMER_MALE_LUIS",
+      "native_table_index": 135,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1159
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SWIMMER_MALE_RICHARD",
+      "native_table_index": 136,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1160
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SWIMMER_MALE_REECE",
+      "native_table_index": 137,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1161
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SWIMMER_MALE_MATTHEW",
+      "native_table_index": 138,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1162
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SWIMMER_MALE_DOUGLAS",
+      "native_table_index": 139,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1163
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SWIMMER_MALE_DAVID",
+      "native_table_index": 140,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1164
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SWIMMER_MALE_TONY",
+      "native_table_index": 141,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1165
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SWIMMER_MALE_AXLE",
+      "native_table_index": 142,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1166
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SWIMMER_MALE_BARRY",
+      "native_table_index": 143,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1167
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SWIMMER_MALE_DEAN",
+      "native_table_index": 144,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1168
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SWIMMER_MALE_DARRIN",
+      "native_table_index": 145,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1169
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SWIMMER_MALE_SPENCER",
+      "native_table_index": 146,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1170
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SWIMMER_MALE_JACK",
+      "native_table_index": 147,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1171
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SWIMMER_MALE_JEROME",
+      "native_table_index": 148,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1172
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SWIMMER_MALE_ROLAND",
+      "native_table_index": 149,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1173
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CUE_BALL_KOJI",
+      "native_table_index": 150,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1174
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CUE_BALL_LUKE",
+      "native_table_index": 151,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1175
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CUE_BALL_CAMRON",
+      "native_table_index": 152,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1176
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CUE_BALL_RAUL",
+      "native_table_index": 153,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1177
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CUE_BALL_ISAIAH",
+      "native_table_index": 154,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1178
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CUE_BALL_ZEEK",
+      "native_table_index": 155,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1179
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CUE_BALL_JAMAL",
+      "native_table_index": 156,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1180
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CUE_BALL_COREY",
+      "native_table_index": 157,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1181
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CUE_BALL_CHASE",
+      "native_table_index": 158,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1182
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_GAMER_HUGO",
+      "native_table_index": 159,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1183
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_GAMER_JASPER",
+      "native_table_index": 160,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1184
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_GAMER_DIRK",
+      "native_table_index": 161,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1185
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_GAMER_DARIAN",
+      "native_table_index": 162,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1186
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_GAMER_STAN",
+      "native_table_index": 163,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1187
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_GAMER_RICH",
+      "native_table_index": 164,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1188
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BEAUTY_BRIDGET",
+      "native_table_index": 165,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1189
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BEAUTY_TAMIA",
+      "native_table_index": 166,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1190
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BEAUTY_LORI",
+      "native_table_index": 167,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1191
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BEAUTY_LOLA",
+      "native_table_index": 168,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1192
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BEAUTY_SHEILA",
+      "native_table_index": 169,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1193
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SWIMMER_FEMALE_TIFFANY",
+      "native_table_index": 170,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1194
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SWIMMER_FEMALE_NORA",
+      "native_table_index": 171,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1195
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SWIMMER_FEMALE_MELISSA",
+      "native_table_index": 172,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1196
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BEAUTY_GRACE",
+      "native_table_index": 173,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1197
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BEAUTY_OLIVIA",
+      "native_table_index": 174,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1198
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BEAUTY_LAUREN",
+      "native_table_index": 175,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1199
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SWIMMER_FEMALE_ANYA",
+      "native_table_index": 176,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1200
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SWIMMER_FEMALE_ALICE",
+      "native_table_index": 177,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1201
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SWIMMER_FEMALE_CONNIE",
+      "native_table_index": 178,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1202
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SWIMMER_FEMALE_SHIRLEY",
+      "native_table_index": 179,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1203
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PSYCHIC_JOHAN",
+      "native_table_index": 180,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1204
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PSYCHIC_TYRON",
+      "native_table_index": 181,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1205
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PSYCHIC_CAMERON",
+      "native_table_index": 182,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1206
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PSYCHIC_PRESTON",
+      "native_table_index": 183,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1207
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_ROCKER_RANDALL",
+      "native_table_index": 184,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1208
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_ROCKER_LUCA",
+      "native_table_index": 185,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1209
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_JUGGLER_DALTON",
+      "native_table_index": 186,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1210
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_JUGGLER_NELSON",
+      "native_table_index": 187,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1211
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_JUGGLER_KIRK",
+      "native_table_index": 188,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1212
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_JUGGLER_SHAWN",
+      "native_table_index": 189,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1213
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_JUGGLER_GREGORY",
+      "native_table_index": 190,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1214
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_JUGGLER_EDWARD",
+      "native_table_index": 191,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1215
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_JUGGLER_KAYDEN",
+      "native_table_index": 192,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1216
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_JUGGLER_NATE",
+      "native_table_index": 193,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1217
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TAMER_PHIL",
+      "native_table_index": 194,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1218
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TAMER_EDGAR",
+      "native_table_index": 195,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1219
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TAMER_JASON",
+      "native_table_index": 196,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1220
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TAMER_COLE",
+      "native_table_index": 197,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1221
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TAMER_VINCENT",
+      "native_table_index": 198,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1222
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TAMER_JOHN",
+      "native_table_index": 199,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1223
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIRD_KEEPER_SEBASTIAN",
+      "native_table_index": 200,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1224
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIRD_KEEPER_PERRY",
+      "native_table_index": 201,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1225
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIRD_KEEPER_ROBERT",
+      "native_table_index": 202,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1226
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIRD_KEEPER_DONALD",
+      "native_table_index": 203,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1227
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIRD_KEEPER_BENNY",
+      "native_table_index": 204,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1228
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIRD_KEEPER_EDWIN",
+      "native_table_index": 205,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1229
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIRD_KEEPER_CHESTER",
+      "native_table_index": 206,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1230
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIRD_KEEPER_WILTON",
+      "native_table_index": 207,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1231
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIRD_KEEPER_RAMIRO",
+      "native_table_index": 208,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1232
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIRD_KEEPER_JACOB",
+      "native_table_index": 209,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1233
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIRD_KEEPER_ROGER",
+      "native_table_index": 210,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1234
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIRD_KEEPER_REED",
+      "native_table_index": 211,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1235
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIRD_KEEPER_KEITH",
+      "native_table_index": 212,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1236
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIRD_KEEPER_CARTER",
+      "native_table_index": 213,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1237
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIRD_KEEPER_MITCH",
+      "native_table_index": 214,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1238
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIRD_KEEPER_BECK",
+      "native_table_index": 215,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1239
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIRD_KEEPER_MARLON",
+      "native_table_index": 216,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1240
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BLACK_BELT_KOICHI",
+      "native_table_index": 217,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1241
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BLACK_BELT_MIKE",
+      "native_table_index": 218,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1242
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BLACK_BELT_HIDEKI",
+      "native_table_index": 219,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1243
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BLACK_BELT_AARON",
+      "native_table_index": 220,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1244
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BLACK_BELT_HITOSHI",
+      "native_table_index": 221,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1245
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BLACK_BELT_ATSUSHI",
+      "native_table_index": 222,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1246
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BLACK_BELT_KIYO",
+      "native_table_index": 223,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1247
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BLACK_BELT_TAKASHI",
+      "native_table_index": 224,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1248
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BLACK_BELT_DAISUKE",
+      "native_table_index": 225,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1249
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_RIVAL_OAKS_LAB_SQUIRTLE",
+      "native_table_index": 226,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1250
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_RIVAL_OAKS_LAB_BULBASAUR",
+      "native_table_index": 227,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1251
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_RIVAL_OAKS_LAB_CHARMANDER",
+      "native_table_index": 228,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1252
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_RIVAL_ROUTE22_EARLY_SQUIRTLE",
+      "native_table_index": 229,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1253
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_RIVAL_ROUTE22_EARLY_BULBASAUR",
+      "native_table_index": 230,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1254
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_RIVAL_ROUTE22_EARLY_CHARMANDER",
+      "native_table_index": 231,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1255
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_RIVAL_CERULEAN_SQUIRTLE",
+      "native_table_index": 232,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1256
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_RIVAL_CERULEAN_BULBASAUR",
+      "native_table_index": 233,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1257
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_RIVAL_CERULEAN_CHARMANDER",
+      "native_table_index": 234,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1258
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SCIENTIST_TED",
+      "native_table_index": 235,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1259
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SCIENTIST_CONNOR",
+      "native_table_index": 236,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1260
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SCIENTIST_JERRY",
+      "native_table_index": 237,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1261
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SCIENTIST_JOSE",
+      "native_table_index": 238,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1262
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SCIENTIST_RODNEY",
+      "native_table_index": 239,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1263
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SCIENTIST_BEAU",
+      "native_table_index": 240,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1264
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SCIENTIST_TAYLOR",
+      "native_table_index": 241,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1265
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SCIENTIST_JOSHUA",
+      "native_table_index": 242,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1266
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SCIENTIST_PARKER",
+      "native_table_index": 243,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1267
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SCIENTIST_ED",
+      "native_table_index": 244,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1268
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SCIENTIST_TRAVIS",
+      "native_table_index": 245,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1269
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SCIENTIST_BRAYDON",
+      "native_table_index": 246,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1270
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SCIENTIST_IVAN",
+      "native_table_index": 247,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1271
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BOSS_GIOVANNI",
+      "native_table_index": 248,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1272
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BOSS_GIOVANNI_2",
+      "native_table_index": 249,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1273
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_LEADER_GIOVANNI",
+      "native_table_index": 250,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1274
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT",
+      "native_table_index": 251,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1275
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_2",
+      "native_table_index": 252,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1276
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_3",
+      "native_table_index": 253,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1277
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_4",
+      "native_table_index": 254,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1278
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_5",
+      "native_table_index": 255,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1279
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_6",
+      "native_table_index": 256,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1280
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_7",
+      "native_table_index": 257,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1281
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_8",
+      "native_table_index": 258,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1282
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_9",
+      "native_table_index": 259,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1283
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_10",
+      "native_table_index": 260,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1284
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_11",
+      "native_table_index": 261,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1285
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_12",
+      "native_table_index": 262,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1286
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_13",
+      "native_table_index": 263,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1287
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_14",
+      "native_table_index": 264,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1288
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_15",
+      "native_table_index": 265,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1289
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_16",
+      "native_table_index": 266,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1290
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_17",
+      "native_table_index": 267,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1291
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_18",
+      "native_table_index": 268,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1292
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_19",
+      "native_table_index": 269,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1293
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_20",
+      "native_table_index": 270,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1294
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_21",
+      "native_table_index": 271,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1295
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_22",
+      "native_table_index": 272,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1296
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_23",
+      "native_table_index": 273,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1297
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_24",
+      "native_table_index": 274,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1298
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_25",
+      "native_table_index": 275,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1299
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_26",
+      "native_table_index": 276,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1300
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_27",
+      "native_table_index": 277,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1301
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_28",
+      "native_table_index": 278,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1302
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_29",
+      "native_table_index": 279,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1303
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_30",
+      "native_table_index": 280,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1304
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_31",
+      "native_table_index": 281,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1305
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_32",
+      "native_table_index": 282,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1306
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_33",
+      "native_table_index": 283,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1307
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_34",
+      "native_table_index": 284,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1308
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_35",
+      "native_table_index": 285,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1309
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_36",
+      "native_table_index": 286,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1310
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_37",
+      "native_table_index": 287,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1311
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_38",
+      "native_table_index": 288,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1312
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_39",
+      "native_table_index": 289,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1313
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_40",
+      "native_table_index": 290,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1314
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_41",
+      "native_table_index": 291,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1315
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_COOLTRAINER_SAMUEL",
+      "native_table_index": 292,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1316
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_COOLTRAINER_GEORGE",
+      "native_table_index": 293,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1317
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_COOLTRAINER_COLBY",
+      "native_table_index": 294,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1318
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_COOLTRAINER_PAUL",
+      "native_table_index": 295,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1319
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_COOLTRAINER_ROLANDO",
+      "native_table_index": 296,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1320
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_COOLTRAINER_GILBERT",
+      "native_table_index": 297,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1321
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_COOLTRAINER_OWEN",
+      "native_table_index": 298,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1322
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_COOLTRAINER_BERKE",
+      "native_table_index": 299,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1323
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_COOLTRAINER_YUJI",
+      "native_table_index": 300,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1324
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_COOLTRAINER_WARREN",
+      "native_table_index": 301,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1325
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_COOLTRAINER_MARY",
+      "native_table_index": 302,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1326
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_COOLTRAINER_CAROLINE",
+      "native_table_index": 303,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1327
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_COOLTRAINER_ALEXA",
+      "native_table_index": 304,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1328
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_COOLTRAINER_SHANNON",
+      "native_table_index": 305,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1329
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_COOLTRAINER_NAOMI",
+      "native_table_index": 306,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1330
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_COOLTRAINER_BROOKE",
+      "native_table_index": 307,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1331
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_COOLTRAINER_AUSTINA",
+      "native_table_index": 308,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1332
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_COOLTRAINER_JULIE",
+      "native_table_index": 309,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1333
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_ELITE_FOUR_LORELEI",
+      "native_table_index": 310,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1334
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_ELITE_FOUR_BRUNO",
+      "native_table_index": 311,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1335
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_ELITE_FOUR_AGATHA",
+      "native_table_index": 312,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1336
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_ELITE_FOUR_LANCE",
+      "native_table_index": 313,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1337
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_LEADER_BROCK",
+      "native_table_index": 314,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1338
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_LEADER_MISTY",
+      "native_table_index": 315,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1339
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_LEADER_LT_SURGE",
+      "native_table_index": 316,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1340
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_LEADER_ERIKA",
+      "native_table_index": 317,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1341
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_LEADER_KOGA",
+      "native_table_index": 318,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1342
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_LEADER_BLAINE",
+      "native_table_index": 319,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1343
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_LEADER_SABRINA",
+      "native_table_index": 320,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1344
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_GENTLEMAN_THOMAS",
+      "native_table_index": 321,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1345
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_GENTLEMAN_ARTHUR",
+      "native_table_index": 322,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1346
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_GENTLEMAN_TUCKER",
+      "native_table_index": 323,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1347
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_GENTLEMAN_NORTON",
+      "native_table_index": 324,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1348
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_GENTLEMAN_WALTER",
+      "native_table_index": 325,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1349
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_RIVAL_SS_ANNE_SQUIRTLE",
+      "native_table_index": 326,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1350
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_RIVAL_SS_ANNE_BULBASAUR",
+      "native_table_index": 327,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1351
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_RIVAL_SS_ANNE_CHARMANDER",
+      "native_table_index": 328,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1352
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_RIVAL_POKEMON_TOWER_SQUIRTLE",
+      "native_table_index": 329,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1353
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_RIVAL_POKEMON_TOWER_BULBASAUR",
+      "native_table_index": 330,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1354
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_RIVAL_POKEMON_TOWER_CHARMANDER",
+      "native_table_index": 331,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1355
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_RIVAL_SILPH_SQUIRTLE",
+      "native_table_index": 332,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1356
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_RIVAL_SILPH_BULBASAUR",
+      "native_table_index": 333,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1357
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_RIVAL_SILPH_CHARMANDER",
+      "native_table_index": 334,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1358
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_RIVAL_ROUTE22_LATE_SQUIRTLE",
+      "native_table_index": 335,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1359
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_RIVAL_ROUTE22_LATE_BULBASAUR",
+      "native_table_index": 336,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1360
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_RIVAL_ROUTE22_LATE_CHARMANDER",
+      "native_table_index": 337,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1361
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CHAMPION_FIRST_SQUIRTLE",
+      "native_table_index": 338,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1362
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CHAMPION_FIRST_BULBASAUR",
+      "native_table_index": 339,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1363
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CHAMPION_FIRST_CHARMANDER",
+      "native_table_index": 340,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1364
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CHANNELER_PATRICIA",
+      "native_table_index": 341,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1365
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CHANNELER_CARLY",
+      "native_table_index": 342,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1366
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CHANNELER_HOPE",
+      "native_table_index": 343,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1367
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CHANNELER_PAULA",
+      "native_table_index": 344,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1368
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CHANNELER_LAUREL",
+      "native_table_index": 345,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1369
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CHANNELER_JODY",
+      "native_table_index": 346,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1370
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CHANNELER_TAMMY",
+      "native_table_index": 347,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1371
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CHANNELER_RUTH",
+      "native_table_index": 348,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1372
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CHANNELER_KARINA",
+      "native_table_index": 349,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1373
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CHANNELER_JANAE",
+      "native_table_index": 350,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1374
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CHANNELER_ANGELICA",
+      "native_table_index": 351,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1375
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CHANNELER_EMILIA",
+      "native_table_index": 352,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1376
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CHANNELER_JENNIFER",
+      "native_table_index": 353,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1377
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CHANNELER_AMANDA",
+      "native_table_index": 354,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1378
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CHANNELER_STACY",
+      "native_table_index": 355,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1379
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CHANNELER_TASHA",
+      "native_table_index": 356,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1380
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_HIKER_JEREMY",
+      "native_table_index": 357,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1381
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PICNICKER_ALMA",
+      "native_table_index": 358,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1382
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PICNICKER_SUSIE",
+      "native_table_index": 359,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1383
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PICNICKER_VALERIE",
+      "native_table_index": 360,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1384
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PICNICKER_GWEN",
+      "native_table_index": 361,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1385
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIKER_VIRGIL",
+      "native_table_index": 362,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1386
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CAMPER_FLINT",
+      "native_table_index": 363,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1387
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PICNICKER_MISSY",
+      "native_table_index": 364,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1388
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PICNICKER_IRENE",
+      "native_table_index": 365,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1389
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PICNICKER_DANA",
+      "native_table_index": 366,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1390
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PICNICKER_ARIANA",
+      "native_table_index": 367,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1391
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PICNICKER_LEAH",
+      "native_table_index": 368,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1392
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CAMPER_JUSTIN",
+      "native_table_index": 369,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1393
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PICNICKER_YAZMIN",
+      "native_table_index": 370,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1394
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PICNICKER_KINDRA",
+      "native_table_index": 371,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1395
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PICNICKER_BECKY",
+      "native_table_index": 372,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1396
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PICNICKER_CELIA",
+      "native_table_index": 373,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1397
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_GENTLEMAN_BROOKS",
+      "native_table_index": 374,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1398
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_GENTLEMAN_LAMAR",
+      "native_table_index": 375,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1399
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TWINS_ELI_ANNE",
+      "native_table_index": 376,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1400
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_COOL_COUPLE_RAY_TYRA",
+      "native_table_index": 377,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1401
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_YOUNG_COUPLE_GIA_JES",
+      "native_table_index": 378,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1402
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TWINS_KIRI_JAN",
+      "native_table_index": 379,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1403
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CRUSH_KIN_RON_MYA",
+      "native_table_index": 380,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1404
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_YOUNG_COUPLE_LEA_JED",
+      "native_table_index": 381,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1405
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SIS_AND_BRO_LIA_LUC",
+      "native_table_index": 382,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1406
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SIS_AND_BRO_LIL_IAN",
+      "native_table_index": 383,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1407
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_YOUNGSTER_BEN_3",
+      "native_table_index": 384,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1408
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_YOUNGSTER_BEN_4",
+      "native_table_index": 385,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1409
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_YOUNGSTER_CHAD_2",
+      "native_table_index": 386,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1410
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_LASS_RELI_2",
+      "native_table_index": 387,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1411
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_LASS_RELI_3",
+      "native_table_index": 388,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1412
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_YOUNGSTER_TIMMY_2",
+      "native_table_index": 389,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1413
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_YOUNGSTER_TIMMY_3",
+      "native_table_index": 390,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1414
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_YOUNGSTER_TIMMY_4",
+      "native_table_index": 391,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1415
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_YOUNGSTER_CHAD_3",
+      "native_table_index": 392,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1416
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_LASS_JANICE_2",
+      "native_table_index": 393,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1417
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_LASS_JANICE_3",
+      "native_table_index": 394,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1418
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_YOUNGSTER_CHAD_4",
+      "native_table_index": 395,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1419
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_HIKER_FRANKLIN_2",
+      "native_table_index": 396,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1420
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PKMN_PROF_PROF_OAK",
+      "native_table_index": 397,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1421
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_42",
+      "native_table_index": 398,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1422
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PSYCHIC_JACLYN",
+      "native_table_index": 399,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1423
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CRUSH_GIRL_SHARON",
+      "native_table_index": 400,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1424
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TUBER_AMIRA",
+      "native_table_index": 401,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1425
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PKMN_BREEDER_ALIZE",
+      "native_table_index": 402,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1426
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PKMN_RANGER_NICOLAS",
+      "native_table_index": 403,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1427
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PKMN_RANGER_MADELINE",
+      "native_table_index": 404,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1428
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_AROMA_LADY_NIKKI",
+      "native_table_index": 405,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1429
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_RUIN_MANIAC_STANLY",
+      "native_table_index": 406,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1430
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_LADY_JACKI",
+      "native_table_index": 407,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1431
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PAINTER_DAISY",
+      "native_table_index": 408,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1432
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIKER_GOON",
+      "native_table_index": 409,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1433
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIKER_GOON_2",
+      "native_table_index": 410,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1434
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIKER_GOON_3",
+      "native_table_index": 411,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1435
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BUG_CATCHER_ANTHONY",
+      "native_table_index": 412,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1436
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BUG_CATCHER_CHARLIE",
+      "native_table_index": 413,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1437
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TWINS_ELI_ANNE_2",
+      "native_table_index": 414,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1438
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_YOUNGSTER_JOHNSON",
+      "native_table_index": 415,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1439
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIKER_RICARDO",
+      "native_table_index": 416,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1440
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIKER_JAREN",
+      "native_table_index": 417,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1441
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_43",
+      "native_table_index": 418,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1442
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_44",
+      "native_table_index": 419,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1443
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_45",
+      "native_table_index": 420,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1444
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_46",
+      "native_table_index": 421,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1445
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_47",
+      "native_table_index": 422,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1446
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_48",
+      "native_table_index": 423,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1447
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_ADMIN",
+      "native_table_index": 424,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1448
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_ADMIN_2",
+      "native_table_index": 425,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1449
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SCIENTIST_GIDEON",
+      "native_table_index": 426,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1450
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SWIMMER_FEMALE_AMARA",
+      "native_table_index": 427,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1451
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SWIMMER_FEMALE_MARIA",
+      "native_table_index": 428,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1452
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SWIMMER_FEMALE_ABIGAIL",
+      "native_table_index": 429,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1453
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SWIMMER_MALE_FINN",
+      "native_table_index": 430,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1454
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SWIMMER_MALE_GARRETT",
+      "native_table_index": 431,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1455
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_FISHERMAN_TOMMY",
+      "native_table_index": 432,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1456
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CRUSH_GIRL_TANYA",
+      "native_table_index": 433,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1457
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BLACK_BELT_SHEA",
+      "native_table_index": 434,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1458
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BLACK_BELT_HUGH",
+      "native_table_index": 435,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1459
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CAMPER_BRYCE",
+      "native_table_index": 436,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1460
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PICNICKER_CLAIRE",
+      "native_table_index": 437,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1461
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CRUSH_KIN_MIK_KIA",
+      "native_table_index": 438,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1462
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_AROMA_LADY_VIOLET",
+      "native_table_index": 439,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1463
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TUBER_ALEXIS",
+      "native_table_index": 440,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1464
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TWINS_JOY_MEG",
+      "native_table_index": 441,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1465
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SWIMMER_FEMALE_TISHA",
+      "native_table_index": 442,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1466
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PAINTER_CELINA",
+      "native_table_index": 443,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1467
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PAINTER_RAYNA",
+      "native_table_index": 444,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1468
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_LADY_GILLIAN",
+      "native_table_index": 445,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1469
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_YOUNGSTER_DESTIN",
+      "native_table_index": 446,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1470
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SWIMMER_MALE_TOBY",
+      "native_table_index": 447,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1471
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_49",
+      "native_table_index": 448,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1472
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_50",
+      "native_table_index": 449,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1473
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TEAM_ROCKET_GRUNT_51",
+      "native_table_index": 450,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1474
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIRD_KEEPER_MILO",
+      "native_table_index": 451,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1475
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIRD_KEEPER_CHAZ",
+      "native_table_index": 452,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1476
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIRD_KEEPER_HAROLD",
+      "native_table_index": 453,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1477
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_FISHERMAN_TYLOR",
+      "native_table_index": 454,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1478
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SWIMMER_MALE_MYMO",
+      "native_table_index": 455,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1479
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SWIMMER_FEMALE_NICOLE",
+      "native_table_index": 456,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1480
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SIS_AND_BRO_AVA_GEB",
+      "native_table_index": 457,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1481
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_AROMA_LADY_ROSE",
+      "native_table_index": 458,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1482
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SWIMMER_MALE_SAMIR",
+      "native_table_index": 459,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1483
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SWIMMER_FEMALE_DENISE",
+      "native_table_index": 460,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1484
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TWINS_MIU_MIA",
+      "native_table_index": 461,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1485
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_HIKER_EARL",
+      "native_table_index": 462,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1486
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_RUIN_MANIAC_FOSTER",
+      "native_table_index": 463,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1487
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_RUIN_MANIAC_LARRY",
+      "native_table_index": 464,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1488
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_HIKER_DARYL",
+      "native_table_index": 465,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1489
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_POKEMANIAC_HECTOR",
+      "native_table_index": 466,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1490
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PSYCHIC_DARIO",
+      "native_table_index": 467,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1491
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PSYCHIC_RODETTE",
+      "native_table_index": 468,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1492
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_AROMA_LADY_MIAH",
+      "native_table_index": 469,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1493
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_YOUNG_COUPLE_EVE_JON",
+      "native_table_index": 470,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1494
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_JUGGLER_MASON",
+      "native_table_index": 471,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1495
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CRUSH_GIRL_CYNDY",
+      "native_table_index": 472,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1496
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CRUSH_GIRL_JOCELYN",
+      "native_table_index": 473,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1497
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TAMER_EVAN",
+      "native_table_index": 474,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1498
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_POKEMANIAC_MARK_2",
+      "native_table_index": 475,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1499
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PKMN_RANGER_LOGAN",
+      "native_table_index": 476,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1500
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PKMN_RANGER_JACKSON",
+      "native_table_index": 477,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1501
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PKMN_RANGER_BETH",
+      "native_table_index": 478,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1502
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PKMN_RANGER_KATELYN",
+      "native_table_index": 479,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1503
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_COOLTRAINER_LEROY",
+      "native_table_index": 480,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1504
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_COOLTRAINER_MICHELLE",
+      "native_table_index": 481,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1505
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_COOL_COUPLE_LEX_NYA",
+      "native_table_index": 482,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1506
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_RUIN_MANIAC_BRANDON",
+      "native_table_index": 483,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1507
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_RUIN_MANIAC_BENJAMIN",
+      "native_table_index": 484,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1508
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PAINTER_EDNA",
+      "native_table_index": 485,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1509
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_GENTLEMAN_CLIFFORD",
+      "native_table_index": 486,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1510
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_LADY_SELPHY",
+      "native_table_index": 487,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1511
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_RUIN_MANIAC_LAWSON",
+      "native_table_index": 488,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1512
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PSYCHIC_LAURA",
+      "native_table_index": 489,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1513
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PKMN_BREEDER_BETHANY",
+      "native_table_index": 490,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1514
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PKMN_BREEDER_ALLISON",
+      "native_table_index": 491,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1515
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BUG_CATCHER_GARRET",
+      "native_table_index": 492,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1516
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BUG_CATCHER_JONAH",
+      "native_table_index": 493,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1517
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BUG_CATCHER_VANCE",
+      "native_table_index": 494,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1518
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_YOUNGSTER_NASH",
+      "native_table_index": 495,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1519
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_YOUNGSTER_CORDELL",
+      "native_table_index": 496,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1520
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_LASS_DALIA",
+      "native_table_index": 497,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1521
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_LASS_JOANA",
+      "native_table_index": 498,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1522
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CAMPER_RILEY",
+      "native_table_index": 499,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1523
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PICNICKER_MARCY",
+      "native_table_index": 500,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1524
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_RUIN_MANIAC_LAYTON",
+      "native_table_index": 501,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1525
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PICNICKER_KELSEY_2",
+      "native_table_index": 502,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1526
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PICNICKER_KELSEY_3",
+      "native_table_index": 503,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1527
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PICNICKER_KELSEY_4",
+      "native_table_index": 504,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1528
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CAMPER_RICKY_2",
+      "native_table_index": 505,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1529
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CAMPER_RICKY_3",
+      "native_table_index": 506,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1530
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CAMPER_RICKY_4",
+      "native_table_index": 507,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1531
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CAMPER_JEFF_2",
+      "native_table_index": 508,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1532
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CAMPER_JEFF_3",
+      "native_table_index": 509,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1533
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CAMPER_JEFF_4",
+      "native_table_index": 510,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1534
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PICNICKER_ISABELLE_2",
+      "native_table_index": 511,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1535
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PICNICKER_ISABELLE_3",
+      "native_table_index": 512,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1536
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PICNICKER_ISABELLE_4",
+      "native_table_index": 513,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1537
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_YOUNGSTER_YASU_2",
+      "native_table_index": 514,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1538
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_YOUNGSTER_YASU_3",
+      "native_table_index": 515,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1539
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_ENGINEER_BERNIE_2",
+      "native_table_index": 516,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1540
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_GAMER_DARIAN_2",
+      "native_table_index": 517,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1541
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CAMPER_CHRIS_2",
+      "native_table_index": 518,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1542
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CAMPER_CHRIS_3",
+      "native_table_index": 519,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1543
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CAMPER_CHRIS_4",
+      "native_table_index": 520,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1544
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PICNICKER_ALICIA_2",
+      "native_table_index": 521,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1545
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PICNICKER_ALICIA_3",
+      "native_table_index": 522,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1546
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PICNICKER_ALICIA_4",
+      "native_table_index": 523,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1547
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_HIKER_JEREMY_2",
+      "native_table_index": 524,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1548
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_POKEMANIAC_MARK_3",
+      "native_table_index": 525,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1549
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_POKEMANIAC_HERMAN_2",
+      "native_table_index": 526,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1550
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_POKEMANIAC_HERMAN_3",
+      "native_table_index": 527,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1551
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_HIKER_TRENT_2",
+      "native_table_index": 528,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1552
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_LASS_MEGAN_2",
+      "native_table_index": 529,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1553
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_LASS_MEGAN_3",
+      "native_table_index": 530,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1554
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SUPER_NERD_GLENN_2",
+      "native_table_index": 531,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1555
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_GAMER_RICH_2",
+      "native_table_index": 532,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1556
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIKER_JAREN_2",
+      "native_table_index": 533,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1557
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_FISHERMAN_ELLIOT_2",
+      "native_table_index": 534,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1558
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_ROCKER_LUCA_2",
+      "native_table_index": 535,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1559
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BEAUTY_SHEILA_2",
+      "native_table_index": 536,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1560
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIRD_KEEPER_ROBERT_2",
+      "native_table_index": 537,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1561
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIRD_KEEPER_ROBERT_3",
+      "native_table_index": 538,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1562
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PICNICKER_SUSIE_2",
+      "native_table_index": 539,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1563
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PICNICKER_SUSIE_3",
+      "native_table_index": 540,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1564
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PICNICKER_SUSIE_4",
+      "native_table_index": 541,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1565
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIKER_LUKAS_2",
+      "native_table_index": 542,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1566
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIRD_KEEPER_BENNY_2",
+      "native_table_index": 543,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1567
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIRD_KEEPER_BENNY_3",
+      "native_table_index": 544,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1568
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIRD_KEEPER_MARLON_2",
+      "native_table_index": 545,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1569
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIRD_KEEPER_MARLON_3",
+      "native_table_index": 546,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1570
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BEAUTY_GRACE_2",
+      "native_table_index": 547,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1571
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIRD_KEEPER_CHESTER_2",
+      "native_table_index": 548,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1572
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIRD_KEEPER_CHESTER_3",
+      "native_table_index": 549,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1573
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PICNICKER_BECKY_2",
+      "native_table_index": 550,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1574
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PICNICKER_BECKY_3",
+      "native_table_index": 551,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1575
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PICNICKER_BECKY_4",
+      "native_table_index": 552,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1576
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CRUSH_KIN_RON_MYA_2",
+      "native_table_index": 553,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1577
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CRUSH_KIN_RON_MYA_3",
+      "native_table_index": 554,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1578
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CRUSH_KIN_RON_MYA_4",
+      "native_table_index": 555,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1579
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIKER_RUBEN_2",
+      "native_table_index": 556,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1580
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CUE_BALL_CAMRON_2",
+      "native_table_index": 557,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1581
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIKER_JAXON_2",
+      "native_table_index": 558,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1582
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CUE_BALL_ISAIAH_2",
+      "native_table_index": 559,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1583
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CUE_BALL_COREY_2",
+      "native_table_index": 560,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1584
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIRD_KEEPER_JACOB_2",
+      "native_table_index": 561,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1585
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIRD_KEEPER_JACOB_3",
+      "native_table_index": 562,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1586
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SWIMMER_FEMALE_ALICE_2",
+      "native_table_index": 563,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1587
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SWIMMER_MALE_DARRIN_2",
+      "native_table_index": 564,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1588
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PICNICKER_MISSY_2",
+      "native_table_index": 565,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1589
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PICNICKER_MISSY_3",
+      "native_table_index": 566,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1590
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_FISHERMAN_WADE_2",
+      "native_table_index": 567,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1591
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SWIMMER_MALE_JACK_2",
+      "native_table_index": 568,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1592
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SIS_AND_BRO_LIL_IAN_2",
+      "native_table_index": 569,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1593
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SIS_AND_BRO_LIL_IAN_3",
+      "native_table_index": 570,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1594
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SWIMMER_MALE_FINN_2",
+      "native_table_index": 571,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1595
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CRUSH_GIRL_SHARON_2",
+      "native_table_index": 572,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1596
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CRUSH_GIRL_SHARON_3",
+      "native_table_index": 573,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1597
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CRUSH_GIRL_TANYA_2",
+      "native_table_index": 574,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1598
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CRUSH_GIRL_TANYA_3",
+      "native_table_index": 575,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1599
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BLACK_BELT_SHEA_2",
+      "native_table_index": 576,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1600
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BLACK_BELT_SHEA_3",
+      "native_table_index": 577,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1601
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BLACK_BELT_HUGH_2",
+      "native_table_index": 578,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1602
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BLACK_BELT_HUGH_3",
+      "native_table_index": 579,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1603
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CRUSH_KIN_MIK_KIA_2",
+      "native_table_index": 580,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1604
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CRUSH_KIN_MIK_KIA_3",
+      "native_table_index": 581,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1605
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TUBER_AMIRA_2",
+      "native_table_index": 582,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1606
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TWINS_JOY_MEG_2",
+      "native_table_index": 583,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1607
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PAINTER_RAYNA_2",
+      "native_table_index": 584,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1608
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_YOUNGSTER_DESTIN_2",
+      "native_table_index": 585,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1609
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PKMN_BREEDER_ALIZE_2",
+      "native_table_index": 586,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1610
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_YOUNG_COUPLE_GIA_JES_2",
+      "native_table_index": 587,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1611
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_YOUNG_COUPLE_GIA_JES_3",
+      "native_table_index": 588,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1612
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIRD_KEEPER_MILO_2",
+      "native_table_index": 589,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1613
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIRD_KEEPER_CHAZ_2",
+      "native_table_index": 590,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1614
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BIRD_KEEPER_HAROLD_2",
+      "native_table_index": 591,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1615
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SWIMMER_FEMALE_NICOLE_2",
+      "native_table_index": 592,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1616
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PSYCHIC_JACLYN_2",
+      "native_table_index": 593,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1617
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SWIMMER_MALE_SAMIR_2",
+      "native_table_index": 594,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1618
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_HIKER_EARL_2",
+      "native_table_index": 595,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1619
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_RUIN_MANIAC_LARRY_2",
+      "native_table_index": 596,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1620
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_POKEMANIAC_HECTOR_2",
+      "native_table_index": 597,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1621
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PSYCHIC_DARIO_2",
+      "native_table_index": 598,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1622
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PSYCHIC_RODETTE_2",
+      "native_table_index": 599,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1623
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_JUGGLER_MASON_2",
+      "native_table_index": 600,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1624
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PKMN_RANGER_NICOLAS_2",
+      "native_table_index": 601,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1625
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PKMN_RANGER_MADELINE_2",
+      "native_table_index": 602,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1626
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CRUSH_GIRL_CYNDY_2",
+      "native_table_index": 603,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1627
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_TAMER_EVAN_2",
+      "native_table_index": 604,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1628
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PKMN_RANGER_JACKSON_2",
+      "native_table_index": 605,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1629
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_PKMN_RANGER_KATELYN_2",
+      "native_table_index": 606,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1630
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_COOLTRAINER_LEROY_2",
+      "native_table_index": 607,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1631
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_COOLTRAINER_MICHELLE_2",
+      "native_table_index": 608,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1632
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_COOL_COUPLE_LEX_NYA_2",
+      "native_table_index": 609,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1633
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BUG_CATCHER_COLTON_2",
+      "native_table_index": 610,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1634
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BUG_CATCHER_COLTON_3",
+      "native_table_index": 611,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1635
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_BUG_CATCHER_COLTON_4",
+      "native_table_index": 612,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1636
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SWIMMER_MALE_MATTHEW_2",
+      "native_table_index": 613,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1637
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SWIMMER_MALE_TONY_2",
+      "native_table_index": 614,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1638
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_SWIMMER_FEMALE_MELISSA_2",
+      "native_table_index": 615,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1639
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_ELITE_FOUR_LORELEI_2",
+      "native_table_index": 616,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1640
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_ELITE_FOUR_BRUNO_2",
+      "native_table_index": 617,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1641
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_ELITE_FOUR_AGATHA_2",
+      "native_table_index": 618,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1642
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_ELITE_FOUR_LANCE_2",
+      "native_table_index": 619,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1643
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CHAMPION_REMATCH_SQUIRTLE",
+      "native_table_index": 620,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1644
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CHAMPION_REMATCH_BULBASAUR",
+      "native_table_index": 621,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1645
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CHAMPION_REMATCH_CHARMANDER",
+      "native_table_index": 622,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1646
+    },
+    {
+      "content_namespace": "kanto",
+      "name": "TRAINER_CUE_BALL_PAXTON",
+      "native_table_index": 623,
+      "ordinary_opponent": true,
+      "proposed_canonical_id": 1647
+    }
+  ],
+  "format": "admg101-locked-trainer-operands",
+  "format_version": 1,
+  "gameplay_activation": "none",
+  "identity_inputs": [
+    "content_namespace",
+    "declared_symbol"
+  ],
+  "placeholder_role": "metadata only; owned table index zero; ordinary reference zero",
+  "progression_used": false,
+  "reference_role": "proposed_canonical_id",
+  "save_layout_modified": false,
+  "source_commit": "c5f026363afda6dd56225bebb2f2d2cdcd9d84f0",
+  "state_namespace_lock_sha256": "3e97899592e769294cba7239975dd4a339e277eb411eef5c569a606ebb63565e",
+  "trainer_lock_sha256": "703ce3ae593e7e22704ba2ee38dc11d66c00391e0a2a454824f25c9c260229cb",
+  "unused_positions_retained": true
+}

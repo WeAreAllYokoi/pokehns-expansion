@@ -2,7 +2,7 @@
 #define GUARD_CONSTANTS_BATTLE_SET_EFFECT_H
 
 // Explicit numbers until frostbite because those shouldn't be shifted
-enum __attribute__((packed)) MoveEffect
+enum MoveEffect
 {
     MOVE_EFFECT_NONE = 0,
     MOVE_EFFECT_SLEEP = 1,
@@ -201,14 +201,13 @@ enum __attribute__((packed)) MoveEffect
     SECRET_POWER_SP_ATK_MINUS_1,
     SECRET_POWER_ACC_MINUS_1,
 
-    NUM_MOVE_EFFECTS
+    NUM_MOVE_EFFECTS,
+    // Keep the enum 32-bit even while the built-in IDs fit in fewer bits
+    MOVE_EFFECT_ID_MAX = 0xFFFFFFFF,
 };
 
-#if B_USE_FROSTBITE == TRUE
-#define MOVE_EFFECT_FREEZE_OR_FROSTBITE MOVE_EFFECT_FROSTBITE
-#else
-#define MOVE_EFFECT_FREEZE_OR_FROSTBITE MOVE_EFFECT_FREEZE
-#endif
+// moves_info.h and battle_environment.h define MOVE_EFFECT_FREEZE_OR_FROSTBITE
+// from the compiled B_USE_FROSTBITE value; runtime game checks use GetConfig(B_USE_FROSTBITE)
 
 enum SetMoveEffectFlags
 {

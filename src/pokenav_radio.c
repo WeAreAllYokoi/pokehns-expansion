@@ -197,27 +197,26 @@ static const u16 sHoennSoundSongs[] =
 
 struct OPTRouteEntry
 {
-    u8 mapGroup;
-    u8 mapNum;
+    MapId mapId;
 };
 
 static const struct OPTRouteEntry sOPTRoutes[] =
 {
-    { MAP_GROUP(MAP_ROUTE29_HNS), MAP_NUM(MAP_ROUTE29_HNS) },
-    { MAP_GROUP(MAP_ROUTE46_HNS), MAP_NUM(MAP_ROUTE46_HNS) },
-    { MAP_GROUP(MAP_ROUTE30_HNS), MAP_NUM(MAP_ROUTE30_HNS) },
-    { MAP_GROUP(MAP_ROUTE32_HNS), MAP_NUM(MAP_ROUTE32_HNS) },
-    { MAP_GROUP(MAP_ROUTE34_HNS), MAP_NUM(MAP_ROUTE34_HNS) },
-    { MAP_GROUP(MAP_ROUTE35_HNS), MAP_NUM(MAP_ROUTE35_HNS) },
-    { MAP_GROUP(MAP_ROUTE37_HNS), MAP_NUM(MAP_ROUTE37_HNS) },
-    { MAP_GROUP(MAP_ROUTE38_HNS), MAP_NUM(MAP_ROUTE38_HNS) },
-    { MAP_GROUP(MAP_ROUTE39_HNS), MAP_NUM(MAP_ROUTE39_HNS) },
-    { MAP_GROUP(MAP_ROUTE42_HNS), MAP_NUM(MAP_ROUTE42_HNS) },
-    { MAP_GROUP(MAP_ROUTE43_HNS), MAP_NUM(MAP_ROUTE43_HNS) },
-    { MAP_GROUP(MAP_ROUTE44_HNS), MAP_NUM(MAP_ROUTE44_HNS) },
-    { MAP_GROUP(MAP_ROUTE45_HNS), MAP_NUM(MAP_ROUTE45_HNS) },
-    { MAP_GROUP(MAP_ROUTE36_HNS), MAP_NUM(MAP_ROUTE36_HNS) },
-    { MAP_GROUP(MAP_ROUTE31_HNS), MAP_NUM(MAP_ROUTE31_HNS) },
+    { MAP_ROUTE29_HNS },
+    { MAP_ROUTE46_HNS },
+    { MAP_ROUTE30_HNS },
+    { MAP_ROUTE32_HNS },
+    { MAP_ROUTE34_HNS },
+    { MAP_ROUTE35_HNS },
+    { MAP_ROUTE37_HNS },
+    { MAP_ROUTE38_HNS },
+    { MAP_ROUTE39_HNS },
+    { MAP_ROUTE42_HNS },
+    { MAP_ROUTE43_HNS },
+    { MAP_ROUTE44_HNS },
+    { MAP_ROUTE45_HNS },
+    { MAP_ROUTE36_HNS },
+    { MAP_ROUTE31_HNS },
 };
 
 #define NUM_OPT_ROUTES ARRAY_COUNT(sOPTRoutes)
@@ -418,12 +417,12 @@ static void GetBuenaPasswordString(u8 *dest, u32 category, u32 word)
     }
 }
 
-static u16 PickWildSpeciesFromRoute(u8 mapGroup, u8 mapNum)
+static u16 PickWildSpeciesFromRoute(MapId mapId)
 {
     u32 i;
-    for (i = 0; gWildMonHeaders[i].mapGroup != MAP_GROUP(MAP_UNDEFINED); i++)
+    for (i = 0; gWildMonHeaders[i].mapId != MAP_UNDEFINED; i++)
     {
-        if (gWildMonHeaders[i].mapGroup == mapGroup && gWildMonHeaders[i].mapNum == mapNum)
+        if (gWildMonHeaders[i].mapId == mapId)
         {
             enum TimeOfDay tod = Random() % TIMES_OF_DAY_COUNT;
             const struct WildPokemonInfo *info;
@@ -464,11 +463,10 @@ static void GenerateOPTSegment(struct Pokenav_Radio *radio)
     case OPT_PHASE_POKEMON:
     {
         u32 routeIdx = Random() % NUM_OPT_ROUTES;
-        u8 mg = sOPTRoutes[routeIdx].mapGroup;
-        u8 mn = sOPTRoutes[routeIdx].mapNum;
-        u16 species = PickWildSpeciesFromRoute(mg, mn);
+        MapId mapId = sOPTRoutes[routeIdx].mapId;
+        u16 species = PickWildSpeciesFromRoute(mapId);
         const u8 *speciesName = GetSpeciesName(species);
-        const struct MapHeader *header = Overworld_GetMapHeaderByGroupAndId(mg, mn);
+        const struct MapHeader *header = GetMapHeader(mapId);
 
         // "OAK: Bayleef"
         dst = radio->lineBuffers[buf];

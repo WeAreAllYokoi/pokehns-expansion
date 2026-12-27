@@ -1,9 +1,12 @@
 #include "global.h"
+#include "admg_region.h"
+#include "admg_region_menus.h"
 #include "bg.h"
 #include "blit.h"
 #include "decompress.h"
 #include "dma3.h"
 #include "event_data.h"
+#include "admg_state.h"
 #include "field_name_box.h"
 #include "field_weather.h"
 #include "gpu_regs.h"
@@ -537,7 +540,7 @@ u8 HofPCTopBar_AddWindow(u8 bg, u8 xPos, u8 yPos, u8 palette, u16 baseTile)
     else
         palette = BG_PLTT_ID(palette);
 
-    if (IS_FRLG)
+    if (ADMG_IsFrlgContext())
         LoadPalette(GetTextWindowPalette(2), palette, PLTT_SIZE_4BPP);
     else
         LoadPalette(sHofPC_TopBar_Pal, palette, sizeof(sHofPC_TopBar_Pal));
@@ -1819,6 +1822,12 @@ void ListMenuLoadStdPalAt(u8 palOffset, u8 palId)
     LoadPalette(palette, palOffset, PLTT_SIZE_4BPP);
 }
 
+// The icon of a type; an added type has none here and shows TYPE_MYSTERY's
+u32 GetTypeMenuInfoIcon(enum Type type)
+{
+    return (type < NUMBER_OF_MON_TYPES ? type : TYPE_MYSTERY) + 1;
+}
+
 void BlitMenuInfoIcon(u8 windowId, u8 iconId, u16 x, u16 y)
 {
     BlitBitmapRectToWindow(windowId, &gMenuInfoElements_Gfx[sMenuInfoIcons[iconId].offset * 32], 0, 0, 128, 128, x, y, sMenuInfoIcons[iconId].width, sMenuInfoIcons[iconId].height);
@@ -1826,9 +1835,9 @@ void BlitMenuInfoIcon(u8 windowId, u8 iconId, u16 x, u16 y)
 
 void BufferSaveMenuText(u8 textId, u8 *dest, u8 color)
 {
-    s32 curFlag;
-    s32 flagCount;
-    u8 *endOfString;
+    if (textId == SAVE_MENU_BADGES)
+        ADMG_REQUIRE_FLAG_RANGE(FLAG_BADGE01_GET, NUM_BADGES, 1);
+
     u8 *string = dest;
 
     *(string++) = EXT_CTRL_CODE_BEGIN;
@@ -1844,10 +1853,7 @@ void BufferSaveMenuText(u8 textId, u8 *dest, u8 color)
         StringCopy(string, gSaveBlock2Ptr->playerName);
         break;
     case SAVE_MENU_CAUGHT:
-        if (IsNationalPokedexEnabled())
-            string = ConvertIntToDecimalStringN(string, GetNationalPokedexCount(FLAG_GET_CAUGHT), STR_CONV_MODE_LEFT_ALIGN, 4);
-        else
-            string = ConvertIntToDecimalStringN(string, GetRegionalPokedexCount(FLAG_GET_CAUGHT), STR_CONV_MODE_LEFT_ALIGN, 3);
+        string = ConvertIntToDecimalStringN(string, ADMG_CountCaughtForMenus(), STR_CONV_MODE_LEFT_ALIGN, 4);
         *string = EOS;
         break;
     case SAVE_MENU_PLAY_TIME:
@@ -1859,30 +1865,8 @@ void BufferSaveMenuText(u8 textId, u8 *dest, u8 color)
         GetMapNameGeneric(string, gMapHeader.regionMapSectionId);
         break;
     case SAVE_MENU_BADGES:
-#if IS_HNS
-    {
-        u8 badgeCount = 0;
-
-        for (curFlag = FLAG_BADGE01_GET; curFlag < FLAG_BADGE01_GET + NUM_BADGES; curFlag++)
-        {
-            if (FlagGet(curFlag))
-                badgeCount++;
-        }
-
-        string = ConvertIntToDecimalStringN(string, badgeCount, STR_CONV_MODE_LEADING_ZEROS, 2);
-        *string = EOS;
+        ConvertIntToDecimalStringN(string, ADMG_CountBadges(), IS_HNS ? STR_CONV_MODE_LEADING_ZEROS : STR_CONV_MODE_LEFT_ALIGN, 2);
         break;
-    }
-#else
-        for (curFlag = FLAG_BADGE01_GET, flagCount = 0, endOfString = string + 1; curFlag < FLAG_BADGE01_GET + NUM_BADGES; curFlag++)
-        {
-            if (FlagGet(curFlag))
-                flagCount++;
-        }
-        *string = flagCount + CHAR_0;
-        *endOfString = EOS;
-        break;
-#endif
     }
 }
 

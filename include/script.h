@@ -66,6 +66,8 @@ void ScriptReturn(struct ScriptContext *ctx);
 u16 ScriptReadHalfword(struct ScriptContext *ctx);
 u16 ScriptPeekHalfword(struct ScriptContext *ctx);
 u32 ScriptReadWord(struct ScriptContext *ctx);
+// A script's map operand: its MapId.
+MapId ScriptReadMapId(struct ScriptContext *ctx);
 u32 ScriptPeekWord(struct ScriptContext *ctx);
 void LockPlayerFieldControls(void);
 void UnlockPlayerFieldControls(void);
@@ -92,7 +94,7 @@ bool8 TryRunOnFrameMapScript(void);
 void TryRunOnWarpIntoMapScript(void);
 u32 CalculateRamScriptChecksum(void);
 void ClearRamScript(void);
-bool8 InitRamScript(const u8 *script, u16 scriptSize, u8 mapGroup, u8 mapNum, u8 objectId);
+bool8 InitRamScript(const u8 *script, u16 scriptSize, MapId mapId, u8 objectId);
 const u8 *GetRamScript(u8 objectId, const u8 *script);
 bool32 ValidateSavedRamScript(void);
 u8 *GetSavedRamScriptIfValid(void);
@@ -159,7 +161,7 @@ void Script_GotoBreak_Internal(void);
 void Script_RequestEffects_Internal(u32 effects);
 void Script_RequestWriteVar_Internal(u32 varId);
 
-static inline bool32 Script_IsAnalyzingEffects(void)
+SHARED_INLINE bool32 Script_IsAnalyzingEffects(void)
 {
     return gScriptEffectContext != NULL;
 }
@@ -190,7 +192,7 @@ static inline bool32 Script_IsAnalyzingEffects(void)
             Script_RequestWriteVar_Internal(varId); \
     })
 
-static inline void Script_CheckEffectInstrumentedSpecial(u32 specialId)
+SHARED_INLINE void Script_CheckEffectInstrumentedSpecial(u32 specialId)
 {
     typedef u16 (*SpecialFunc)(void);
     extern const SpecialFunc gSpecials[];
@@ -199,14 +201,14 @@ static inline void Script_CheckEffectInstrumentedSpecial(u32 specialId)
         Script_GotoBreak_Internal();
 }
 
-static inline void Script_CheckEffectInstrumentedGotoNative(bool8 (*func)(void))
+SHARED_INLINE void Script_CheckEffectInstrumentedGotoNative(bool8 (*func)(void))
 {
     // In ROM mirror 1.
     if (Script_IsAnalyzingEffects() && (((uintptr_t)func) & 0xE000000) != 0xA000000)
         Script_GotoBreak_Internal();
 }
 
-static inline void Script_CheckEffectInstrumentedCallNative(void (*func)(struct ScriptContext *))
+SHARED_INLINE void Script_CheckEffectInstrumentedCallNative(void (*func)(struct ScriptContext *))
 {
     // In ROM mirror 1.
     if (Script_IsAnalyzingEffects() && (((uintptr_t)func) & 0xE000000) != 0xA000000)

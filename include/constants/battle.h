@@ -197,13 +197,19 @@ enum CriticalHitBoost
 /* Volatile status ailments
  * These are removed after exiting the battle or switching
  *  Enum,                                   Type                           Type, max value, flags */
+// Shared storage limit for the timer fields marked below, leaving room for runtime settings
+#define ADMG_VOLATILE_TIMER_MAX 15
+// setvolatile uses this sentinel for Laser Focus, Magnet Rise and Heal Block
+// Read their configured duration instead of using a fixed value from the script
+#define ADMG_VOLATILE_CONFIGURED_TIMER 0xFF
+
 #define VOLATILE_DEFINITIONS(F) \
     F(VOLATILE_CONFUSION,                   confusionTimer,                (u32, PERMANENT_VOLATILE), V_BATON_PASSABLE) \
     F(VOLATILE_FLINCHED,                    flinched,                      (u32, 1)) \
     F(VOLATILE_UPROAR,                      uproarTurns,                   (u32, 5)) \
     F(VOLATILE_TORMENT,                     torment,                       (u32, 1)) \
     F(VOLATILE_BIDE,                        bideTurns,                     (u32, 3)) \
-    F(VOLATILE_RAMPAGE_TURNS,               rampageTurns,                  (u32, B_RAMPAGE_TURNS + 1)) \
+    F(VOLATILE_RAMPAGE_TURNS,               rampageTurns,                  (u32, ADMG_VOLATILE_TIMER_MAX)) \
     F(VOLATILE_MULTIPLETURNS,               multipleTurns,                 (u32, 1)) \
     F(VOLATILE_CHARGE_TURN,                 chargeTurn,                    (u32, 1)) \
     F(VOLATILE_SKY_DROP_TARGET,             skyDropTarget,                 (enum BattlerId, MAX_BATTLERS_COUNT)) \
@@ -257,7 +263,7 @@ enum CriticalHitBoost
     F(VOLATILE_BEADS_OF_RUIN,               beadsOfRuin,                   (u32, 1)) \
     F(VOLATILE_IS_TRANSFORMED_MON_SHINY,    isTransformedMonShiny,         (u32, 1)) \
     F(VOLATILE_TRANSFORMED_MON_PID,         transformedMonPID,             (u32, UINT32_MAX)) \
-    F(VOLATILE_TRANSFORMED_MON_SPECIES,     transformedMonSpecies,         (u32, NUM_SPECIES)) \
+    F(VOLATILE_TRANSFORMED_MON_SPECIES,     transformedMonSpecies,         (u32)) \
     F(VOLATILE_DISABLED_MOVE,               disabledMove,                  (u32, MOVES_COUNT_ALL)) \
     F(VOLATILE_ENCORED_MOVE,                encoredMove,                   (u32, MOVES_COUNT_ALL)) \
     F(VOLATILE_PROTECT_USES,                consecutiveMoveUses,           (u32, UINT8_MAX)) \
@@ -268,9 +274,9 @@ enum CriticalHitBoost
     F(VOLATILE_STOCKPILE_BEFORE_SP_DEF,     stockpileBeforeSpDef,          (u32, MAX_STAT_STAGE)) \
     F(VOLATILE_SUBSTITUTE_HP,               substituteHP,                  (u32, UINT8_MAX)) \
     F(VOLATILE_ENCORED_MOVE_POS,            encoredMovePos,                (enum MoveSlot, MAX_BITS(MAX_MON_MOVES))) \
-    F(VOLATILE_DISABLE_TIMER,               disableTimer,                  (u32, B_DISABLE_TIMER > 7 ? B_DISABLE_TIMER : 7)) \
-    F(VOLATILE_ENCORE_TIMER,                encoreTimer,                   (u32, B_ENCORE_TIMER)) \
-    F(VOLATILE_PERISH_SONG_TIMER,           perishSongTimer,               (u32, B_PERISH_SONG_TIMER)) \
+    F(VOLATILE_DISABLE_TIMER,               disableTimer,                  (u32, ADMG_VOLATILE_TIMER_MAX)) \
+    F(VOLATILE_ENCORE_TIMER,                encoreTimer,                   (u32, ADMG_VOLATILE_TIMER_MAX)) \
+    F(VOLATILE_PERISH_SONG_TIMER,           perishSongTimer,               (u32, ADMG_VOLATILE_TIMER_MAX)) \
     F(VOLATILE_ROLLOUT_TIMER,               rolloutTimer,                  (u32, UINT8_MAX)) \
     F(VOLATILE_FURY_CUTTER_COUNTER,         furyCutterCounter,             (u32, UINT8_MAX)) \
     F(VOLATILE_METRONOME_ITEM_COUNTER,      metronomeItemCounter,          (u32, UINT8_MAX)) \
@@ -279,17 +285,17 @@ enum CriticalHitBoost
     F(VOLATILE_MIMICKED_MOVES,              mimickedMoves,                 (u32, MAX_BITS(MAX_MON_MOVES))) \
     F(VOLATILE_RECHARGE_TIMER,              rechargeTimer,                 (u32, 2)) \
     F(VOLATILE_AUTOTOMIZE_COUNT,            autotomizeCount,               (u32, UINT8_MAX)) \
-    F(VOLATILE_SLOW_START_TIMER,            slowStartTimer,                (u32, B_SLOW_START_TIMER)) \
-    F(VOLATILE_EMBARGO_TIMER,               embargoTimer,                  (u32, B_EMBARGO_TIMER), V_BATON_PASSABLE) \
-    F(VOLATILE_MAGNET_RISE_TIMER,           magnetRiseTimer,               (u32, B_MAGNET_RISE_TIMER), V_BATON_PASSABLE) \
-    F(VOLATILE_TELEKINESIS_TIMER,           telekinesisTimer,              (u32, B_TELEKINESIS_TIMER)) \
-    F(VOLATILE_HEAL_BLOCK_TIMER,            healBlockTimer,                (u32, B_HEAL_BLOCK_TIMER), V_BATON_PASSABLE) \
-    F(VOLATILE_TAUNT_TIMER,                 tauntTimer,                    (u32, B_TAUNT_TIMER)) \
-    F(VOLATILE_TORMENT_TIMER,               tormentTimer,                  (u32, B_TORMENT_TIMER)) \
-    F(VOLATILE_LASER_FOCUS_TIMER,           laserFocusTimer,               (u32, B_LASER_FOCUS_TIMER)) \
-    F(VOLATILE_THROAT_CHOP_TIMER,           throatChopTimer,               (u32, B_THROAT_CHOP_TIMER)) \
-    F(VOLATILE_WRAP_TURNS,                  wrapTurns,                     (u32, B_WRAP_TURNS)) \
-    F(VOLATILE_SYRUP_BOMB_TIMER,            syrupBombTimer,                (u32, B_SYRUP_BOMB_TIMER)) \
+    F(VOLATILE_SLOW_START_TIMER,            slowStartTimer,                (u32, ADMG_VOLATILE_TIMER_MAX)) \
+    F(VOLATILE_EMBARGO_TIMER,               embargoTimer,                  (u32, ADMG_VOLATILE_TIMER_MAX), V_BATON_PASSABLE) \
+    F(VOLATILE_MAGNET_RISE_TIMER,           magnetRiseTimer,               (u32, ADMG_VOLATILE_TIMER_MAX), V_BATON_PASSABLE) \
+    F(VOLATILE_TELEKINESIS_TIMER,           telekinesisTimer,              (u32, ADMG_VOLATILE_TIMER_MAX)) \
+    F(VOLATILE_HEAL_BLOCK_TIMER,            healBlockTimer,                (u32, ADMG_VOLATILE_TIMER_MAX), V_BATON_PASSABLE) \
+    F(VOLATILE_TAUNT_TIMER,                 tauntTimer,                    (u32, ADMG_VOLATILE_TIMER_MAX)) \
+    F(VOLATILE_TORMENT_TIMER,               tormentTimer,                  (u32, ADMG_VOLATILE_TIMER_MAX)) \
+    F(VOLATILE_LASER_FOCUS_TIMER,           laserFocusTimer,               (u32, ADMG_VOLATILE_TIMER_MAX)) \
+    F(VOLATILE_THROAT_CHOP_TIMER,           throatChopTimer,               (u32, ADMG_VOLATILE_TIMER_MAX)) \
+    F(VOLATILE_WRAP_TURNS,                  wrapTurns,                     (u32, ADMG_VOLATILE_TIMER_MAX)) \
+    F(VOLATILE_SYRUP_BOMB_TIMER,            syrupBombTimer,                (u32, ADMG_VOLATILE_TIMER_MAX)) \
     F(VOLATILE_USED_MOVES,                  usedMoves,                     (u32, MAX_BITS(MAX_MON_MOVES))) \
     F(VOLATILE_TRUANT_TOGGLE,               truantToggle,                  (u32, 1)) \
     F(VOLATILE_TRUANT_SWITCH_IN_HACK,       truantSwitchInHack,            (u32, 1)) \
@@ -303,7 +309,7 @@ enum CriticalHitBoost
     F(VOLATILE_EMBODY_ASPECT_ACTIVATED,     embodyAspectActivated,         (u32, 1)) \
     F(VOLATILE_FLASH_FIRE_BOOSTED,          flashFireBoosted,              (u32, 1)) \
     F(VOLATILE_BOOSTER_ENERGY_ACTIVATED,    boosterEnergyActivated,        (u32, 1)) \
-    F(VOLATILE_OVERWRITTEN_ABILITY,         overwrittenAbility,            (enum Ability, ABILITIES_COUNT)) \
+    F(VOLATILE_OVERWRITTEN_ABILITY,         overwrittenAbility,            (enum Ability)) \
     F(VOLATILE_ROOST_ACTIVE,                roostActive,                   (u32, 1)) \
     F(VOLATILE_UNBURDEN_ACTIVE,             unburdenActive,                (u32, 1)) \
     F(VOLATILE_NEUTRALIZING_GAS,            neutralizingGas,               (u32, 1)) \
@@ -315,8 +321,7 @@ enum CriticalHitBoost
     F(VOLATILE_PARADOX_BOOSTED_STAT,        paradoxBoostedStat,            (enum Stat, NUM_STATS - 1)) \
     F(VOLATILE_UNABLE_TO_USE_MOVE,          unableToUseMove,               (u32, 1)) \
     F(VOLATILE_ACTIVATE_DANCER,             activateDancer,                (u32, 1)) \
-    F(VOLATILE_TRACE_ACTIVATED,             traceActivated,                (u32, 1)) \
-    F(VOLATILE_SPEED_SWAP,                  speedSwapped,                  (u32, 1))
+    F(VOLATILE_TRACE_ACTIVATED,             traceActivated,                (u32, 1))
 
 
 /* Use within a macro to get the maximum allowed value for a volatile. Requires _typeMaxValue as input. */
@@ -574,10 +579,14 @@ enum BattleEnvironments
     BATTLE_ENVIRONMENT_COUNT,
 };
 
-#define B_WAIT_TIME_LONG        (B_WAIT_TIME_MULTIPLIER * 4)
-#define B_WAIT_TIME_MED         (B_WAIT_TIME_MULTIPLIER * 3)
-#define B_WAIT_TIME_SHORT       (B_WAIT_TIME_MULTIPLIER * 2)
-#define B_WAIT_TIME_SHORTEST    (B_WAIT_TIME_MULTIPLIER)
+// Encode long, medium, short and shortest waits as 4, 3, 2 and 1 units
+// B_WAIT_TIME_UNITS marks them for conversion using the runtime B_WAIT_TIME_MULTIPLIER
+// waitmessage, pause and Wally's controller convert them; unmarked operands stay in frames
+#define B_WAIT_TIME_UNITS       0x8000
+#define B_WAIT_TIME_LONG        (B_WAIT_TIME_UNITS | 4)
+#define B_WAIT_TIME_MED         (B_WAIT_TIME_UNITS | 3)
+#define B_WAIT_TIME_SHORT       (B_WAIT_TIME_UNITS | 2)
+#define B_WAIT_TIME_SHORTEST    (B_WAIT_TIME_UNITS | 1)
 
 #define FLEE_ITEM    1
 #define FLEE_ABILITY 2

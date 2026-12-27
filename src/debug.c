@@ -1,4 +1,8 @@
 #include "global.h"
+#include "admg_developer_tools.h"
+#include "admg_feature_bindings.h"
+#include "admg_feature_policies.h"
+#include "admg_trainer.h"
 #include "battle.h"
 #include "battle_setup.h"
 #include "berry.h"
@@ -12,6 +16,7 @@
 #include "decoration.h"
 #include "decoration_inventory.h"
 #include "event_data.h"
+#include "admg_state.h"
 #include "event_object_movement.h"
 #include "event_scripts.h"
 #include "field_message_box.h"
@@ -225,7 +230,7 @@ struct DebugMenuListData
     u8 itemNames[DEBUG_MAX_MENU_ITEMS + 1][26];
     enum DebugMenuTypes menuType:2;
     u32 padding:30;
-    s16 data[8];
+    s32 data[8]; // Holds full-width trainer IDs: added trainers start at 0x10000
 };
 
 struct DebugSelectionStep
@@ -1077,6 +1082,7 @@ static void Debug_DestroyMenu_Full(u8 taskId)
     ScriptContext_Enable();
     UnfreezeObjectEvents();
     Free(sDebugMenuListData);
+    sDebugMenuListData = NULL; // Mark this menu closed for ADMG_IsFieldDebugMenuOpen
 }
 
 static void Debug_DestroyMenu_Full_Script(u8 taskId, const u8 *script)
@@ -1160,6 +1166,9 @@ static void DebugAction_DestroyExtraWindow(u8 taskId)
     DestroyTask(taskId);
     ScriptContext_Enable();
     UnfreezeObjectEvents();
+    // Free the list data and mark the menu closed on this exit path too
+    Free(sDebugMenuListData);
+    sDebugMenuListData = NULL;
 }
 
 static u8 DebugNativeStep_CreateDebugWindow(void)
@@ -1186,15 +1195,15 @@ static void DebugNativeStep_CloseDebugWindow(u8 taskId)
     UnlockPlayerFieldControls();
 }
 
-static void DebugSelection_SetData(u8 taskId, u32 index, u16 value)
+static void DebugSelection_SetData(u8 taskId, u32 index, u32 value)
 {
-    u16 *stepsData = (u16 *)GetWordTaskArg(taskId, STEPS_DATA_PTR_ARG);
+    u32 *stepsData = (u32 *)GetWordTaskArg(taskId, STEPS_DATA_PTR_ARG);
     stepsData[index] = value;
 }
 
-static u16 DebugSelection_GetData(u8 taskId, u32 index)
+static u32 DebugSelection_GetData(u8 taskId, u32 index)
 {
-    u16 *stepsData = (u16 *)GetWordTaskArg(taskId, STEPS_DATA_PTR_ARG);
+    u32 *stepsData = (u32 *)GetWordTaskArg(taskId, STEPS_DATA_PTR_ARG);
     return stepsData[index];
 }
 
@@ -1305,7 +1314,7 @@ static void Debug_Selection_StepsDataInit(u8 taskId, const struct DebugSelection
         else
             dataSize += 1;
     }
-    u16 *stepsData = AllocZeroed(dataSize * sizeof(u16));
+    u32 *stepsData = AllocZeroed(dataSize * sizeof(*stepsData));
     SetWordTaskArg(taskId, STEPS_DATA_PTR_ARG, (u32) stepsData);
 }
 
@@ -1431,7 +1440,7 @@ static u32 Debug_GenerateListTrainerMenu(const struct DebugMenuOption *items)
             }
             break;
         case 6:
-            if (FREE_MATCH_CALL || I_VS_SEEKER_CHARGING || !isRealFight || rematchTableId == -1)
+            if (FREE_MATCH_CALL || ADMG_GetFeatureBinding(ADMG_BINDING_I_VS_SEEKER_CHARGING) || !isRealFight || rematchTableId == -1)
             {
                 noDraw = TRUE;
                 break;
@@ -1442,7 +1451,7 @@ static u32 Debug_GenerateListTrainerMenu(const struct DebugMenuOption *items)
                 StringCopy(gStringVar1, COMPOUND_STRING("{COLOR RED} FALSE"));
             break;
         case 8:
-            if (FREE_MATCH_CALL || I_VS_SEEKER_CHARGING == 0)
+            if (FREE_MATCH_CALL || ADMG_GetFeatureBinding(ADMG_BINDING_I_VS_SEEKER_CHARGING) == 0)
                 noDraw = TRUE;
             break;
         }
@@ -1485,7 +1494,7 @@ static u32 Debug_GenerateListOutbreakMenu(const struct DebugMenuOption *items)
             StringCopy(gStringVar1, GetSpeciesName(gSaveBlock1Ptr->outbreakPokemonSpecies));
             break;
         case 3:
-            GetMapName(gStringVar1, Overworld_GetMapHeaderByGroupAndId(gSaveBlock1Ptr->outbreakLocationMapGroup, gSaveBlock1Ptr->outbreakLocationMapNum)->regionMapSectionId, 0);
+            GetMapName(gStringVar1, Overworld_GetMapHeaderByGroupAndId(MAP_GROUP(gSaveBlock1Ptr->outbreakLocation), MAP_NUM(gSaveBlock1Ptr->outbreakLocation))->regionMapSectionId, 0);
             break;
         case 4:
             ConvertIntToDecimalStringN(gStringVar1, gSaveBlock1Ptr->outbreakPokemonLevel, STR_CONV_MODE_RIGHT_ALIGN, 3);
@@ -1583,9 +1592,33 @@ static const u16 sLocationFlags[] =
     FLAG_VISITED_CINNABAR_ISLAND,
 };
 
+static bool8 ADMG_DebugTaskValid(u32 taskId)
+{
+    if (taskId < NUM_TASKS)
+        return TRUE;
+    ADMG_StateAccessRejected(taskId, "debug task");
+    return FALSE;
+}
+
+static bool8 ADMG_DebugFlagTableValid(const u16 *flags, u32 count)
+{
+    if (flags == NULL)
+        return FALSE;
+    for (u32 i = 0; i < count; ++i)
+    {
+        if (!ADMG_IsFlagIdValid(flags[i]))
+        {
+            ADMG_StateAccessRejected(flags[i], "debug flag table");
+            return FALSE;
+        }
+    }
+    return TRUE;
+}
+
 static u32 Debug_CheckToggleFlags(u8 id)
 {
     u32 result = FALSE;
+    u64 generation = ADMG_BeginStateAccessCheck();
 
     switch (id)
     {
@@ -1639,19 +1672,19 @@ static u32 Debug_CheckToggleFlags(u8 id)
         result = FlagGet(FLAG_SYS_FRONTIER_PASS);
         break;
     case DEBUG_FLAGVAR_MENU_ITEM_TOGGLE_COLLISION:
-        result = OW_FLAG_NO_COLLISION ? FlagGet(OW_FLAG_NO_COLLISION) : DEBUG_OPTION_CANT_BE_TOGGLED;
+        result = ADMG_GetFeatureBinding(ADMG_BINDING_OW_FLAG_NO_COLLISION) ? FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_OW_FLAG_NO_COLLISION)) : DEBUG_OPTION_CANT_BE_TOGGLED;
         break;
     case DEBUG_FLAGVAR_MENU_ITEM_TOGGLE_ENCOUNTER:
-        result = WE_FLAG_NO_ENCOUNTER ? FlagGet(WE_FLAG_NO_ENCOUNTER) : DEBUG_OPTION_CANT_BE_TOGGLED;
+        result = ADMG_GetFeatureBinding(ADMG_BINDING_WE_FLAG_NO_ENCOUNTER) ? FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_WE_FLAG_NO_ENCOUNTER)) : DEBUG_OPTION_CANT_BE_TOGGLED;
         break;
     case DEBUG_FLAGVAR_MENU_ITEM_TOGGLE_TRAINER_SEE:
-        result = OW_FLAG_NO_TRAINER_SEE ? FlagGet(OW_FLAG_NO_TRAINER_SEE) : DEBUG_OPTION_CANT_BE_TOGGLED;
+        result = ADMG_GetFeatureBinding(ADMG_BINDING_OW_FLAG_NO_TRAINER_SEE) ? FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_OW_FLAG_NO_TRAINER_SEE)) : DEBUG_OPTION_CANT_BE_TOGGLED;
         break;
     case DEBUG_FLAGVAR_MENU_ITEM_TOGGLE_CATCHING:
-        result = WE_FLAG_NO_CATCHING ? FlagGet(WE_FLAG_NO_CATCHING) : DEBUG_OPTION_CANT_BE_TOGGLED;
+        result = ADMG_GetFeatureBinding(ADMG_BINDING_WE_FLAG_NO_CATCHING) ? FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_WE_FLAG_NO_CATCHING)) : DEBUG_OPTION_CANT_BE_TOGGLED;
         break;
     case DEBUG_FLAGVAR_MENU_ITEM_TOGGLE_BAG_USE:
-        result = VarGet(B_VAR_NO_BAG_USE);
+        result = VarGet(ADMG_GetFeatureBinding(ADMG_BINDING_B_VAR_NO_BAG_USE));
         if (result >= NO_BAG_INVALID_VALUE)
             result = NO_BAG_INVALID_VALUE;
         break;
@@ -1660,6 +1693,8 @@ static u32 Debug_CheckToggleFlags(u8 id)
         break;
     }
 
+    if (!ADMG_EndStateAccessCheck(generation))
+        return id == DEBUG_FLAGVAR_MENU_ITEM_TOGGLE_BAG_USE ? NO_BAG_INVALID_VALUE : DEBUG_OPTION_CANT_BE_TOGGLED;
     return result;
 }
 
@@ -1772,7 +1807,7 @@ static void DebugAction_OpenSubMenu(u8 taskId, const struct DebugMenuOption *ite
 
 static void DebugAction_OpenSubMenuFakeRTC(u8 taskId, const struct DebugMenuOption *items)
 {
-    if (!UseFakeRtc())
+    if (!FakeRtc_IsActive())
         Debug_DestroyMenu_Full_Script(taskId, Debug_EventScript_FakeRTCNotEnabled);
     else
         DebugAction_OpenSubMenuWithType(taskId, items, DEBUG_BASIC_MENU);
@@ -1786,13 +1821,15 @@ static void DebugAction_ExecuteScript(u8 taskId, void *script)
 static void DebugAction_ToggleFlag(u8 taskId, void *flagToggleFunc)
 {
     ((DebugFunc)flagToggleFunc)(taskId);
+    if (sDebugMenuListData == NULL) // No usable flag or var, so the toggle closed the menu to show a message
+        return;
     generateListFunctions[sDebugMenuListData->menuType](NULL);
     RedrawListMenu(gTasks[taskId].tMenuTaskId);
 }
 
 static void DebugAction_OpenSubMenuCreateFollowerNPC(u8 taskId, const struct DebugMenuOption *items)
 {
-    if (FNPC_ENABLE_NPC_FOLLOWERS)
+    if (ADMG_GetFeaturePolicy(ADMG_POLICY_NPC_FOLLOWERS))
         DebugAction_OpenSubMenuWithType(taskId, items, DEBUG_BASIC_MENU);
     else
         Debug_DestroyMenu_Full_Script(taskId, Debug_Follower_NPC_Not_Enabled);
@@ -1819,7 +1856,7 @@ static void DebugSelectionStep_UpdateMapGroup(u8 taskId, u8 digits, u32 min, u32
 
 static void DebugSelectionStep_UpdateMapNum(u8 taskId, u8 digits, u32 min, u32 max)
 {
-    u16 mapGroup = DebugSelection_GetData(taskId, gTasks[taskId].tStep - 1);
+    u32 mapGroup = DebugSelection_GetData(taskId, gTasks[taskId].tStep - 1);
     ConvertIntToDecimalStringN(gStringVar2, gTasks[taskId].tInput, STR_CONV_MODE_LEADING_ZEROS, digits);
     ConvertIntToDecimalStringN(gStringVar3, max, STR_CONV_MODE_LEADING_ZEROS, digits);
     StringExpandPlaceholders(gStringVar1, COMPOUND_STRING("Map: {STR_VAR_2} / {STR_VAR_3}"));
@@ -1830,34 +1867,34 @@ static void DebugSelectionStep_UpdateMapNum(u8 taskId, u8 digits, u32 min, u32 m
 
 static u32 DebugSelectionStep_GetLastMapNum(u8 taskId)
 {
-    u16 mapGroup = DebugSelection_GetData(taskId, gTasks[taskId].tStep - 1);
+    u32 mapGroup = DebugSelection_GetData(taskId, gTasks[taskId].tStep - 1);
     return (MAP_GROUP_COUNT[mapGroup] - 1);
 }
 
 static void DebugSelectionStep_UpdateWarp(u8 taskId, u8 digits, u32 min, u32 max)
 {
-    u16 mapGroup = DebugSelection_GetData(taskId, gTasks[taskId].tStep - 2);
-    u16 mapNum = DebugSelection_GetData(taskId, gTasks[taskId].tStep - 1);
+    u32 mapGroup = DebugSelection_GetData(taskId, gTasks[taskId].tStep - 2);
+    u32 mapNum = DebugSelection_GetData(taskId, gTasks[taskId].tStep - 1);
     ConvertIntToDecimalStringN(gStringVar2, gTasks[taskId].tInput, STR_CONV_MODE_LEADING_ZEROS, digits);
     ConvertIntToDecimalStringN(gStringVar3, max, STR_CONV_MODE_LEADING_ZEROS, digits);
     StringExpandPlaceholders(gStringVar1, COMPOUND_STRING("Warp: {STR_VAR_2} / {STR_VAR_3}"));
-    GetMapName(gStringVar2, Overworld_GetMapHeaderByGroupAndId(mapGroup, mapNum)->regionMapSectionId, 0);
+    GetMapName(gStringVar2, GetMapHeader(MAP_ID(mapGroup, mapNum))->regionMapSectionId, 0);
     StringCopy(gStringVar3, COMPOUND_STRING(""));
     DebugNativeStep_PrintWindowSelection(taskId);
 }
 
 static u32 DebugSelectionStep_GetLastWarp(u8 taskId)
 {
-    u16 mapGroup = DebugSelection_GetData(taskId, gTasks[taskId].tStep - 2);
-    u16 mapNum = DebugSelection_GetData(taskId, gTasks[taskId].tStep - 1);
-    u32 count = Overworld_GetMapHeaderByGroupAndId(mapGroup, mapNum)->events->warpCount;
+    u32 mapGroup = DebugSelection_GetData(taskId, gTasks[taskId].tStep - 2);
+    u32 mapNum = DebugSelection_GetData(taskId, gTasks[taskId].tStep - 1);
+    u32 count = GetMapHeader(MAP_ID(mapGroup, mapNum))->events->warpCount;
     return (count - 1);
 }
 
 static bool32 DebugSelection_SetWarp_OnComplete(u8 taskId)
 {
-    SetWarpDestinationToMapWarp(DebugSelection_GetData(taskId, 0),
-        DebugSelection_GetData(taskId, 1), DebugSelection_GetData(taskId, 2));
+    SetWarpDestinationToMapWarp(MAP_ID(DebugSelection_GetData(taskId, 0), DebugSelection_GetData(taskId, 1)),
+        DebugSelection_GetData(taskId, 2));
     DoWarp();
     ResetInitialPlayerAvatarState();
     DebugAction_DestroyExtraWindow(taskId);
@@ -2083,7 +2120,7 @@ void BufferExpansionVersion(struct ScriptContext *ctx)
 
 void DebugMenu_CalculateTime(struct ScriptContext *ctx)
 {
-    if (UseFakeRtc())
+    if (FakeRtc_IsActive())
     {
         struct SiiRtcInfo *rtc = FakeRtc_GetCurrentTime();
         StringExpandPlaceholders(gStringVar1, gDayNameStringsTable[rtc->dayOfWeek]);
@@ -2488,33 +2525,47 @@ static void DebugAction_Trainers_SwitchDoublesFlag(u8 taskId)
 
 static void DebugAction_Trainers_SetRematch(u8 taskId)
 {
-    s32 rematchId = sDebugMenuListData->data[1];
-
+    s32 rematchId;
+    u32 flagIds[REMATCHES_COUNT];
+    u32 count = 0;
+    if (sDebugMenuListData == NULL)
+        return;
+    rematchId = sDebugMenuListData->data[1];
     if (rematchId == -1)
     {
-        FlagToggle(TRAINER_FLAGS_START + sDebugMenuListData->data[0]);
+        u32 flagId;
+        if (ADMG_TryGetTrainerDefeatFlagId((u32)sDebugMenuListData->data[0], &flagId))
+            FlagToggle(flagId);
         return;
     }
-
-    for (u32 i = 0; i < REMATCHES_COUNT; i++)
+    if (rematchId < 0 || rematchId >= REMATCH_TABLE_ENTRIES)
     {
-        if (gRematchTable[rematchId].trainerIds[i] == 0)
+        ADMG_StateAccessRejected((u32)rematchId, __func__);
+        return;
+    }
+    // Preflight the whole original row before any toggle; preserve the zero end.
+    for (; count < REMATCHES_COUNT; ++count)
+    {
+        u16 trainer = gRematchTable[rematchId].trainerIds[count];
+        if (trainer == 0)
             break;
-
-        if (!HasTrainerBeenFought(gRematchTable[rematchId].trainerIds[i]))
+        if (!ADMG_TryGetTrainerDefeatFlagId(trainer, &flagIds[count]))
+            return;
+    }
+    for (u32 i = 0; i < count; ++i)
+    {
+        u64 generation = ADMG_BeginStateAccessCheck();
+        bool8 fought = HasTrainerBeenFought(gRematchTable[rematchId].trainerIds[i]);
+        if (!ADMG_EndStateAccessCheck(generation))
+            return;
+        if (!fought)
         {
-            FlagToggle(TRAINER_FLAGS_START + gRematchTable[rematchId].trainerIds[i]);
+            FlagToggle(flagIds[i]);
             return;
         }
     }
-
-    for (u32 i = 0; i < REMATCHES_COUNT; i++)
-    {
-        if (gRematchTable[rematchId].trainerIds[i] == 0)
-            break;
-
-        FlagToggle(TRAINER_FLAGS_START + gRematchTable[rematchId].trainerIds[i]);
-    }
+    for (u32 i = 0; i < count; ++i)
+        FlagToggle(flagIds[i]);
 }
 
 static void DebugAction_Trainers_SetRematchReadiness(u8 taskId)
@@ -2529,27 +2580,44 @@ static void DebugAction_Trainers_SetRematchReadiness(u8 taskId)
 
 static void DebugAction_Trainers_TryBattle(u8 taskId)
 {
+    const struct Trainer *first, *second = NULL, *partner = NULL;
     s32 trainer1Id = sDebugMenuListData->data[0];
     s32 trainer2Id = sDebugMenuListData->data[2];
     s32 partnerId = sDebugMenuListData->data[4];
     s32 rematchId = sDebugMenuListData->data[1];
     if (sDebugMenuListData->data[1] != -1)
     {
+        if (rematchId < 0 || rematchId >= REMATCH_TABLE_ENTRIES)
+        { ADMG_StateAccessRejected((u32)rematchId, __func__); return; }
         s32 lastMatch = CountBattledRematchTeams(rematchId);
+        if (lastMatch < 0 || lastMatch > REMATCHES_COUNT)
+        { ADMG_StateAccessRejected((u32)lastMatch, __func__); return; }
         if (lastMatch == REMATCHES_COUNT || gRematchTable[rematchId].trainerIds[lastMatch] == 0)
             lastMatch -= 1;
+        if (lastMatch < 0)
+        { ADMG_StateAccessRejected((u32)lastMatch, __func__); return; }
         trainer1Id = gRematchTable[rematchId].trainerIds[lastMatch];
+    }
+    if (!ADMG_TryGetTrainerStruct((u32)trainer1Id, &first)
+     || (trainer2Id != TRAINER_NONE && !ADMG_TryGetTrainerStruct((u32)trainer2Id, &second)))
+        return;
+    if (partnerId != PARTNER_NONE)
+    {
+        if (partnerId <= PARTNER_NONE || partnerId >= PARTNER_COUNT || gSaveBlock2Ptr == NULL)
+        { ADMG_StateAccessRejected((u32)partnerId, __func__); return; }
+        if (!ADMG_TryGetOwnedTrainer(ADMG_TRAINER_PARTNER, partnerId, DIFFICULTY_NORMAL, &partner))
+            return;
     }
     gBattleTypeFlags = BATTLE_TYPE_TRAINER;
     TRAINER_BATTLE_PARAM.opponentA = trainer1Id;
     TRAINER_BATTLE_PARAM.opponentB = 0xFFFF;
-    CreateNPCTrainerPartyFromTrainer(gParties[B_TRAINER_OPPONENT_A], GetTrainerStructFromId(trainer1Id));
+    CreateNPCTrainerPartyFromTrainer(gParties[B_TRAINER_OPPONENT_A], first);
     if (sDebugMenuListData->data[5] || partnerId != PARTNER_NONE || trainer2Id != TRAINER_NONE)
         gBattleTypeFlags |= BATTLE_TYPE_DOUBLE;
     if (trainer2Id != TRAINER_NONE)
     {
         TRAINER_BATTLE_PARAM.opponentB = trainer2Id;
-        CreateNPCTrainerPartyFromTrainer(gParties[B_TRAINER_OPPONENT_B], GetTrainerStructFromId(trainer2Id));
+        CreateNPCTrainerPartyFromTrainer(gParties[B_TRAINER_OPPONENT_B], second);
         gBattleTypeFlags |= BATTLE_TYPE_TWO_OPPONENTS;
     }
     if (partnerId != PARTNER_NONE)
@@ -2574,7 +2642,7 @@ static void DebugAction_Trainers_TryBattle(u8 taskId)
 static void DebugAction_Trainers_RechargeVsSeeker(u8 taskId)
 {
     SetTrainerRematchStepCounter(VSSEEKER_RECHARGE_STEPS);
-    MapResetTrainerRematches(gSaveBlock1Ptr->location.mapGroup, gSaveBlock1Ptr->location.mapNum);
+    MapResetTrainerRematches(gSaveBlock1Ptr->location.mapId);
     ScriptContext_SetupScript(EventScript_VsSeekerChargingDone);
     Debug_DestroyMenu_Full(taskId);
 }
@@ -2736,13 +2804,12 @@ MASS_OUTRBREAK_SINGLE_COMPLETION(DaysLeft,    OutbreakDaysLeft,    outbreakDaysL
 
 static void DebugSelection_SetMassOutbreakLocation_Init(u8 taskId) {
     Debug_CreateInputDisplayWindow(taskId);
-    DebugSelection_SetData(taskId, 0, gSaveBlock1Ptr->outbreakLocationMapGroup);
-    DebugSelection_SetData(taskId, 1, gSaveBlock1Ptr->outbreakLocationMapNum);
+    DebugSelection_SetData(taskId, 0, MAP_GROUP(gSaveBlock1Ptr->outbreakLocation));
+    DebugSelection_SetData(taskId, 1, MAP_NUM(gSaveBlock1Ptr->outbreakLocation));
 };
 
 static bool32 DebugSelection_SetMassOutbreakLocation_Complete(u8 taskId) {
-    gSaveBlock1Ptr->outbreakLocationMapGroup = DebugSelection_GetData(taskId, 0);
-    gSaveBlock1Ptr->outbreakLocationMapNum = DebugSelection_GetData(taskId, 1);
+    gSaveBlock1Ptr->outbreakLocation = MAP_ID(DebugSelection_GetData(taskId, 0), DebugSelection_GetData(taskId, 1));
     DebugSelectionStep_ReturnToOutbreakMenu(taskId);
     return TRUE;
 };
@@ -2786,8 +2853,8 @@ static void DebugSelection_SetDynamicMassOutbreak_Init(u8 taskId)
 {
     Debug_CreateInputDisplayWindow(taskId);
     DebugSelection_SetData(taskId, 0, gSaveBlock1Ptr->outbreakPokemonSpecies);
-    DebugSelection_SetData(taskId, 1, gSaveBlock1Ptr->outbreakLocationMapGroup);
-    DebugSelection_SetData(taskId, 2, gSaveBlock1Ptr->outbreakLocationMapNum);
+    DebugSelection_SetData(taskId, 1, MAP_GROUP(gSaveBlock1Ptr->outbreakLocation));
+    DebugSelection_SetData(taskId, 2, MAP_NUM(gSaveBlock1Ptr->outbreakLocation));
     DebugSelection_SetData(taskId, 3, gSaveBlock1Ptr->outbreakPokemonLevel);
     for (u32 j = 0; j < MAX_MON_MOVES; j++)
         DebugSelection_SetData(taskId, 4 + j, gSaveBlock1Ptr->outbreakPokemonMoves[j]);
@@ -2798,8 +2865,7 @@ static void DebugSelection_SetDynamicMassOutbreak_Init(u8 taskId)
 static bool32 DebugSelection_SetDynamicMassOutbreak_Complete(u8 taskId)
 {
     gSaveBlock1Ptr->outbreakPokemonSpecies = DebugSelection_GetData(taskId, 0);
-    gSaveBlock1Ptr->outbreakLocationMapGroup = DebugSelection_GetData(taskId, 1);
-    gSaveBlock1Ptr->outbreakLocationMapNum = DebugSelection_GetData(taskId, 2);
+    gSaveBlock1Ptr->outbreakLocation = MAP_ID(DebugSelection_GetData(taskId, 1), DebugSelection_GetData(taskId, 2));
     gSaveBlock1Ptr->outbreakPokemonLevel = DebugSelection_GetData(taskId, 3);
     for (u32 j = 0; j < MAX_MON_MOVES; j++)
         gSaveBlock1Ptr->outbreakPokemonMoves[j] = DebugSelection_GetData(taskId, 4 + j);
@@ -2863,20 +2929,33 @@ static const struct DebugSelection sStaticMassOutbreakSelection = {
 
 static void DebugSelectionStep_UpdateFlag(u8 taskId, u8 digits, u32 min, u32 max)
 {
-    u32 flag = gTasks[taskId].tInput;
+    bool8 value;
+    u16 flag;
+    if (!ADMG_DebugTaskValid(taskId))
+        return;
+    // Task data is a signed word container; identifiers use its unsigned bits.
+    flag = (u16)gTasks[taskId].tInput;
+    if (!ADMG_TryReadFlag(flag, &value))
+        return;
     ConvertIntToDecimalStringN(gStringVar1, flag, STR_CONV_MODE_LEADING_ZEROS, digits);
     ConvertIntToHexStringN(gStringVar3, flag, STR_CONV_MODE_LEFT_ALIGN, 3);
     StringExpandPlaceholders(gStringVar2, COMPOUND_STRING("0x{STR_VAR_3}"));
-    if (FlagGet(flag))
-        StringCopy(gStringVar3, sDebugText_True);
-    else
-        StringCopy(gStringVar3, sDebugText_False);
+    StringCopy(gStringVar3, value ? sDebugText_True : sDebugText_False);
     DebugNativeStep_PrintWindowSelection(taskId);
 }
 
 static bool32 DebugSelection_ToggleFlag_Complete(u8 taskId)
 {
-    FlagToggle(gTasks[taskId].tInput);
+    u16 flag;
+    if (!ADMG_DebugTaskValid(taskId))
+        return FALSE;
+    flag = (u16)gTasks[taskId].tInput;
+    if (!ADMG_IsFlagIdValid(flag))
+    {
+        ADMG_StateAccessRejected(flag, __func__);
+        return FALSE;
+    }
+    FlagToggle(flag);
     gTasks[taskId].tStep = 0;
     gTasks[taskId].tStepsDataIndex = 0;
     return FALSE;
@@ -2901,24 +2980,42 @@ static const struct DebugSelection sToggleFlagSelection = {
 static void DebugSelectionStep_PrepareVarDisplay(u32 varId)
 {
     u8 *end;
+    u32 value;
+    if (!ADMG_TryReadVar(varId, &value, TRUE))
+        return;
     end = StringCopy(gStringVar1, COMPOUND_STRING("Var: 0x"));
     ConvertIntToHexStringN(end, varId, STR_CONV_MODE_LEFT_ALIGN, 4);
     end = StringCopy(gStringVar2, COMPOUND_STRING("Val: "));
-    ConvertIntToDecimalStringN(end, VarGet(varId), STR_CONV_MODE_LEADING_ZEROS, 5);
+    ConvertIntToDecimalStringN(end, value, STR_CONV_MODE_LEADING_ZEROS, 5);
 }
 
 static void DebugSelectionStep_UpdateVarId(u8 taskId, u8 digits, u32 min, u32 max)
 {
-    DebugSelectionStep_PrepareVarDisplay(gTasks[taskId].tInput);
+    u32 value, varId;
+    u64 generation;
+    if (!ADMG_DebugTaskValid(taskId))
+        return;
+    varId = (u16)gTasks[taskId].tInput;
+    generation = ADMG_BeginStateAccessCheck();
+    DebugSelectionStep_PrepareVarDisplay(varId);
+    if (!ADMG_EndStateAccessCheck(generation)
+        || !ADMG_TryReadVar(varId, &value, TRUE))
+        return;
     StringCopy(gStringVar3, COMPOUND_STRING(""));
     DebugNativeStep_PrintWindowSelection(taskId);
-    DebugSelection_SetData(taskId, gTasks[taskId].tStep + 1, VarGet(gTasks[taskId].tInput));
+    DebugSelection_SetData(taskId, gTasks[taskId].tStep + 1, value);
 }
 
 static void DebugSelectionStep_UpdateVarValue(u8 taskId, u8 digits, u32 min, u32 max)
 {
     u8 *end;
+    u64 generation;
+    if (!ADMG_DebugTaskValid(taskId))
+        return;
+    generation = ADMG_BeginStateAccessCheck();
     DebugSelectionStep_PrepareVarDisplay(DebugSelection_GetData(taskId, gTasks[taskId].tStep - 1));
+    if (!ADMG_EndStateAccessCheck(generation))
+        return;
     end = StringCopy(gStringVar3, COMPOUND_STRING("New: "));
     ConvertIntToDecimalStringN(end, gTasks[taskId].tInput, STR_CONV_MODE_LEADING_ZEROS, 5);
     DebugNativeStep_PrintWindowSelection(taskId);
@@ -2926,9 +3023,18 @@ static void DebugSelectionStep_UpdateVarValue(u8 taskId, u8 digits, u32 min, u32
 
 static bool32 DebugSelection_SetVar_Complete(u8 taskId)
 {
-    u32 varId = DebugSelection_GetData(taskId, 0);
-    u32 varValue = DebugSelection_GetData(taskId, 1);
-    VarSet(varId, varValue);
+    u32 varId, varValue;
+    if (!ADMG_DebugTaskValid(taskId))
+        return FALSE;
+    varId = DebugSelection_GetData(taskId, 0);
+    varValue = DebugSelection_GetData(taskId, 1);
+    if (ADMG_GetVarSpan(varId, 1) == NULL)
+    {
+        ADMG_StateAccessRejected(varId, __func__);
+        return FALSE;
+    }
+    if (!VarSet(varId, varValue))
+        return FALSE;
     gTasks[taskId].tStep = 0;
     gTasks[taskId].tStepsDataIndex = 0;
     return FALSE;
@@ -3091,8 +3197,11 @@ static void DebugAction_FlagsVars_RunningShoes(u8 taskId)
 
 static void DebugAction_FlagsVars_ToggleFlyFlags(u8 taskId)
 {
-    u32 checkedFlag = sLocationFlags[0] == 0 ? sLocationFlags[ARRAY_COUNT(sLocationFlags) - 1] : sLocationFlags[0];
-    if (FlagGet(checkedFlag))
+    bool8 enabled;
+    if (!ADMG_DebugFlagTableValid(sLocationFlags, ARRAY_COUNT(sLocationFlags))
+        || !ADMG_TryReadFlag(sLocationFlags[0] == 0 ? sLocationFlags[ARRAY_COUNT(sLocationFlags) - 1] : sLocationFlags[0], &enabled))
+        return;
+    if (enabled)
     {
         PlaySE(SE_PC_OFF);
         for (u32 i = 0; i < ARRAY_COUNT(sLocationFlags); i++)
@@ -3108,7 +3217,11 @@ static void DebugAction_FlagsVars_ToggleFlyFlags(u8 taskId)
 
 static void DebugAction_FlagsVars_ToggleBadgeFlags(u8 taskId)
 {
-    if (FlagGet(gBadgeFlags[ARRAY_COUNT(gBadgeFlags) - 1]))
+    bool8 enabled;
+    if (!ADMG_DebugFlagTableValid(gBadgeFlags, ARRAY_COUNT(gBadgeFlags))
+        || !ADMG_TryReadFlag(gBadgeFlags[ARRAY_COUNT(gBadgeFlags) - 1], &enabled))
+        return;
+    if (enabled)
     {
         PlaySE(SE_PC_OFF);
         for (u32 i = 0; i < ARRAY_COUNT(gBadgeFlags); i++)
@@ -3144,64 +3257,73 @@ static void DebugAction_FlagsVars_ToggleFrontierPass(u8 taskId)
 
 static void DebugAction_FlagsVars_CollisionOnOff(u8 taskId)
 {
-#if OW_FLAG_NO_COLLISION == 0
-    Debug_DestroyMenu_Full_Script(taskId, Debug_FlagsNotSetOverworldConfigMessage);
-#else
-    if (FlagGet(OW_FLAG_NO_COLLISION))
+    if (ADMG_GetFeatureBinding(ADMG_BINDING_OW_FLAG_NO_COLLISION) == 0)
+    {
+        Debug_DestroyMenu_Full_Script(taskId, Debug_FlagsNotSetOverworldConfigMessage);
+        return;
+    }
+    if (FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_OW_FLAG_NO_COLLISION)))
         PlaySE(SE_PC_OFF);
     else
         PlaySE(SE_PC_LOGIN);
-    FlagToggle(OW_FLAG_NO_COLLISION);
-#endif
+    FlagToggle(ADMG_GetFeatureBinding(ADMG_BINDING_OW_FLAG_NO_COLLISION));
+
 }
 
 static void DebugAction_FlagsVars_EncounterOnOff(u8 taskId)
 {
-#if WE_FLAG_NO_ENCOUNTER == 0
-    Debug_DestroyMenu_Full_Script(taskId, Debug_FlagsNotSetOverworldConfigMessage);
-#else
-    if (FlagGet(WE_FLAG_NO_ENCOUNTER))
+    if (ADMG_GetFeatureBinding(ADMG_BINDING_WE_FLAG_NO_ENCOUNTER) == 0)
+    {
+        Debug_DestroyMenu_Full_Script(taskId, Debug_FlagsNotSetOverworldConfigMessage);
+        return;
+    }
+    if (FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_WE_FLAG_NO_ENCOUNTER)))
         PlaySE(SE_PC_OFF);
     else
         PlaySE(SE_PC_LOGIN);
-    FlagToggle(WE_FLAG_NO_ENCOUNTER);
-#endif
+    FlagToggle(ADMG_GetFeatureBinding(ADMG_BINDING_WE_FLAG_NO_ENCOUNTER));
+
 }
 
 static void DebugAction_FlagsVars_TrainerSeeOnOff(u8 taskId)
 {
-#if OW_FLAG_NO_TRAINER_SEE == 0
-    Debug_DestroyMenu_Full_Script(taskId, Debug_FlagsNotSetOverworldConfigMessage);
-#else
-    if (FlagGet(OW_FLAG_NO_TRAINER_SEE))
+    if (ADMG_GetFeatureBinding(ADMG_BINDING_OW_FLAG_NO_TRAINER_SEE) == 0)
+    {
+        Debug_DestroyMenu_Full_Script(taskId, Debug_FlagsNotSetOverworldConfigMessage);
+        return;
+    }
+    if (FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_OW_FLAG_NO_TRAINER_SEE)))
         PlaySE(SE_PC_OFF);
     else
         PlaySE(SE_PC_LOGIN);
-    FlagToggle(OW_FLAG_NO_TRAINER_SEE);
-#endif
+    FlagToggle(ADMG_GetFeatureBinding(ADMG_BINDING_OW_FLAG_NO_TRAINER_SEE));
+
 }
 
 static void DebugAction_FlagsVars_BagUseOnOff(u8 taskId)
 {
-#if B_VAR_NO_BAG_USE < VARS_START || B_VAR_NO_BAG_USE > VARS_END
-    Debug_DestroyMenu_Full_Script(taskId, Debug_VarsNotSetBattleConfigMessage);
-#else
+    if (ADMG_GetFeatureBinding(ADMG_BINDING_B_VAR_NO_BAG_USE) == 0 || GetVarPointer(ADMG_GetFeatureBinding(ADMG_BINDING_B_VAR_NO_BAG_USE)) == NULL)
+    {
+        Debug_DestroyMenu_Full_Script(taskId, Debug_VarsNotSetBattleConfigMessage);
+        return;
+    }
     PlaySE(SE_SELECT);
-    VarSet(B_VAR_NO_BAG_USE, (VarGet(B_VAR_NO_BAG_USE) + 1) % 3);
-#endif
+    VarSet(ADMG_GetFeatureBinding(ADMG_BINDING_B_VAR_NO_BAG_USE), (VarGet(ADMG_GetFeatureBinding(ADMG_BINDING_B_VAR_NO_BAG_USE)) + 1) % 3);
 }
 
 static void DebugAction_FlagsVars_CatchingOnOff(u8 taskId)
 {
-#if WE_FLAG_NO_CATCHING == 0
-    Debug_DestroyMenu_Full_Script(taskId, Debug_FlagsNotSetBattleConfigMessage);
-#else
-    if (FlagGet(WE_FLAG_NO_CATCHING))
+    if (ADMG_GetFeatureBinding(ADMG_BINDING_WE_FLAG_NO_CATCHING) == 0)
+    {
+        Debug_DestroyMenu_Full_Script(taskId, Debug_FlagsNotSetBattleConfigMessage);
+        return;
+    }
+    if (FlagGet(ADMG_GetFeatureBinding(ADMG_BINDING_WE_FLAG_NO_CATCHING)))
         PlaySE(SE_PC_OFF);
     else
         PlaySE(SE_PC_LOGIN);
-    FlagToggle(WE_FLAG_NO_CATCHING);
-#endif
+    FlagToggle(ADMG_GetFeatureBinding(ADMG_BINDING_WE_FLAG_NO_CATCHING));
+
 }
 
 // *******************************
@@ -3279,6 +3401,7 @@ static bool32 DebugSelection_GiveSimplePokemon_OnComplete(u8 taskId)
 {
     ScriptGiveMon(DebugSelection_GetData(taskId, 0), DebugSelection_GetData(taskId, 1), ITEM_NONE);
     DebugSelectionStep_ReturnToGiveMenu(taskId);
+    FlagSet(FLAG_SYS_POKEMON_GET);
     PlaySE(SE_SUCCESS);
     return TRUE;
 }
@@ -3468,7 +3591,7 @@ static const struct DebugSelectionStep sEVsSelectionStep = {
     .stepUpdate = DebugSelectionStep_UpdateEVs,
     .stepConfirm = DebugSelectionStep_GenericInputConfirm,
     .minValue = 0,
-    .maxValue = MAX_PER_STAT_EVS,
+    .maxValue = MAX_PER_STAT_EVS_ANY_CAP,
     .digits = 3,
     .substepCount = 6
 };
@@ -3499,7 +3622,7 @@ static const struct DebugSelectionStep sTeraTypeSelectionStep = {
 
 static bool32 DebugSelection_GiveComplexPokemon_OnComplete(u8 taskId)
 {
-    u16 *monData = (u16 *)GetWordTaskArg(taskId, STEPS_DATA_PTR_ARG);
+    u32 *monData = (u32 *)GetWordTaskArg(taskId, STEPS_DATA_PTR_ARG);
     struct Pokemon mon;
     enum Species species = monData[0];
     u8 level = monData[1];
@@ -3537,10 +3660,12 @@ static bool32 DebugSelection_GiveComplexPokemon_OnComplete(u8 taskId)
 
     SetMonData(&mon, MON_DATA_DYNAMAX_LEVEL, &monData[22]);
     SetMonData(&mon, MON_DATA_GIGANTAMAX_FACTOR, &monData[23]);
-    SetMonData(&mon, MON_DATA_TERA_TYPE, &monData[24]);
+    enum Type teraType = monData[24];
+    SetMonData(&mon, MON_DATA_TERA_TYPE, &teraType);
 
     CalculateMonStats(&mon);
     GiveScriptedMonToPlayer(&mon, PARTY_SIZE);
+    FlagSet(FLAG_SYS_POKEMON_GET);
     DebugSelectionStep_ReturnToGiveMenu(taskId);
     return TRUE;
 }
@@ -3803,16 +3928,18 @@ static void DebugAction_PCBag_Fill_PocketItems(u8 taskId)
 
 static void DebugAction_PCBag_Fill_PocketPokeBalls(u8 taskId)
 {
-    for (enum PokeBall ballId = BALL_STRANGE; ballId < POKEBALL_COUNT; ballId++)
+    for (enum PokeBall ballId = BALL_STRANGE; ballId < RUNTIME_BALLS_END; ballId = NEXT_BALL_ID(ballId))
     {
-        if (CheckBagHasSpace(gPokeBalls[ballId].itemId, MAX_BAG_ITEM_CAPACITY))
-            AddBagItem(gPokeBalls[ballId].itemId, MAX_BAG_ITEM_CAPACITY);
+        enum Item itemId = GetBallSprite(ballId)->itemId;
+        if (CheckBagHasSpace(itemId, MAX_BAG_ITEM_CAPACITY))
+            AddBagItem(itemId, MAX_BAG_ITEM_CAPACITY);
     }
 }
 
 static void DebugAction_PCBag_Fill_PocketTMHM(u8 taskId)
 {
-    u16 index, itemId;
+    u16 index;
+    enum Item itemId;
 
     for (index = 0; index < NUM_ALL_MACHINES; index++)
     {
@@ -4138,7 +4265,7 @@ static void DebugAction_CreateFollowerNPC(u8 taskId)
 
 static void DebugAction_DestroyFollowerNPC(u8 taskId)
 {
-    if (FNPC_ENABLE_NPC_FOLLOWERS)
+    if (ADMG_GetFeaturePolicy(ADMG_POLICY_NPC_FOLLOWERS))
     {
         Debug_DestroyMenu_Full(taskId);
         LockPlayerFieldControls();
@@ -4901,7 +5028,7 @@ static void DebugAction_BerryFunctions_ClearAll(u8 taskId)
         if (gObjectEvents[i].movementType == MOVEMENT_TYPE_BERRY_TREE_GROWTH)
         {
             RemoveBerryTree(GetObjectEventBerryTreeId(i));
-            SetBerryTreeJustPicked(gObjectEvents[i].localId, gSaveBlock1Ptr->location.mapNum, gSaveBlock1Ptr->location.mapGroup);
+            SetBerryTreeJustPicked(gObjectEvents[i].localId, gSaveBlock1Ptr->location.mapId);
         }
     }
 
@@ -4953,7 +5080,7 @@ static void DebugAction_BerryFunctions_Pests(u8 taskId)
 {
     u8 i;
 
-    if (!OW_BERRY_PESTS)
+    if (!ADMG_GetFeaturePolicy(ADMG_POLICY_BERRY_PESTS))
     {
         Debug_DestroyMenu_Full_Script(taskId, Debug_BerryPestsDisabled);
         return;
@@ -4976,7 +5103,7 @@ static void DebugAction_BerryFunctions_Weeds(u8 taskId)
 {
     u8 i;
 
-    if (!OW_BERRY_WEEDS)
+    if (!ADMG_GetFeaturePolicy(ADMG_POLICY_BERRY_WEEDS))
     {
         Debug_DestroyMenu_Full_Script(taskId, Debug_BerryWeedsDisabled);
         return;
@@ -5239,6 +5366,28 @@ static void DebugAction_Party_BattleSingle(u8 taskId)
     BattleSetup_StartTrainerBattle_Debug();
     Debug_DestroyMenu_Full(taskId);
 }
+
+// Open the enabled field debug menu through Debug_ShowMainMenu
+// This needs CB2_Overworld, unlocked controls, no active fade and no menu already open
+ADMG_NATIVE_ENTRY ADMG_Word ADMG_OpenFieldDebugMenu(void)
+{
+    if (!DEBUG_OVERWORLD_MENU || !ADMG_DeveloperToolEnabled(ADMG_DEVTOOL_FIELD_MENU) || sDebugMenuListData != NULL
+     || gMain.callback2 != CB2_Overworld || ArePlayerFieldControlsLocked() || gPaletteFade.active)
+        return FALSE;
+    PlaySE(SE_WIN_OPEN);
+    FreezeObjectEvents();
+    Debug_ShowMainMenu();
+    LockPlayerFieldControls(); // Lock field controls after opening the menu
+    HideMapNamePopUpWindow();
+    return TRUE;
+}
+ADMG_RETAIN_FUNCTION(ADMG_OpenFieldDebugMenu);
+
+ADMG_NATIVE_ENTRY ADMG_Word ADMG_IsFieldDebugMenuOpen(void)
+{
+    return sDebugMenuListData != NULL;
+}
+ADMG_RETAIN_FUNCTION(ADMG_IsFieldDebugMenuOpen);
 
 void CheckEWRAMCounters(struct ScriptContext *ctx)
 {

@@ -1,8 +1,10 @@
 #include "global.h"
+#include "regions.h"
 #include "rtc.h"
 #include "overworld.h"
 #include "random.h"
 #include "event_data.h"
+#include "admg_state.h"
 #include "fieldmap.h"
 #include "field_camera.h"
 #include "field_specials.h"
@@ -124,8 +126,8 @@ static void TryPutPokemonTodayFailedOnTheAir(void);
 static void TryStartRandomMassOutbreak(void);
 static void TryPutRandomPokeNewsOnAir(void);
 static void SortPurchasesByQuantity(void);
-static void UpdateTimeBeforeMassOutbreak(u16);
-static void UpdatePokeNewsCountdown(u16);
+static void UpdateTimeBeforeMassOutbreak(u32);
+static void UpdatePokeNewsCountdown(u32);
 static void ResolveWorldOfMastersShow(u16);
 static void ResolveNumberOneShow(u16);
 static void TryPutFishingAdviceOnAir(void);
@@ -766,8 +768,7 @@ void UpdateTVScreensOnMap(int width, int height)
         break;
 //  case PLAYERS_HOUSE_TV_NONE:
     default:
-        if (gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_LILYCOVE_CITY_COVE_LILY_MOTEL_1F)
-         && gSaveBlock1Ptr->location.mapNum == MAP_NUM(MAP_LILYCOVE_CITY_COVE_LILY_MOTEL_1F))
+        if (gSaveBlock1Ptr->location.mapId == MAP_LILYCOVE_CITY_COVE_LILY_MOTEL_1F)
         {
             // NPC in Lilycove Hotel is always watching TV
             SetTVMetatilesOnMap(width, height, GetTVMetatileId(TRUE));
@@ -843,7 +844,7 @@ void ResetGabbyAndTy(void)
 
 void GabbyAndTyBeforeInterview(void)
 {
-    u8 i;
+    u32 i;
 
     gSaveBlock1Ptr->gabbyAndTyData.mon1 = gBattleResults.playerMon1Species;
     gSaveBlock1Ptr->gabbyAndTyData.mon2 = gBattleResults.playerMon2Species;
@@ -863,7 +864,7 @@ void GabbyAndTyBeforeInterview(void)
     else
         gSaveBlock1Ptr->gabbyAndTyData.playerUsedHealingItem = FALSE;
 
-    for (i = 0; i < POKEBALL_COUNT; i++)
+    for (i = BALL_STRANGE; i < RUNTIME_BALLS_END; i = NEXT_BALL_ID(i))
     {
         if (gBattleResults.catchAttempts[i])
         {
@@ -1004,7 +1005,7 @@ void InterviewAfter(void)
 
 void TryPutPokemonTodayOnAir(void)
 {
-    u8 i;
+    u32 i;
     u16 ballsUsed;
     TVShow *show;
     enum Language language2;
@@ -1027,7 +1028,7 @@ void TryPutPokemonTodayOnAir(void)
             sCurTVShowSlot = FindFirstEmptyRecordMixTVShowSlot(gSaveBlock1Ptr->tvShows);
             if (sCurTVShowSlot != -1 && IsRecordMixShowAlreadySpawned(TVSHOW_POKEMON_TODAY_CAUGHT, FALSE) != TRUE)
             {
-                for (i = 0; i < POKEBALL_COUNT; i++)
+                for (i = BALL_STRANGE; i < RUNTIME_BALLS_END; i = NEXT_BALL_ID(i))
                     ballsUsed += gBattleResults.catchAttempts[i];
 
                 if (ballsUsed != 0)
@@ -1036,7 +1037,7 @@ void TryPutPokemonTodayOnAir(void)
                     show = &gSaveBlock1Ptr->tvShows[sCurTVShowSlot];
                     show->pokemonToday.kind = TVSHOW_POKEMON_TODAY_CAUGHT;
                     show->pokemonToday.active = FALSE; // NOTE: Show is not active until passed via Record Mix.
-                    for (i = 0; i < POKEBALL_COUNT; i++)
+                    for (i = BALL_STRANGE; i < RUNTIME_BALLS_END; i = NEXT_BALL_ID(i))
                         ballsUsed += gBattleResults.catchAttempts[i];
                     if (ballsUsed > 255)
                         ballsUsed = 255;
@@ -1044,7 +1045,9 @@ void TryPutPokemonTodayOnAir(void)
                     show->pokemonToday.nBallsUsed = ballsUsed;
                     show->pokemonToday.ball = itemLastUsed;
                     StringCopy(show->pokemonToday.playerName, gSaveBlock2Ptr->playerName);
-                    StringCopy(show->pokemonToday.nickname, gBattleResults.caughtMonNick);
+                    // The show holds a shorter name than a Pokémon can have, and the ball comes right after it
+                    StringCopyN(show->pokemonToday.nickname, gBattleResults.caughtMonNick, VANILLA_POKEMON_NAME_LENGTH);
+                    show->pokemonToday.nickname[VANILLA_POKEMON_NAME_LENGTH] = EOS;
                     language2 = GetNicknameLanguage(show->pokemonToday.nickname);
                     StripExtCtrlCodes(show->pokemonToday.nickname);
                     show->pokemonToday.species = gBattleResults.caughtMonSpecies;
@@ -1077,10 +1080,10 @@ static void InitWorldOfMastersShowAttempt(void)
 static void TryPutPokemonTodayFailedOnTheAir(void)
 {
     u16 ballsUsed;
-    u8 i;
+    u32 i;
     TVShow *show;
 
-    for (i = 0, ballsUsed = 0; i < POKEBALL_COUNT; i++)
+    for (i = BALL_STRANGE, ballsUsed = 0; i < RUNTIME_BALLS_END; i = NEXT_BALL_ID(i))
         ballsUsed += gBattleResults.catchAttempts[i];
     if (ballsUsed > 255)
         ballsUsed = 255;
@@ -1399,9 +1402,9 @@ void TryPutSmartShopperOnAir(void)
     TVShow *show;
     u8 i;
 
-    if (!(gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_TRAINER_HILL_ENTRANCE) && gSaveBlock1Ptr->location.mapNum == MAP_NUM(MAP_TRAINER_HILL_ENTRANCE))
-     && !(gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_BATTLE_FRONTIER_MART) && gSaveBlock1Ptr->location.mapNum == MAP_NUM(MAP_BATTLE_FRONTIER_MART))
-     && !(gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_BATTLE_FRONTIER_MART_HNS) && gSaveBlock1Ptr->location.mapNum == MAP_NUM(MAP_BATTLE_FRONTIER_MART_HNS))
+    if (!(gSaveBlock1Ptr->location.mapId == MAP_TRAINER_HILL_ENTRANCE)
+     && !(gSaveBlock1Ptr->location.mapId == MAP_BATTLE_FRONTIER_MART)
+     && !(gSaveBlock1Ptr->location.mapId == MAP_BATTLE_FRONTIER_MART_HNS)
      && RandomChance(RNG_NONE, 1, 3))
     {
         sCurTVShowSlot = FindFirstEmptyRecordMixTVShowSlot(gSaveBlock1Ptr->tvShows);
@@ -1462,8 +1465,7 @@ static void StartMassOutbreakFromShow(TVShow *show)
     if (show->massOutbreak.outbreakIndex == 0) //This condition is only necessary for legacy save files
     {
         gSaveBlock1Ptr->outbreakPokemonSpecies = show->massOutbreak.species;
-        gSaveBlock1Ptr->outbreakLocationMapNum = show->massOutbreak.locationMapNum;
-        gSaveBlock1Ptr->outbreakLocationMapGroup = show->massOutbreak.locationMapGroup;
+        gSaveBlock1Ptr->outbreakLocation = show->massOutbreak.locationMap;
         gSaveBlock1Ptr->outbreakPokemonLevel = show->massOutbreak.level;
         gSaveBlock1Ptr->outbreakPokemonMoves[0] = show->massOutbreak.moves[0];
         gSaveBlock1Ptr->outbreakPokemonMoves[1] = show->massOutbreak.moves[1];
@@ -1562,7 +1564,7 @@ static void TryStartRandomMassOutbreak(void)
     }
 }
 
-void UpdateTVShowsPerDay(u16 days)
+void UpdateTVShowsPerDay(u32 days)
 {
     UpdateTimeBeforeMassOutbreak(days);
     UpdatePokeNewsCountdown(days);
@@ -1570,7 +1572,7 @@ void UpdateTVShowsPerDay(u16 days)
     ResolveNumberOneShow(days);
 }
 
-static void UpdateTimeBeforeMassOutbreak(u16 days)
+static void UpdateTimeBeforeMassOutbreak(u32 days)
 {
     u8 i;
     TVShow *show;
@@ -1681,6 +1683,22 @@ static void TryPutWorldOfMastersOnAir(void)
 
 void TryPutTodaysRivalTrainerOnAir(void)
 {
+    ADMG_REQUIRE_FLAG_RANGE(FLAG_BADGE01_GET, NUM_BADGES, 1);
+    if (gSaveBlock2Ptr == NULL)
+    {
+        ADMG_StateAccessRejected(VARS_START, "rival broadcast save owner");
+        return;
+    }
+    for (u32 facility = 0; facility < NUM_FRONTIER_FACILITIES; ++facility)
+    {
+        if (!ADMG_IsFlagIdValid(gFrontierBrainInfo[facility].silverSymbolFlag)
+            || !ADMG_IsFlagIdValid(gFrontierBrainInfo[facility].goldSymbolFlag))
+        {
+            ADMG_StateAccessRejected(facility, "rival broadcast symbol flags");
+            return;
+        }
+    }
+
     TVShow *show;
     u32 i;
     u8 nBadges;
@@ -1951,7 +1969,7 @@ void TryPutSecretBaseVisitOnAir(void)
 void TryPutBreakingNewsOnAir(void)
 {
     TVShow *show;
-    u8 i;
+    u32 i;
     u16 balls;
 
     sCurTVShowSlot = FindFirstEmptyRecordMixTVShowSlot(gSaveBlock1Ptr->tvShows);
@@ -1961,7 +1979,7 @@ void TryPutBreakingNewsOnAir(void)
         show->breakingNews.kind = TVSHOW_BREAKING_NEWS;
         show->breakingNews.active = FALSE; // NOTE: Show is not active until passed via Record Mix.
         balls = 0;
-        for (i = 0; i < POKEBALL_COUNT; i++)
+        for (i = BALL_STRANGE; i < RUNTIME_BALLS_END; i = NEXT_BALL_ID(i))
             balls += gBattleResults.catchAttempts[i];
         show->breakingNews.location = gMapHeader.regionMapSectionId;
         StringCopy(show->breakingNews.playerName, gSaveBlock2Ptr->playerName);
@@ -2025,7 +2043,7 @@ void TryPutLotteryWinnerReportOnAir(void)
     }
 }
 
-void TryPutBattleSeminarOnAir(enum Species foeSpecies, enum Species species, enum MoveSlot moveIndex, const u16 *movePtr, enum Move betterMove)
+void TryPutBattleSeminarOnAir(enum Species foeSpecies, enum Species species, enum MoveSlot moveIndex, const enum Move *movePtr, enum Move betterMove)
 {
     TVShow *show;
     u8 i;
@@ -2269,6 +2287,22 @@ static void ResolveNumberOneShow(u16 days)
 {
     u8 i;
 
+    /* Validate all counter destinations before any show effect or reset. */
+    if (gSaveBlock1Ptr == NULL || gSaveBlock2Ptr == NULL)
+    {
+        ADMG_StateAccessRejected(0, __func__);
+        return;
+    }
+    for (i = 0; i < ARRAY_COUNT(sNumberOneVarsAndThresholds); i++)
+    {
+        u16 varId = sNumberOneVarsAndThresholds[i][0];
+        if (varId >= VARS_START && ADMG_GetVarSpan(varId, 1) == NULL)
+        {
+            ADMG_StateAccessRejected(varId, __func__);
+            return;
+        }
+    }
+
     for (i = 0; i < ARRAY_COUNT(sNumberOneVarsAndThresholds); i++)
     {
         if (VarGet(sNumberOneVarsAndThresholds[i][0]) >= sNumberOneVarsAndThresholds[i][1])
@@ -2285,6 +2319,19 @@ static void ResolveNumberOneShow(u16 days)
 static void TryPutNumberOneOnAir(u8 actionIdx)
 {
     TVShow *show;
+    u32 count;
+
+    if (actionIdx >= ARRAY_COUNT(sNumberOneVarsAndThresholds)
+     || gSaveBlock1Ptr == NULL || gSaveBlock2Ptr == NULL)
+    {
+        ADMG_StateAccessRejected(actionIdx, __func__);
+        return;
+    }
+    if (!ADMG_TryReadVar(sNumberOneVarsAndThresholds[actionIdx][0], &count, TRUE))
+    {
+        ADMG_StateAccessRejected(sNumberOneVarsAndThresholds[actionIdx][0], __func__);
+        return;
+    }
 
     IsRecordMixShowAlreadySpawned(TVSHOW_NUMBER_ONE, TRUE); // Delete old version of show
     sCurTVShowSlot = FindFirstEmptyRecordMixTVShowSlot(gSaveBlock1Ptr->tvShows);
@@ -2295,7 +2342,7 @@ static void TryPutNumberOneOnAir(u8 actionIdx)
         show->numberOne.active = FALSE; // NOTE: Show is not active until passed via Record Mix.
         StringCopy(show->numberOne.playerName, gSaveBlock2Ptr->playerName);
         show->numberOne.actionIdx = actionIdx;
-        show->numberOne.count = VarGet(sNumberOneVarsAndThresholds[actionIdx][0]);
+        show->numberOne.count = count;
         StorePlayerIdInRecordMixShow(show);
         show->numberOne.language = gGameLanguage;
     }
@@ -2481,14 +2528,12 @@ static bool8 ShouldApplyPokeNewsEffect(u8 newsKind)
     switch (newsKind)
     {
     case POKENEWS_SLATEPORT:
-        if (gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_SLATEPORT_CITY)
-         && gSaveBlock1Ptr->location.mapNum == MAP_NUM(MAP_SLATEPORT_CITY)
+        if (gSaveBlock1Ptr->location.mapId == MAP_SLATEPORT_CITY
          && gSpecialVar_LastTalked == LOCALID_SLATEPORT_ENERGY_GURU)
             return TRUE;
         return FALSE;
     case POKENEWS_LILYCOVE:
-        if (gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_LILYCOVE_CITY_DEPARTMENT_STORE_ROOFTOP)
-         && gSaveBlock1Ptr->location.mapNum == MAP_NUM(MAP_LILYCOVE_CITY_DEPARTMENT_STORE_ROOFTOP))
+        if (gSaveBlock1Ptr->location.mapId == MAP_LILYCOVE_CITY_DEPARTMENT_STORE_ROOFTOP)
             return TRUE;
         return FALSE;
     }
@@ -2510,7 +2555,7 @@ static bool8 IsAddingPokeNewsDisallowed(u8 newsKind)
     return FALSE;
 }
 
-static void UpdatePokeNewsCountdown(u16 days)
+static void UpdatePokeNewsCountdown(u32 days)
 {
     u8 i;
 
@@ -3124,18 +3169,18 @@ u32 GetPlayerIDAsU32(void)
 u8 CheckForPlayersHouseNews(void)
 {
     // Check if not in Littleroot house map group
-    if (gSaveBlock1Ptr->location.mapGroup != MAP_GROUP(MAP_LITTLEROOT_TOWN_BRENDANS_HOUSE_1F))
+    if (MAP_GROUP(gSaveBlock1Ptr->location.mapId) != MAP_GROUP(MAP_LITTLEROOT_TOWN_BRENDANS_HOUSE_1F))
         return PLAYERS_HOUSE_TV_NONE;
 
     // Check if not in player's house (dependent on gender)
     if (gSaveBlock2Ptr->playerGender == MALE)
     {
-        if (gSaveBlock1Ptr->location.mapNum != MAP_NUM(MAP_LITTLEROOT_TOWN_BRENDANS_HOUSE_1F))
+        if (MAP_NUM(gSaveBlock1Ptr->location.mapId) != MAP_NUM(MAP_LITTLEROOT_TOWN_BRENDANS_HOUSE_1F))
             return PLAYERS_HOUSE_TV_NONE;
     }
     else
     {
-        if (gSaveBlock1Ptr->location.mapNum != MAP_NUM(MAP_LITTLEROOT_TOWN_MAYS_HOUSE_1F))
+        if (MAP_NUM(gSaveBlock1Ptr->location.mapId) != MAP_NUM(MAP_LITTLEROOT_TOWN_MAYS_HOUSE_1F))
             return PLAYERS_HOUSE_TV_NONE;
     }
 
@@ -3153,11 +3198,11 @@ u8 CheckForPlayersHouseNews(void)
 void GetMomOrDadStringForTVMessage(void)
 {
     // If the player is checking the TV in their house it will only refer to their Mom.
-    if (gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_LITTLEROOT_TOWN_BRENDANS_HOUSE_1F))
+    if (MAP_GROUP(gSaveBlock1Ptr->location.mapId) == MAP_GROUP(MAP_LITTLEROOT_TOWN_BRENDANS_HOUSE_1F))
     {
         if (gSaveBlock2Ptr->playerGender == MALE)
         {
-            if (gSaveBlock1Ptr->location.mapNum == MAP_NUM(MAP_LITTLEROOT_TOWN_BRENDANS_HOUSE_1F))
+            if (MAP_NUM(gSaveBlock1Ptr->location.mapId) == MAP_NUM(MAP_LITTLEROOT_TOWN_BRENDANS_HOUSE_1F))
             {
                 StringCopy(gStringVar1, gText_Mom);
                 VarSet(VAR_TEMP_3, 1);
@@ -3165,7 +3210,7 @@ void GetMomOrDadStringForTVMessage(void)
         }
         else
         {
-            if (gSaveBlock1Ptr->location.mapNum == MAP_NUM(MAP_LITTLEROOT_TOWN_MAYS_HOUSE_1F))
+            if (MAP_NUM(gSaveBlock1Ptr->location.mapId) == MAP_NUM(MAP_LITTLEROOT_TOWN_MAYS_HOUSE_1F))
             {
                 StringCopy(gStringVar1, gText_Mom);
                 VarSet(VAR_TEMP_3, 1);
@@ -3212,7 +3257,7 @@ void GetMomOrDadStringForTVMessage(void)
 void HideBattleTowerReporter(void)
 {
     VarSet(VAR_BRAVO_TRAINER_BATTLE_TOWER_ON, 0);
-    RemoveObjectEventByLocalIdAndMap(LOCALID_TOWER_LOBBY_REPORTER, gSaveBlock1Ptr->location.mapNum, gSaveBlock1Ptr->location.mapGroup);
+    RemoveObjectEventByLocalIdAndMap(LOCALID_TOWER_LOBBY_REPORTER, gSaveBlock1Ptr->location.mapId);
     FlagSet(FLAG_HIDE_BATTLE_TOWER_REPORTER);
 }
 
@@ -3954,11 +3999,15 @@ void SanitizeTVShowLocationsForRuby(TVShow *shows)
         switch (shows[i].common.kind)
         {
         case TVSHOW_WORLD_OF_MASTERS:
-            if (shows[i].worldOfMasters.location > KANTO_MAPSEC_START)
+            if (shows[i].worldOfMasters.location >= FIRST_ADDED_MAPSEC
+                ? GetRegionForSectionId(shows[i].worldOfMasters.location) == REGION_KANTO
+                : shows[i].worldOfMasters.location > KANTO_MAPSEC_START)
                 memset(&shows[i], 0, sizeof(TVShow));
             break;
         case TVSHOW_POKEMON_TODAY_FAILED:
-            if (shows[i].pokemonTodayFailed.location > KANTO_MAPSEC_START)
+            if (shows[i].pokemonTodayFailed.location >= FIRST_ADDED_MAPSEC
+                ? GetRegionForSectionId(shows[i].pokemonTodayFailed.location) == REGION_KANTO
+                : shows[i].pokemonTodayFailed.location > KANTO_MAPSEC_START)
                 memset(&shows[i], 0, sizeof(TVShow));
             break;
         }
@@ -4679,7 +4728,7 @@ static void DoTVShowPokemonNewsMassOutbreak(void)
 
     show = &gSaveBlock1Ptr->tvShows[gSpecialVar_0x8004];
     StartMassOutbreakFromShow(show);
-    GetMapName(gStringVar1, show->massOutbreak.locationMapNum, show->massOutbreak.locationMapGroup);
+    GetMapName(gStringVar1, MAP_NUM(show->massOutbreak.locationMap), MAP_GROUP(show->massOutbreak.locationMap));
     StringCopy(gStringVar2, GetSpeciesName(show->massOutbreak.species));
     TVShowDone();
     ShowFieldMessage(sTVMassOutbreakTextGroup[sTVShowState]);

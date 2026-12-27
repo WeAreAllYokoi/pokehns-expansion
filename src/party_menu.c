@@ -1,4 +1,7 @@
 #include "global.h"
+#include "admg_region.h"
+#include "admg_feature_policies.h"
+#include "admg_native.h"
 #include "malloc.h"
 #include "battle.h"
 #include "challenge_menu.h"
@@ -211,6 +214,11 @@ struct PartyMenuBox
 
 // EWRAM vars
 static EWRAM_DATA struct PartyMenuInternal *sPartyMenuInternal = NULL;
+// Exit callback and action for the menu opened by ADMG_OpenFieldPartyMenu
+static EWRAM_DATA MainCallback sADMG_PartyMenuExit = NULL;
+static EWRAM_DATA u8 sADMG_PartyMenuOpen = 0;
+static void CB2_ADMG_ExitFieldPartyMenu(void);
+ADMG_Word ADMG_ItemFormChangeMoves(struct Pokemon *mon, ADMG_Word item, ADMG_Word targetSpecies);
 EWRAM_DATA struct PartyMenu gPartyMenu = {0};
 static EWRAM_DATA struct PartyMenuBox *sPartyMenuBoxes = NULL;
 static EWRAM_DATA u8 *sPartyBgGfxTilemap = NULL;
@@ -2158,16 +2166,15 @@ static void DisplaySwitchedHeldItemMessage(enum Item item, enum Item item2, bool
 
 static void GiveItemToMon(struct Pokemon *mon, enum Item item)
 {
-    u8 itemBytes[2];
+    u32 itemBytes;
 
     if (ItemIsMail(item) == TRUE)
     {
         if (GiveMailToMonByItemId(mon, item) == MAIL_NONE)
             return;
     }
-    itemBytes[0] = item;
-    itemBytes[1] = item >> 8;
-    SetMonData(mon, MON_DATA_HELD_ITEM, itemBytes);
+    itemBytes = item;
+    SetMonData(mon, MON_DATA_HELD_ITEM, &itemBytes);
     TryItemHoldFormChange(&gParties[B_TRAINER_PLAYER][gPartyMenu.slotId], gPartyMenu.slotId, B_TRAINER_PLAYER);
 }
 
@@ -3306,9 +3313,6 @@ void CB2_ReturnToPartyMenuFromSummaryScreen(void)
 
 static void CursorCb_Switch(u8 taskId)
 {
-    // Reset follower steps when the party leader is changed
-    if (gPartyMenu.slotId == 0 || gPartyMenu.slotId2 == 0)
-        gFollowerSteps = 0;
     PlaySE(SE_SELECT);
     gPartyMenu.action = PARTY_ACTION_SWITCH;
     PartyMenuRemoveWindow(&sPartyMenuInternal->windowId[1]);
@@ -3536,6 +3540,9 @@ static void SwitchPartyMon(void)
     menuBoxes[1] = &sPartyMenuBoxes[gPartyMenu.slotId2];
     mon1 = &gParties[B_TRAINER_PLAYER][gPartyMenu.slotId];
     mon2 = &gParties[B_TRAINER_PLAYER][gPartyMenu.slotId2];
+    // Wait until both slots are known before resetting follower steps, so swapping the leader works either way
+    if (gPartyMenu.slotId == 0 || gPartyMenu.slotId2 == 0)
+        gFollowerSteps = 0;
     monBuffer = Alloc(sizeof(struct Pokemon));
     *monBuffer = *mon1;
     *mon1 = *mon2;
@@ -4259,14 +4266,14 @@ static void CursorCb_FieldMove(u8 taskId)
             ChooseMonForSoftboiled(taskId);
             break;
         case FIELD_MOVE_TELEPORT:
-            mapHeader = Overworld_GetMapHeaderByGroupAndId(gSaveBlock1Ptr->lastHealLocation.mapGroup, gSaveBlock1Ptr->lastHealLocation.mapNum);
+            mapHeader = GetMapHeader(gSaveBlock1Ptr->lastHealLocation.mapId);
             GetMapNameGeneric(gStringVar1, mapHeader->regionMapSectionId);
             StringExpandPlaceholders(gStringVar4, gText_ReturnToHealingSpot);
             DisplayFieldMoveExitAreaMessage(taskId);
             sPartyMenuInternal->data[0] = fieldMove;
             break;
         case FIELD_MOVE_DIG:
-            mapHeader = Overworld_GetMapHeaderByGroupAndId(gSaveBlock1Ptr->escapeWarp.mapGroup, gSaveBlock1Ptr->escapeWarp.mapNum);
+            mapHeader = GetMapHeader(gSaveBlock1Ptr->escapeWarp.mapId);
             GetMapNameGeneric(gStringVar1, mapHeader->regionMapSectionId);
             StringExpandPlaceholders(gStringVar4, gText_EscapeFromHere);
             DisplayFieldMoveExitAreaMessage(taskId);
@@ -4835,6 +4842,9 @@ void CB2_ShowPartyMenuForItemUse(void)
         callback = CB2_ReturnToField;
         gPartyMenu.data1 = 0;
     }
+    // Use the requested exit callback whenever one is set, including when the menu reopens
+    if (sADMG_PartyMenuExit != NULL)
+        callback = CB2_ADMG_ExitFieldPartyMenu;
 
     if (gMain.inBattle)
     {
@@ -5116,7 +5126,7 @@ void ItemUseCB_Medicine(u8 taskId, TaskFunc task)
 }
 
 #define tState      data[0]
-#define tSpecies    data[1]
+#define tSpecies    contentIds[0]
 #define tAbilityNum data[2]
 #define tMonId      data[3]
 #define tOldFunc    4
@@ -5124,6 +5134,7 @@ void ItemUseCB_Medicine(u8 taskId, TaskFunc task)
 void Task_AbilityCapsule(u8 taskId)
 {
     s16 *data = gTasks[taskId].data;
+    u32 *contentIds = gTasks[taskId].contentIds;
 
     switch (tState)
     {
@@ -5198,6 +5209,7 @@ void Task_AbilityCapsule(u8 taskId)
 void ItemUseCB_AbilityCapsule(u8 taskId, TaskFunc task)
 {
     s16 *data = gTasks[taskId].data;
+    u32 *contentIds = gTasks[taskId].contentIds;
 
     tState = 0;
     tMonId = gPartyMenu.slotId;
@@ -5210,6 +5222,7 @@ void ItemUseCB_AbilityCapsule(u8 taskId, TaskFunc task)
 void Task_AbilityPatch(u8 taskId)
 {
     s16 *data = gTasks[taskId].data;
+    u32 *contentIds = gTasks[taskId].contentIds;
 
     switch (tState)
     {
@@ -5283,6 +5296,7 @@ void Task_AbilityPatch(u8 taskId)
 void ItemUseCB_AbilityPatch(u8 taskId, TaskFunc task)
 {
     s16 *data = gTasks[taskId].data;
+    u32 *contentIds = gTasks[taskId].contentIds;
 
     tState = 0;
     tMonId = gPartyMenu.slotId;
@@ -5303,8 +5317,8 @@ void ItemUseCB_AbilityPatch(u8 taskId, TaskFunc task)
 
 #define tState      data[0]
 #define tMonId      data[1]
-#define tOldNature  data[2]
-#define tNewNature  data[3]
+#define tOldNature  contentIds[0]
+#define tNewNature  contentIds[1]
 #define tOldFunc    4
 
 void Task_Mint(u8 taskId)
@@ -5312,6 +5326,7 @@ void Task_Mint(u8 taskId)
     static const u8 sText_askText[] = _("It might affect {STR_VAR_1}'s stats.\nAre you sure you want to use it?");
     static const u8 sText_doneText[] = _("{STR_VAR_1}'s stats may have changed due\nto the effects of the {STR_VAR_2}!{PAUSE_UNTIL_PRESS}");
     s16 *data = gTasks[taskId].data;
+    u32 *contentIds = gTasks[taskId].contentIds;
 
     switch (tState)
     {
@@ -5373,7 +5388,10 @@ void Task_Mint(u8 taskId)
             tState++;
         break;
     case 5:
-        SetMonData(&gParties[B_TRAINER_PLAYER][tMonId], MON_DATA_HIDDEN_NATURE, &tNewNature);
+    {
+        nature_t newNature = tNewNature;
+        SetMonData(&gParties[B_TRAINER_PLAYER][tMonId], MON_DATA_HIDDEN_NATURE, &newNature);
+    }
         CalculateMonStats(&gParties[B_TRAINER_PLAYER][tMonId]);
         RemoveBagItem(gSpecialVar_ItemId, 1);
         gTasks[taskId].func = Task_ClosePartyMenu;
@@ -5384,6 +5402,7 @@ void Task_Mint(u8 taskId)
 void ItemUseCB_Mint(u8 taskId, TaskFunc task)
 {
     s16 *data = gTasks[taskId].data;
+    u32 *contentIds = gTasks[taskId].contentIds;
 
     tState = 0;
     tMonId = gPartyMenu.slotId;
@@ -5650,7 +5669,7 @@ static void TryUseItemOnMove(u8 taskId)
     else
     {
         enum Move move = MOVE_NONE;
-        s16 *moveSlot = &gPartyMenu.data1;
+        s32 *moveSlot = &gPartyMenu.data1;
         enum Item item = gSpecialVar_ItemId;
 
         if (ExecuteTableBasedItemEffect(mon, item, (enum PartySlot)ptr->slotId, *moveSlot))
@@ -5988,7 +6007,7 @@ void ItemUseCB_RareCandy(u8 taskId, TaskFunc task)
     struct Pokemon *mon = &gParties[B_TRAINER_PLAYER][gPartyMenu.slotId];
     struct PartyMenuInternal *ptr = sPartyMenuInternal;
     s16 *arrayPtr = ptr->data;
-    u16 *itemPtr = &gSpecialVar_ItemId;
+    enum Item *itemPtr = &gSpecialVar_ItemId;
     bool8 cannotUseEffect;
     u8 holdEffectParam = GetItemHoldEffectParam(*itemPtr);
 
@@ -6136,7 +6155,7 @@ static void DisplayLevelUpStatsPg2(u8 taskId)
 
 static void Task_TryLearnNewMoves(u8 taskId)
 {
-    u16 learnMove;
+    u32 learnMove;
 
     if (WaitFanfare(FALSE) && ((JOY_NEW(A_BUTTON)) || (JOY_NEW(B_BUTTON))))
     {
@@ -6170,7 +6189,7 @@ static void Task_TryLearnNewMoves(u8 taskId)
 
 static void Task_TryLearningNextMove(u8 taskId)
 {
-    u16 result;
+    u32 result;
     for (; sInitialLevel <= sFinalLevel; sInitialLevel++)
     {
         SetMonData(&gParties[B_TRAINER_PLAYER][gPartyMenu.slotId], MON_DATA_LEVEL, &sInitialLevel);
@@ -6441,19 +6460,19 @@ void ItemUseCB_EvolutionStone(u8 taskId, TaskFunc task)
 #define SECOND_FUSE_MON 3
 
 #define tState          data[0]
-#define tTargetSpecies  data[1]
+#define tTargetSpecies  contentIds[0]
 #define tAnimWait       data[2]
 #define tNextFunc       3
 
 #define fusionType           data[6]
-#define firstFusion          data[7]
+#define firstFusion          contentIds[1]
 #define firstFusionSlot      data[8]
-#define fusionResult         data[9]
+#define fusionResult         contentIds[2]
 #define secondFusionSlot     data[10]
-#define unfuseSecondMon      data[11]
-#define moveToLearn          data[12]
+#define unfuseSecondMon      contentIds[3]
+#define moveToLearn          contentIds[4]
 #define tExtraMoveHandling   data[13]
-#define forgetMove           data[14]
+#define forgetMove           contentIds[5]
 #define storageIndex         data[15]
 
 static void Task_TryItemUseFusionChange(u8 taskId);
@@ -6462,7 +6481,7 @@ static void SpriteCB_FormChangeIconMosaic(struct Sprite *sprite);
 static bool32 IsFusionMon(enum Species species)
 {
     u16 i;
-    const struct Fusion *itemFusion = gFusionTablePointers[species];
+    const struct Fusion *itemFusion = ADMG_GetFusionTable(species);
     if (itemFusion == NULL)
         return FALSE;
     for (i = 0; itemFusion[i].fusionStorageIndex != FUSION_TERMINATOR; i++)
@@ -6609,7 +6628,7 @@ static void DeleteInvalidFusionMoves(struct Pokemon *mon, enum Species species)
         }
         if (!toDelete)
             continue;
-        const u16 *learnset2 = GetSpeciesTeachableLearnset(species);
+        const enum Move *learnset2 = GetSpeciesTeachableLearnset(species);
         for (u32 j = 0; learnset2[j] != MOVE_UNAVAILABLE;j++)
         {
             if (learnset2[j] == move)
@@ -6620,7 +6639,7 @@ static void DeleteInvalidFusionMoves(struct Pokemon *mon, enum Species species)
         }
         if (!toDelete)
             continue;
-        const u16 *learnset3 = GetSpeciesEggMoves(species);
+        const enum Move *learnset3 = GetSpeciesEggMoves(species);
         for (u32 j = 0; learnset3[j] != MOVE_UNAVAILABLE;j++)
         {
             if (learnset3[j] == move)
@@ -6635,7 +6654,7 @@ static void DeleteInvalidFusionMoves(struct Pokemon *mon, enum Species species)
 }
 
 #if P_FUSION_FORMS
-static void SwapFusionMonMoves(struct Pokemon *mon, const u16 moveTable[][2], u32 mode)
+static void SwapFusionMonMoves(struct Pokemon *mon, const enum Move moveTable[][2], u32 mode)
 {
     u32 oldMoveIndex, newMoveIndex;
     if (mode == FUSE_MON)
@@ -6808,7 +6827,7 @@ void ItemUseCB_Fusion(u8 taskId, TaskFunc taskFunc)
     u16 i;
     struct Task *task = &gTasks[taskId];
     enum Species species = GetMonData(&gParties[B_TRAINER_PLAYER][gPartyMenu.slotId], MON_DATA_SPECIES);
-    const struct Fusion *itemFusion = gFusionTablePointers[species];
+    const struct Fusion *itemFusion = ADMG_GetFusionTable(species);
 
     PlaySE(SE_SELECT);
     switch (IsFusionMon(species))
@@ -6828,6 +6847,8 @@ void ItemUseCB_Fusion(u8 taskId, TaskFunc taskFunc)
         }
         for (i = 0; itemFusion[i].fusionStorageIndex != FUSION_TERMINATOR; i++) // Loops through fusion table and checks if the mon can be unfused
         {
+            if (itemFusion[i].fusionStorageIndex >= MAX_FUSION_STORAGE) // Skip entries whose partner-storage index is out of range
+                continue;
             if (gPokemonStoragePtr->fusions[itemFusion[i].fusionStorageIndex].level == 0)
                 continue;
             if (itemFusion[i].itemId == gSpecialVar_ItemId && GetMonData(&gPokemonStoragePtr->fusions[itemFusion[i].fusionStorageIndex], MON_DATA_SPECIES) == itemFusion[i].targetSpecies2)
@@ -6850,7 +6871,7 @@ void ItemUseCB_Fusion(u8 taskId, TaskFunc taskFunc)
             break;
         for (i = 0; itemFusion[i].fusionStorageIndex != FUSION_TERMINATOR; i++) // Run through the Fusion table for each species and check if the item matches one of the entries
         {
-            if (itemFusion[i].itemId == gSpecialVar_ItemId)
+            if (itemFusion[i].itemId == gSpecialVar_ItemId && itemFusion[i].fusionStorageIndex < MAX_FUSION_STORAGE)
             {
                 task->fusionType = FUSE_MON;
                 task->firstFusion = species;
@@ -6870,6 +6891,8 @@ void ItemUseCB_Fusion(u8 taskId, TaskFunc taskFunc)
                 break;
             for (i = 0; itemFusion[i].fusionStorageIndex != FUSION_TERMINATOR; i++) // run through fusion table and check if the fusion works
             {
+                if (itemFusion[i].fusionStorageIndex >= MAX_FUSION_STORAGE)
+                    continue;
                 if (gPokemonStoragePtr->fusions[itemFusion[i].fusionStorageIndex].level != 0)
                     continue;
                 if (itemFusion[i].itemId == gSpecialVar_ItemId && itemFusion[i].targetSpecies1 == task->firstFusion && itemFusion[i].targetSpecies2 == species)
@@ -6975,20 +6998,10 @@ static void Task_TryItemUseFormChange(u8 taskId)
     case 4:
         if (!IsPartyMenuTextPrinterActive())
         {
-            if (gSpecialVar_ItemId == ITEM_ROTOM_CATALOG) //only for Rotom currently
-            {
-                u32 i;
-                for (i = 0; i < ARRAY_COUNT(sRotomFormChangeMoves); i++)
-                    DeleteMove(mon, sRotomFormChangeMoves[i]);
-
-                if (I_ROTOM_CATALOG_THUNDER_SHOCK < GEN_9 && gSpecialVar_0x8000 == ROTOM_BASE_MOVE)
-                {
-                    if (!DoesMonHaveAnyMoves(mon))
-                        FormChangeTeachMove(taskId, gSpecialVar_0x8000, gPartyMenu.slotId);
-                }
-                else
-                    FormChangeTeachMove(taskId, gSpecialVar_0x8000, gPartyMenu.slotId);
-            }
+            // Update form-specific moves and teach the move returned by the provider
+            enum Move move = ADMG_ItemFormChangeMoves(mon, gSpecialVar_ItemId, gTasks[taskId].tTargetSpecies);
+            if (move != MOVE_NONE)
+                FormChangeTeachMove(taskId, move, gPartyMenu.slotId);
 
             gTasks[taskId].tState++;
         }
@@ -7130,7 +7143,7 @@ void ItemUseCB_PokeBall(u8 taskId, TaskFunc task)
 {
     struct Pokemon *mon = &gParties[B_TRAINER_PLAYER][gPartyMenu.slotId];
     u16 currBall = GetMonData(mon, MON_DATA_POKEBALL);
-    u16 newBall = ItemIdToBallId(gSpecialVar_ItemId);
+    u32 newBall = ItemIdToBallId(gSpecialVar_ItemId);
     static const u8 sText_MonBallWasChanged[] = _("{STR_VAR_1} was put in the {STR_VAR_2}.{PAUSE_UNTIL_PRESS}");
 
     if (currBall == newBall)
@@ -7554,10 +7567,8 @@ static bool8 GetBattleEntryEligibility(struct Pokemon *mon)
 
     if (GetMonData(mon, MON_DATA_IS_EGG)
         || GetMonData(mon, MON_DATA_LEVEL) > GetBattleEntryLevelCap()
-        || ((  (gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_BATTLE_FRONTIER_BATTLE_PYRAMID_LOBBY)
-               && gSaveBlock1Ptr->location.mapNum == MAP_NUM(MAP_BATTLE_FRONTIER_BATTLE_PYRAMID_LOBBY))
-            || (gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_BATTLE_FRONTIER_BATTLE_PYRAMID_LOBBY_HNS)
-               && gSaveBlock1Ptr->location.mapNum == MAP_NUM(MAP_BATTLE_FRONTIER_BATTLE_PYRAMID_LOBBY_HNS)))
+        || ((  (gSaveBlock1Ptr->location.mapId == MAP_BATTLE_FRONTIER_BATTLE_PYRAMID_LOBBY)
+            || (gSaveBlock1Ptr->location.mapId == MAP_BATTLE_FRONTIER_BATTLE_PYRAMID_LOBBY_HNS))
             && GetMonData(mon, MON_DATA_HELD_ITEM) != ITEM_NONE))
     {
         return FALSE;
@@ -7741,7 +7752,7 @@ static u8 GetPartyLayoutFromBattleType(void)
 
 void OpenPartyMenuInBattle(u8 partyAction)
 {
-    if (IS_FRLG && !BtlCtrl_OakOldMan_TestState2Flag(FIRST_BATTLE_MSG_FLAG_PARTY_MENU) && HasAnyBattleFlags(BATTLE_TYPE_FIRST_BATTLE))
+    if (ADMG_IsFrlgContext() && !BtlCtrl_OakOldMan_TestState2Flag(FIRST_BATTLE_MSG_FLAG_PARTY_MENU) && HasAnyBattleFlags(BATTLE_TYPE_FIRST_BATTLE))
     {
         InitPartyMenu(PARTY_MENU_TYPE_IN_BATTLE, GetPartyLayoutFromBattleType(), partyAction, FALSE, PARTY_MSG_NONE, Task_FirstBattleEnterParty_WaitFadeIn, CB2_SetUpReshowBattleScreenAfterMenu);
         BtlCtrl_OakOldMan_SetState2Flag(FIRST_BATTLE_MSG_FLAG_PARTY_MENU);
@@ -8530,6 +8541,7 @@ void MoveDeleterForgetMove(void)
     SetBoxMonData(boxmon, MON_DATA_PP_BONUSES, &ppBonuses);
     for (enum MoveSlot i = gSpecialVar_0x8005; i < MOVESLOT_3; i++)
         ShiftMoveSlot(boxmon, i, i + 1);
+    ADMG_UpdateMoveForm(boxmon);
 }
 
 static void ShiftMoveSlot(struct BoxPokemon *mon, enum MoveSlot slotTo, enum MoveSlot slotFrom)
@@ -8586,7 +8598,7 @@ void IsLastMonThatKnowsSurf(void)
             }
         }
         if (AnyStorageMonWithMove(move) != TRUE)
-            gSpecialVar_Result = !P_CAN_FORGET_HIDDEN_MOVE;
+            gSpecialVar_Result = !ADMG_GetFeaturePolicy(ADMG_POLICY_FORGET_HIDDEN_MOVES);
     }
 }
 
@@ -8605,8 +8617,10 @@ void CursorCb_MoveItemCallback(u8 taskId)
         break;
     case 1:     // User hit A on a Pokemon
         // Pokemon can't give away items to eggs or themselves
+        // Don't swap an item off a Pokémon holding mail; the item needs to stay with its letter
         if (GetMonData(&gParties[B_TRAINER_PLAYER][gPartyMenu.slotId2], MON_DATA_IS_EGG)
-            || gPartyMenu.slotId == gPartyMenu.slotId2)
+            || gPartyMenu.slotId == gPartyMenu.slotId2
+            || ItemIsMail(GetMonData(&gParties[B_TRAINER_PLAYER][gPartyMenu.slotId2], MON_DATA_HELD_ITEM)))
         {
             PlaySE(SE_FAILURE);
             return;
@@ -8925,3 +8939,162 @@ s8 Test_UpdatePartySelectionSingleLayout(s8 slotId, s8 movementDir, bool8 choose
     return slotId;
 }
 #endif
+
+static void CB2_ADMG_ExitFieldPartyMenu(void)
+{
+    MainCallback exit = sADMG_PartyMenuExit;
+
+    sADMG_PartyMenuExit = NULL;
+    sADMG_PartyMenuOpen = 0;
+    SetMainCallback2(exit != NULL ? exit : CB2_ReturnToField);
+}
+
+static void CB2_ADMG_PartyMenuChoose(void)
+{
+    InitPartyMenu(PARTY_MENU_TYPE_FIELD, PARTY_LAYOUT_SINGLE, PARTY_ACTION_CHOOSE_MON, FALSE, PARTY_MSG_CHOOSE_MON, Task_HandleChooseMonInput, CB2_ADMG_ExitFieldPartyMenu);
+}
+
+static void Task_ADMG_OpenChoosePartyMenu(u8 taskId)
+{
+    if (!gPaletteFade.active)
+    {
+        CleanupOverworldWindowsAndTilemaps();
+        SetMainCallback2(CB2_ADMG_PartyMenuChoose);
+        DestroyTask(taskId);
+    }
+}
+
+// CHOOSE opens the normal field party menu; USE_ITEM calls the bag item's field-use function
+// Open from the overworld, outside battle, with an exit callback
+// Menu exits use that callback; field moves that return directly need ADMG_EndFieldPartyMenu
+ADMG_NATIVE_ENTRY ADMG_Word ADMG_OpenFieldPartyMenu(ADMG_Word action, ADMG_Word item, MainCallback exitCallback)
+{
+    u8 taskId;
+
+    if (gMain.inBattle || gMain.callback2 != CB2_Overworld || exitCallback == NULL)
+        return ADMG_PARTY_OPEN_NOT_ON_FIELD;
+    if (CalculatePlayerPartyCount() == 0)
+        return ADMG_PARTY_OPEN_NO_POKEMON;
+    if (action == ADMG_PARTY_OPEN_USE_ITEM)
+    {
+        // TMs and HMs need the bag's confirmation step; other party-menu items can start here
+        if (item == ITEM_NONE || GetItemFieldFunc(item) == NULL || GetItemType(item) != ITEM_USE_PARTY_MENU
+         || GetItemFieldFunc(item) == ItemUseOutOfBattle_TMHM)
+            return ADMG_PARTY_OPEN_NOT_A_PARTY_ITEM;
+        if (!CheckBagHasItem(item, 1))
+            return ADMG_PARTY_OPEN_NOT_IN_BAG;
+    }
+    else if (action != ADMG_PARTY_OPEN_CHOOSE)
+    {
+        return ADMG_PARTY_OPEN_INVALID;
+    }
+
+    sADMG_PartyMenuExit = exitCallback;
+    sADMG_PartyMenuOpen = action;
+    LockPlayerFieldControls();
+    FreezeObjectEvents();
+    PlayerFreeze();
+    StopPlayerAvatar();
+    if (action == ADMG_PARTY_OPEN_USE_ITEM)
+    {
+        gSpecialVar_ItemId = item;
+        taskId = CreateTask(GetItemFieldFunc(item), 8);
+        gTasks[taskId].data[3] = TRUE; // tUsingRegisteredKeyItem: open the party menu from the field
+    }
+    else
+    {
+        FadeScreen(FADE_TO_BLACK, 0);
+        CreateTask(Task_ADMG_OpenChoosePartyMenu, 8);
+    }
+    return ADMG_PARTY_OPEN_OK;
+}
+
+// Read the requested menu action, or 0 if no exit callback is registered
+ADMG_NATIVE_ENTRY ADMG_Word ADMG_GetFieldPartyMenuOpen(void)
+{
+    return sADMG_PartyMenuExit != NULL ? sADMG_PartyMenuOpen : 0;
+}
+
+// Clear the request if a field move returned without using the exit callback
+// Later bag item uses can then return to the bag again
+ADMG_NATIVE_ENTRY void ADMG_EndFieldPartyMenu(void)
+{
+    sADMG_PartyMenuExit = NULL;
+    sADMG_PartyMenuOpen = 0;
+}
+
+// Move or swap a held item between different party slots while the menu is closed
+// The source needs a held item; neither Pokémon can be an egg or hold mail
+// Recheck both held-item forms, and refresh the follower on the field if slot 0 changed
+ADMG_NATIVE_ENTRY ADMG_Word ADMG_PartyMoveHeldItem(ADMG_Word from, ADMG_Word to)
+{
+    struct Pokemon *source, *target;
+    enum Item item1, item2;
+    u32 count = CalculatePlayerPartyCount();
+
+    if (sPartyMenuInternal != NULL)
+        return ADMG_PARTY_MENU_OPEN;
+    if (from >= count || to >= count)
+        return ADMG_PARTY_INVALID;
+    if (from == to)
+        return ADMG_PARTY_SAME_SLOT;
+    source = &gParties[B_TRAINER_PLAYER][from];
+    target = &gParties[B_TRAINER_PLAYER][to];
+    if (GetMonData(source, MON_DATA_IS_EGG) || GetMonData(target, MON_DATA_IS_EGG))
+        return ADMG_PARTY_EGG;
+    item1 = GetMonData(source, MON_DATA_HELD_ITEM);
+    item2 = GetMonData(target, MON_DATA_HELD_ITEM);
+    if (item1 == ITEM_NONE)
+        return ADMG_PARTY_NO_ITEM;
+    if (ItemIsMail(item1) || ItemIsMail(item2))
+        return ADMG_PARTY_MAIL;
+    SetMonData(source, MON_DATA_HELD_ITEM, &item2);
+    SetMonData(target, MON_DATA_HELD_ITEM, &item1);
+    TryFormChange(source, FORM_CHANGE_ITEM_HOLD, B_TRAINER_PLAYER);
+    TryFormChange(target, FORM_CHANGE_ITEM_HOLD, B_TRAINER_PLAYER);
+    if ((from == 0 || to == 0) && gMain.callback2 == CB2_Overworld)
+        UpdateFollowingPokemon();
+    return item2 == ITEM_NONE ? ADMG_PARTY_ITEM_MOVED : ADMG_PARTY_ITEM_SWAPPED;
+}
+
+// Swap two party slots while the menu is closed
+// Changing slot 0 resets follower steps and refreshes the follower if on the overworld
+ADMG_NATIVE_ENTRY ADMG_Word ADMG_PartySwap(ADMG_Word slot1, ADMG_Word slot2)
+{
+    struct Pokemon buffer;
+    u32 count = CalculatePlayerPartyCount();
+
+    if (sPartyMenuInternal != NULL)
+        return ADMG_PARTY_MENU_OPEN;
+    if (slot1 >= count || slot2 >= count)
+        return ADMG_PARTY_INVALID;
+    if (slot1 == slot2)
+        return ADMG_PARTY_SAME_SLOT;
+    buffer = gParties[B_TRAINER_PLAYER][slot1];
+    gParties[B_TRAINER_PLAYER][slot1] = gParties[B_TRAINER_PLAYER][slot2];
+    gParties[B_TRAINER_PLAYER][slot2] = buffer;
+    if (slot1 == 0 || slot2 == 0)
+    {
+        gFollowerSteps = 0;
+        if (gMain.callback2 == CB2_Overworld)
+            UpdateFollowingPokemon();
+    }
+    return ADMG_PARTY_DONE;
+}
+
+// Choose a move to teach after an item changes a Pokémon's form, or MOVE_NONE
+// The Rotom Catalog removes the form moves and returns the selected move
+// With I_ROTOM_CATALOG_THUNDER_SHOCK < GEN_9, skip the base move if another move remains
+// Other items return MOVE_NONE by default; mods can extend this provider
+ADMG_NATIVE_ENTRY ADMG_Word ADMG_ItemFormChangeMoves(struct Pokemon *mon, ADMG_Word item, ADMG_Word targetSpecies)
+{
+    u32 i;
+
+    if (item != ITEM_ROTOM_CATALOG)
+        return MOVE_NONE;
+    for (i = 0; i < ARRAY_COUNT(sRotomFormChangeMoves); i++)
+        DeleteMove(mon, sRotomFormChangeMoves[i]);
+    if (I_ROTOM_CATALOG_THUNDER_SHOCK < GEN_9 && gSpecialVar_0x8000 == ROTOM_BASE_MOVE && DoesMonHaveAnyMoves(mon))
+        return MOVE_NONE;
+    return gSpecialVar_0x8000;
+}

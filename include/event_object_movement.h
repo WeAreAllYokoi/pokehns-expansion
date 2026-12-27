@@ -3,11 +3,11 @@
 
 #include "constants/event_object_movement.h"
 
-#if OW_BATTLE_ONLY_FORMS && !OW_POKEMON_OBJECT_EVENTS
+#if ADMG_DEFAULT_OW_BATTLE_ONLY_FORMS && !ADMG_DEFAULT_OW_POKEMON_OBJECT_EVENTS
 #error "OW_POKEMON_OBJECT_EVENTS needs to be TRUE in order for OW_BATTLE_ONLY_FORMS to work."
 #endif
 
-#if OW_POKEMON_OBJECT_EVENTS == FALSE && OW_FOLLOWERS_ENABLED == TRUE
+#if ADMG_DEFAULT_OW_POKEMON_OBJECT_EVENTS == FALSE && ADMG_DEFAULT_OW_FOLLOWERS_ENABLED == TRUE // Check the configured defaults
 #error "OW_POKEMON_OBJECT_EVENTS needs to be TRUE in order for OW_FOLLOWERS_ENABLED to work."
 #endif
 
@@ -131,18 +131,18 @@ extern const enum Direction gStandardDirections[];
 void ClearObjectEvent(struct ObjectEvent *objectEvent);
 void ResetObjectEvents(void);
 u8 GetMoveDirectionAnimNum(enum Direction direction);
-u8 GetObjectEventIdByLocalIdAndMap(u8 localId, u8 mapNum, u8 mapGroupId);
-bool8 TryGetObjectEventIdByLocalIdAndMap(u8 localId, u8 mapNum, u8 mapGroupId, u8 *objectEventId);
+u8 GetObjectEventIdByLocalIdAndMap(u8 localId, MapId mapId);
+bool8 TryGetObjectEventIdByLocalIdAndMap(u8 localId, MapId mapId, u8 *objectEventId);
 u8 GetObjectEventIdByXY(s16 x, s16 y);
 void SetObjectEventDirection(struct ObjectEvent *objectEvent, enum Direction direction);
 u8 GetFirstInactiveObjectEventId(void);
 u8 GetObjectEventIdByLocalId(u8);
 void RemoveObjectEvent(struct ObjectEvent *objectEvent);
-void RemoveObjectEventByLocalIdAndMap(u8 localId, u8 mapNum, u8 mapGroup);
-void TryMoveObjectEventToMapCoords(u8 localId, u8 mapNum, u8 mapGroup, s16 x, s16 y);
+void RemoveObjectEventByLocalIdAndMap(u8 localId, MapId mapId);
+void TryMoveObjectEventToMapCoords(u8 localId, MapId mapId, s16 x, s16 y);
 void PatchObjectPalette(u16 paletteTag, u8 paletteSlot);
 void SpawnObjectEventsOnReturnToField(s16 x, s16 y);
-void OverrideSecretBaseDecorationSpriteScript(u8 localId, u8 mapNum, u8 mapGroup, u8 decorationCategory);
+void OverrideSecretBaseDecorationSpriteScript(u8 localId, MapId mapId, u8 decorationCategory);
 void GetMapCoordsFromSpritePos(s16 x, s16 y, s16 *destX, s16 *destY);
 u8 GetFaceDirectionAnimNum(enum Direction direction);
 void SetSpritePosToOffsetMapCoords(s16 *x, s16 *y, s16 dx, s16 dy);
@@ -159,30 +159,33 @@ void UpdateLightSprite(struct Sprite *);
 void TrySpawnObjectEvents(s16 cameraX, s16 cameraY);
 u8 CreateObjectGraphicsSpriteWithTag(u16 graphicsId, void (*callback)(struct Sprite *), s16 x, s16 y, u8 subpriority, u16 paletteTag);
 u8 CreateObjectGraphicsSprite(u16 graphicsId, void (*callback)(struct Sprite *), s16 x, s16 y, u8 subpriority);
-u8 TrySpawnObjectEvent(u8 localId, u8 mapNum, u8 mapGroup);
+u8 TrySpawnObjectEvent(u8 localId, MapId mapId);
 u8 SpawnSpecialObjectEventParameterized(u16 graphicsId, u8 movementBehavior, u8 localId, s16 x, s16 y, u8 elevation);
 u8 SpawnSpecialObjectEvent(struct ObjectEventTemplate *objectEventTemplate);
+/* Spawn the template already resolved by the request adapter, so spawning uses
+ * the same encounter data that passed the palette and tile capacity checks. */
+u8 ADMG_SpawnResolvedManualOverworldEncounter(const struct ObjectEventTemplate *objectEventTemplate);
 void SetSpritePosToMapCoords(s16 mapX, s16 mapY, s16 *destX, s16 *destY);
 void CameraObjectReset(void);
 u8 LoadObjectEventPalette(u16);
 u8 UpdateSpritePaletteByTemplate(const struct SpriteTemplate *spriteTemplate, struct Sprite *sprite);
 void ObjectEventSetGraphicsId(struct ObjectEvent *objectEvent, u16 graphicsId);
 void ObjectEventTurn(struct ObjectEvent *objectEvent, enum Direction direction);
-void ObjectEventTurnByLocalIdAndMap(u8 localId, u8 mapNum, u8 mapGroup, enum Direction direction);
-const struct ObjectEventGraphicsInfo *GetObjectEventGraphicsInfo(u16 graphicsId);
-void SetObjectInvisibility(u8 localId, u8 mapNum, u8 mapGroup, bool8 invisible);
+void ObjectEventTurnByLocalIdAndMap(u8 localId, MapId mapId, enum Direction direction);
+const struct ObjectEventGraphicsInfo *GetObjectEventGraphicsInfo(u32 graphicsId);
+void SetObjectInvisibility(u8 localId, MapId mapId, bool8 invisible);
 void FreeAndReserveObjectSpritePalettes(void);
 u8 LoadObjectEventPalette(u16 paletteTag);
 u8 LoadObjectEventPaletteCopy(u16 originalTag, u16 copyTag);
 u8 LoadPlayerObjectEventPalette(enum Gender gender);
-void SetObjectEventSpritePosByLocalIdAndMap(u8 localId, u8 mapNum, u8 mapGroup, s16 x, s16 y);
-void ResetObjectSubpriority(u8 localId, u8 mapNum, u8 mapGroup);
-void SetObjectSubpriority(u8 localId, u8 mapNum, u8 mapGroup, u8 subpriority);
+void SetObjectEventSpritePosByLocalIdAndMap(u8 localId, MapId mapId, s16 x, s16 y);
+void ResetObjectSubpriority(u8 localId, MapId mapId);
+void SetObjectSubpriority(u8 localId, MapId mapId, u8 subpriority);
 void AllowObjectAtPosTriggerGroundEffects(s16 x, s16 y);
-void ObjectEventGetLocalIdAndMap(struct ObjectEvent *objectEvent, void *localId, void *mapNum, void *mapGroup);
+void ObjectEventGetLocalIdAndMap(struct ObjectEvent *objectEvent, void *localId, void *mapId);
 void ShiftObjectEventCoords(struct ObjectEvent *objectEvent, s16 x, s16 y);
 void MoveObjectEventToMapCoords(struct ObjectEvent *objectEvent, s16 x, s16 y);
-void TryOverrideObjectEventTemplateCoords(u8 localId, u8 mapNum, u8 mapGroup);
+void TryOverrideObjectEventTemplateCoords(u8 localId, MapId mapId);
 void InitObjectEventPalettes(u8 reflectionType);
 void UpdateObjectEventCurrentMovement(struct ObjectEvent *objectEvent, struct Sprite *sprite, bool8 (*callback)(struct ObjectEvent *, struct Sprite *));
 bool8 ObjectEventFaceOppositeDirection(struct ObjectEvent *objectEvent, enum Direction direction);
@@ -264,14 +267,15 @@ s16 GetFigure8XOffset(s16 idx);
 s16 GetFigure8YOffset(s16 idx);
 void CameraObjectFreeze(void);
 u8 GetObjectEventBerryTreeId(u8 objectEventId);
-void SetBerryTreeJustPicked(u8 mapId, u8 mapNumber, u8 mapGroup);
-bool8 IsBerryTreeSparkling(u8 localId, u8 mapNum, u8 mapGroup);
-const struct ObjectEventTemplate *GetObjectEventTemplateByLocalIdAndMap(u8 localId, u8 mapNum, u8 mapGroup);
+void SetBerryTreeJustPicked(u8 localId, MapId mapId);
+bool8 IsBerryTreeSparkling(u8 localId, MapId mapId);
+const struct ObjectEventTemplate *GetObjectEventTemplateByLocalIdAndMap(u8 localId, MapId mapId);
 u16 LoadSheetGraphicsInfo(const struct ObjectEventGraphicsInfo *info, u16 uuid, struct Sprite *sprite);
-u8 TrySpawnObjectEventTemplate(const struct ObjectEventTemplate *objectEventTemplate, u8 mapNum, u8 mapGroup, s16 cameraX, s16 cameraY);
+u8 TrySpawnObjectEventTemplate(const struct ObjectEventTemplate *objectEventTemplate, MapId mapId, s16 cameraX, s16 cameraY);
 bool8 GetFollowerInfo(enum Species *species, bool32 *shiny, bool32 *female);
+bool32 ADMG_IsSpeciesOverworldDataHidden(enum Species species);
 const struct ObjectEventGraphicsInfo *SpeciesToGraphicsInfo(enum Species species, bool32 shiny, bool32 female);
-u16 GetObjectEventFlagIdByLocalIdAndMap(u8 localId, u8 mapNum, u8 mapGroup);
+u16 GetObjectEventFlagIdByLocalIdAndMap(u8 localId, MapId mapId);
 void CopyObjectGraphicsInfoToSpriteTemplate(u16 graphicsId, void (*callback)(struct Sprite *), struct SpriteTemplate *spriteTemplate, const struct SubspriteTable **subspriteTables);
 bool8 AreElevationsCompatible(u8, u8);
 enum Direction DetermineObjectEventDirectionFromObject(struct ObjectEvent *objectOne, struct ObjectEvent *objectTwo);
@@ -568,5 +572,12 @@ u8 MovementType_OverworldWildEncounter_ApproachPlayer_Step11(struct ObjectEvent 
 u8 MovementType_OverworldWildEncounter_Despawn_Step8(struct ObjectEvent *objectEvent, struct Sprite *sprite);
 u8 MovementType_OverworldWildEncounter_Despawn_Step10(struct ObjectEvent *objectEvent, struct Sprite *sprite);
 u8 MovementType_OverworldWildEncounter_Despawn_Step11(struct ObjectEvent *objectEvent, struct Sprite *sprite);
+
+// Added object graphics and palettes, defined in admg_registry_tables.c
+// Graphics IDs start at FIRST_ADDED_OBJ_EVENT_GFX; a NULL row uses OBJ_EVENT_GFX_NINJA_BOY
+// Palette tags start at FIRST_ADDED_OBJ_EVENT_PAL_TAG; each row carries its own tag
+// A palette row with no data is unavailable; the registry counts bound both tables
+extern const struct ObjectEventGraphicsInfo *const gADMG_AddedObjectEventGraphics[];
+extern const struct SpritePalette gADMG_AddedObjectEventPalettes[];
 
 #endif //GUARD_EVENT_OBJECT_MOVEMENT_H

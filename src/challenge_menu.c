@@ -1287,6 +1287,7 @@ static bool8 CheckConditions(u8 tab, u8 itemIndex)
             // Lock Fairy Type enabled if Fairy One Type Challenge enabled, otherwise fall through
             if (*GetSelectionPtr(TAB_CHALLENGES, ITEM_CHALLENGES_ONE_TYPE) == (TYPE_FAIRY - 2))
                 return FALSE;
+            [[fallthrough]];
         default:
             return *GetSelectionPtr(TAB_MODE, ITEM_MODE_GAMEMODE) == 1; // CUSTOM
         }

@@ -197,16 +197,15 @@ const u8 *GetNationalPokedexRatingText(u32 count)
 // This shows your Hoenn Pokédex rating and not your National Dex.
 const u8 *GetPokedexRatingText(u32 count)
 {
-    u32 i, j, k;
     u16 maxDex = REGIONAL_DEX_COUNT - 1;
     // doesNotCountForRegionalPokedex
-    for (i = 0; i < REGIONAL_DEX_COUNT; i++)
+    for (u32 i = 0; i < REGIONAL_DEX_COUNT; i++)
     {
-        j = RegionalToNationalOrder(i + 1);
-        k = NationalPokedexNumToSpecies(j);
-        if (gSpeciesInfo[k].dexNotRequired || (gSpeciesInfo[k].isMythical && !gSpeciesInfo[k].dexForceRequired))
+        enum NationalDexOrder natDexNum = RegionalToNationalOrder(i + 1);
+        enum Species species = NationalPokedexNumToSpecies(natDexNum);
+        if (gSpeciesInfo[species].dexNotRequired || (gSpeciesInfo[species].isMythical && !gSpeciesInfo[species].dexForceRequired))
         {
-            if (GetSetPokedexFlag(j, FLAG_GET_CAUGHT))
+            if (GetSetPokedexFlag(natDexNum, FLAG_GET_CAUGHT))
                 count--;
             maxDex--;
         }

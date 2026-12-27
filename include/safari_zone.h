@@ -1,30 +1,48 @@
 #ifndef GUARD_SAFARI_ZONE_H
 #define GUARD_SAFARI_ZONE_H
 
-// Steps allowed in a single Safari Game before "Ding-dong! Time's up!".
-// NOTE: the FRLG build shows the step count in the start menu with a 3-digit
-// conversion (see ShowSafariBallsWindow), so raising SAFARI_ZONE_STEPS_FRLG
-// past 999 also means widening that display.
-#define SAFARI_ZONE_STEPS_FRLG 600
-#define SAFARI_ZONE_STEPS_HNS  1000
-#define SAFARI_ZONE_STEPS      500
+#include "constants/safaris.h"
 
-extern u8 gNumSafariBalls;
-extern u16 gSafariZoneStepCounter;
+extern const u8 SafariZone_EventScript_TimesUp[];
+extern const u8 SafariZone_EventScript_RetirePrompt[];
+extern const u8 SafariZone_EventScript_OutOfBallsMidBattle[];
+extern const u8 SafariZone_EventScript_OutOfBalls[];
+extern const u8 SafariZone_EventScript_PokeblockGone[];
+extern const u8 *const gBattlescriptsForSafariActions[];
+
+enum SafariActions
+{
+    SAFARI_ACTIONS_RSE,
+    SAFARI_ACTIONS_FRLG,
+    SAFARI_ACTIONS_HNS, // RSE's, but BALL opens the Bag so that any ball can be thrown
+};
 
 bool32 GetSafariZoneFlag(void);
-void SetSafariZoneFlag(void);
 void ResetSafariZoneFlag(void);
 
-void EnterSafariMode(void);
+void EnterSafariMode(enum SafariEvents safariId);
+void SetSafariExitWarp(void);
 void ExitSafariMode(void);
+bool32 ShouldRetireFromSafariOnWhiteout(void);
+void SetSafariWhiteoutWarp(void);
+bool32 CannotEscapeSafari(void);
 
 bool8 SafariZoneTakeStep(void);
 void SafariZoneRetirePrompt(void);
 
-void CB2_EndSafariBattle(void);
+void IncrementSafariValuesPostBattle(u32 pokeblocksUsed, bool32 wasMonCaught);
 
 struct Pokeblock *SafariZoneGetActivePokeblock(void);
 void SafariZoneActivatePokeblockFeeder(u8 pkblId);
+u32 GetPokeblockFeederNature(void);
+
+bool32 IsSafariEnding(void);
+void PrepareStartMenuSafariString();
+bool32 DoesSafariUsePlayerPokemon(void);
+
+u32 GetSafariBallCount(void);
+u32 GetSafariZoneBallMultiplier(void);
+enum SafariActions GetSafariActions(void);
+void DecrementSafariBalls(void);
 
 #endif // GUARD_SAFARI_ZONE_H

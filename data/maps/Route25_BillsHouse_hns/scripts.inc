@@ -401,7 +401,7 @@ Route25_BillsHouse_EventScript_Gramps_Meowth::
 	special ChoosePartyMon
 	waitstate
 	copyvar VAR_0x800A, VAR_0x8004
-	goto_if_eq VAR_0x8004, PARTY_NOTHING_CHOSEN, Route25_BillsHouse_EventScript_Gramps_Declined
+	goto_if_eq VAR_0x8004, PARTY_SLOT_CANCEL, Route25_BillsHouse_EventScript_Gramps_Declined
 	copyvar VAR_0x8005, VAR_0x800A
 	specialvar VAR_RESULT, GetTradeSpecies
 	copyvar VAR_0x800B, VAR_RESULT
@@ -419,7 +419,7 @@ Route25_BillsHouse_EventScript_Gramps_Zigzagoon::
 	special ChoosePartyMon
 	waitstate
 	copyvar VAR_0x800A, VAR_0x8004
-	goto_if_eq VAR_0x8004, PARTY_NOTHING_CHOSEN, Route25_BillsHouse_EventScript_Gramps_Declined
+	goto_if_eq VAR_0x8004, PARTY_SLOT_CANCEL, Route25_BillsHouse_EventScript_Gramps_Declined
 	copyvar VAR_0x8005, VAR_0x800A
 	specialvar VAR_RESULT, GetTradeSpecies
 	copyvar VAR_0x800B, VAR_RESULT
@@ -437,7 +437,7 @@ Route25_BillsHouse_EventScript_Gramps_Ponyta::
 	special ChoosePartyMon
 	waitstate
 	copyvar VAR_0x800A, VAR_0x8004
-	goto_if_eq VAR_0x8004, PARTY_NOTHING_CHOSEN, Route25_BillsHouse_EventScript_Gramps_Declined
+	goto_if_eq VAR_0x8004, PARTY_SLOT_CANCEL, Route25_BillsHouse_EventScript_Gramps_Declined
 	copyvar VAR_0x8005, VAR_0x800A
 	specialvar VAR_RESULT, GetTradeSpecies
 	copyvar VAR_0x800B, VAR_RESULT
@@ -458,7 +458,7 @@ Route25_BillsHouse_EventScript_Gramps_Farfetchd::
 	special ChoosePartyMon
 	waitstate
 	copyvar VAR_0x800A, VAR_0x8004
-	goto_if_eq VAR_0x8004, PARTY_NOTHING_CHOSEN, Route25_BillsHouse_EventScript_Gramps_Declined
+	goto_if_eq VAR_0x8004, PARTY_SLOT_CANCEL, Route25_BillsHouse_EventScript_Gramps_Declined
 	copyvar VAR_0x8005, VAR_0x800A
 	specialvar VAR_RESULT, GetTradeSpecies
 	copyvar VAR_0x800B, VAR_RESULT
@@ -476,7 +476,7 @@ Route25_BillsHouse_EventScript_Gramps_Slowpoke::
 	special ChoosePartyMon
 	waitstate
 	copyvar VAR_0x800A, VAR_0x8004
-	goto_if_eq VAR_0x8004, PARTY_NOTHING_CHOSEN, Route25_BillsHouse_EventScript_Gramps_Declined
+	goto_if_eq VAR_0x8004, PARTY_SLOT_CANCEL, Route25_BillsHouse_EventScript_Gramps_Declined
 	copyvar VAR_0x8005, VAR_0x800A
 	specialvar VAR_RESULT, GetTradeSpecies
 	copyvar VAR_0x800B, VAR_RESULT

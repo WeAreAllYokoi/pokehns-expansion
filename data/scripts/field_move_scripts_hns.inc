@@ -93,6 +93,8 @@ EventScript_SmashRock:: @ fallthrough
 	removeobject VAR_LAST_TALKED
 	specialvar VAR_RESULT, TryUpdateRusturfTunnelState
 	goto_if_eq VAR_RESULT, TRUE, EventScript_EndSmash
+	callnative rockSmashRNG
+	goto_if_ne VAR_RESULT, ROCK_SMASH_ENCOUNTER, EventScript_EndSmash
 	special RockSmashWildEncounter
 	goto_if_eq VAR_RESULT, FALSE, EventScript_EndSmash
 	waitstate
@@ -124,6 +126,8 @@ EventScript_HeadbuttTree:: @ fallthrough
 	applymovement VAR_LAST_TALKED, Movement_HeadbuttTree
 	playse SE_M_HEADBUTT
 	waitmovement 0
+	callnative rockSmashRNG
+	goto_if_ne VAR_RESULT, ROCK_SMASH_ENCOUNTER, EventScript_EndHeadbutt
 	special RockSmashWildEncounter
 	goto EventScript_EndHeadbutt
 	waitstate

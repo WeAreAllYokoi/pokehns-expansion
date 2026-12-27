@@ -14,8 +14,8 @@ BattleFrontier_Lounge1_EventScript_Breeder_hns::
 BattleFrontier_Lounge1_EventScript_ChooseMonToShowBreeder_hns::
 	chooseboxmon
 	waitstate
-	goto_if_ne VAR_0x8004, PARTY_NOTHING_CHOSEN, BattleFrontier_Lounge1_EventScript_ShowMonToBreeder_hns
-	goto_if_eq VAR_0x8004, PARTY_NOTHING_CHOSEN, BattleFrontier_Lounge1_EventScript_CancelMonSelect_hns
+	goto_if_ne VAR_0x8004, PARTY_SLOT_CANCEL, BattleFrontier_Lounge1_EventScript_ShowMonToBreeder_hns
+	goto_if_eq VAR_0x8004, PARTY_SLOT_CANCEL, BattleFrontier_Lounge1_EventScript_CancelMonSelect_hns
 	end
 
 BattleFrontier_Lounge1_EventScript_Breeder_hnsIntro_hns::

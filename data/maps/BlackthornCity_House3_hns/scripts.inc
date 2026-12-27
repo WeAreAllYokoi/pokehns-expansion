@@ -16,7 +16,7 @@ BlackthornCity_MoveDeletersHouse_EventScript_ChooseMonAndMoveToForget::
 	msgbox BlackthornCity_MoveDeletersHouse_Text_WhichMonShouldForget, MSGBOX_DEFAULT
 	special ChoosePartyMon
 	waitstate
-	goto_if_eq VAR_0x8004, PARTY_NOTHING_CHOSEN, BlackthornCity_MoveDeletersHouse_EventScript_ComeAgain
+	goto_if_eq VAR_0x8004, PARTY_SLOT_CANCEL, BlackthornCity_MoveDeletersHouse_EventScript_ComeAgain
 	special IsSelectedMonEgg
 	goto_if_eq VAR_RESULT, TRUE, BlackthornCity_MoveDeletersHouse_EventScript_EggCantForgetMoves
 	special GetNumMovesSelectedMonHas
@@ -129,7 +129,7 @@ BlackthornCity_MoveRelearnersHouse_EventScript_ChooseMon::
 	setmoverelearnerstate MOVE_RELEARNER_LEVEL_UP_MOVES
 	chooseboxmon SELECT_PC_MON_MOVE_RELEARNER
 	waitstate
-	goto_if_eq VAR_0x8004, PARTY_NOTHING_CHOSEN, BlackthornCity_MoveRelearnersHouse_EventScript_ComeBackWithHeartScale
+	goto_if_eq VAR_0x8004, PARTY_SLOT_CANCEL, BlackthornCity_MoveRelearnersHouse_EventScript_ComeBackWithHeartScale
 	special IsSelectedMonEgg
 	goto_if_eq VAR_RESULT, TRUE, BlackthornCity_MoveRelearnersHouse_EventScript_CantTeachEgg
 	special Special_HasMoveToRelearn

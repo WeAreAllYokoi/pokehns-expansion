@@ -101,7 +101,7 @@ Alola_Melemele_Pokecenter_Jessica_TradeWater::
 	goto_if_eq VAR_RESULT, NO, Alola_Melemele_Pokecenter_Jessica_DeclineTrade
 	chooseboxmon SELECT_PC_MON_TRADE
 	waitstate
-	goto_if_eq VAR_0x8004, PARTY_NOTHING_CHOSEN, Alola_Melemele_Pokecenter_Jessica_DeclineTrade
+	goto_if_eq VAR_0x8004, PARTY_SLOT_CANCEL, Alola_Melemele_Pokecenter_Jessica_DeclineTrade
 	special CreateInGameTradePokemon
 	special DoInGameTradeScene
 	waitstate
@@ -117,7 +117,7 @@ Alola_Melemele_Pokecenter_Jessica_TradeFight::
 	goto_if_eq VAR_RESULT, NO, Alola_Melemele_Pokecenter_Jessica_DeclineTrade
 	chooseboxmon SELECT_PC_MON_TRADE
 	waitstate
-	goto_if_eq VAR_0x8004, PARTY_NOTHING_CHOSEN, Alola_Melemele_Pokecenter_Jessica_DeclineTrade
+	goto_if_eq VAR_0x8004, PARTY_SLOT_CANCEL, Alola_Melemele_Pokecenter_Jessica_DeclineTrade
 	special CreateInGameTradePokemon
 	special DoInGameTradeScene
 	waitstate
@@ -133,7 +133,7 @@ Alola_Melemele_Pokecenter_Jessica_TradeFire::
 	goto_if_eq VAR_RESULT, NO, Alola_Melemele_Pokecenter_Jessica_DeclineTrade
 	chooseboxmon SELECT_PC_MON_TRADE
 	waitstate
-	goto_if_eq VAR_0x8004, PARTY_NOTHING_CHOSEN, Alola_Melemele_Pokecenter_Jessica_DeclineTrade
+	goto_if_eq VAR_0x8004, PARTY_SLOT_CANCEL, Alola_Melemele_Pokecenter_Jessica_DeclineTrade
 	special CreateInGameTradePokemon
 	special DoInGameTradeScene
 	waitstate

@@ -259,7 +259,7 @@ Debug_EventScript_Script_8::
 Debug_EventScript_Lance_Multi::
 	special SavePlayerParty
 	fadescreen FADE_TO_BLACK
-	special ChooseHalfPartyForBattle
+	choosepartyforbattle 3
 	waitstate
 	goto_if_ne VAR_RESULT, 0, Debug_EventScript_DoLanceMultiBattle
 	special LoadPlayerParty
@@ -291,7 +291,7 @@ Debug_Text_LanceMultiVictory:
 Debug_EventScript_Silver_Multi::
 	special SavePlayerParty
 	fadescreen FADE_TO_BLACK
-	special ChooseHalfPartyForBattle
+	choosepartyforbattle 3
 	waitstate
 	goto_if_ne VAR_RESULT, 0, Debug_EventScript_PickSilverPartner
 	special LoadPlayerParty
@@ -455,6 +455,12 @@ Debug_Follower_NPC_Event_Script::
 
 Debug_Follower_NPC_Test_Message:
 	.string "This is a Follower NPC test.$"
+
+Debug_EventScript_Mining_Minigame::
+	fadescreen FADE_TO_BLACK
+	special StartMining
+	release
+	end
 
 Debug_EventScript_Steven_Multi::
 	call MossdeepCity_SpaceCenter_2F_EventScript_ChoosePartyForMultiBattle

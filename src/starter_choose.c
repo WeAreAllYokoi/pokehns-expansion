@@ -406,7 +406,7 @@ static void PickOneTypeChallengeStarters(void)
             continue;
         // Alternate forms share a name and a sprite with their base form, so
         // offering them would show the player the same mon in several balls.
-        if (GET_BASE_SPECIES_ID(i) != i)
+        if (GetBaseSpecies(i) != i)
             continue;
         if (GetSpeciesBit(hasPreEvolution, i))
             continue;

@@ -1,51 +1,19 @@
 SafariZone_EventScript_OutOfBallsMidBattle::
-#if IS_FRLG
-	setvar VAR_MAP_SCENE_FUCHSIA_CITY_SAFARI_ZONE_ENTRANCE, 3
-#elif IS_HNS
+#if IS_HNS
 	setvar VAR_SAFARI_ZONE_STATE, 1
-#else
-	setvar VAR_SAFARI_ZONE_STATE, 1
-#endif
-	special ExitSafariMode
-#if IS_FRLG
-	setwarp MAP_FUCHSIA_CITY_SAFARI_ZONE_ENTRANCE, 4, 1
-#elif IS_HNS
-	goto_if_set FLAG_IN_KANTO_SAFARI_ZONE, SafariZone_EventScript_ExitKantoMidBattle
-	setwarp MAP_SAFARI_ZONE_GATE_SAFARI_ZONE_ENTRANCE_HNS, 9, 3
-#else
-	setwarp MAP_ROUTE121_SAFARI_ZONE_ENTRANCE, 2, 5
-#endif
-	end
-
-SafariZone_EventScript_ExitKantoMidBattle::
 	clearflag FLAG_IN_KANTO_SAFARI_ZONE
-	setwarp MAP_FUCHSIA_CITY_SAFARI_ZONE_ENTRANCE_HNS, 5, 6
+#else
+	setvar VAR_SAFARI_WARP_STATE, SAFARI_WARP_NO_BALLS_MID_BATTLE
+#endif
+	safari_exitnowarp
 	end
 
 SafariZone_EventScript_Exit::
-#if IS_FRLG
-	setvar VAR_MAP_SCENE_FUCHSIA_CITY_SAFARI_ZONE_ENTRANCE, 1
-#elif IS_HNS
+#if IS_HNS
 	setvar VAR_SAFARI_ZONE_STATE, 1
-#else
-	setvar VAR_SAFARI_ZONE_STATE, 1
-#endif
-	special ExitSafariMode
-#if IS_FRLG
-	warp MAP_FUCHSIA_CITY_SAFARI_ZONE_ENTRANCE, 4, 1
-#elif IS_HNS
-	goto_if_set FLAG_IN_KANTO_SAFARI_ZONE, SafariZone_EventScript_ExitKanto
-	warp MAP_SAFARI_ZONE_GATE_SAFARI_ZONE_ENTRANCE_HNS, 9, 3
-#else
-	warp MAP_ROUTE121_SAFARI_ZONE_ENTRANCE, 2, 5
-#endif
-	waitstate
-	end
-
-SafariZone_EventScript_ExitKanto::
 	clearflag FLAG_IN_KANTO_SAFARI_ZONE
-	warp MAP_FUCHSIA_CITY_SAFARI_ZONE_ENTRANCE_HNS, 5, 6
-	waitstate
+#endif
+	safari_exit
 	end
 
 SafariZone_EventScript_RetirePrompt::
@@ -56,6 +24,7 @@ SafariZone_EventScript_RetirePrompt::
 	end
 
 SafariZone_EventScript_Retire::
+	setvar VAR_SAFARI_WARP_STATE, SAFARI_WARP_RETIRING
 	goto SafariZone_EventScript_Exit
 
 SafariZone_EventScript_TimesUp::
@@ -65,6 +34,7 @@ SafariZone_EventScript_TimesUp::
 	waitmessage
 	waitbuttonpress
 	releaseall
+	setvar VAR_SAFARI_WARP_STATE, SAFARI_WARP_NO_STEPS
 	goto SafariZone_EventScript_Exit
 
 SafariZone_EventScript_OutOfBalls::
@@ -74,6 +44,7 @@ SafariZone_EventScript_OutOfBalls::
 	waitmessage
 	waitbuttonpress
 	releaseall
+	setvar VAR_SAFARI_WARP_STATE, SAFARI_WARP_NO_BALLS
 	goto SafariZone_EventScript_Exit
 
 EventScript_PokeBlockFeeder::
@@ -89,9 +60,7 @@ SafariZone_EventScript_ChoosePokeblock::
 	fadescreen FADE_TO_BLACK
 	special OpenPokeblockCaseOnFeeder
 	goto_if_ne VAR_RESULT, 0xFFFF, SafariZone_EventScript_PokeblockPlaced
-#ifdef BUGFIX
-	releaseall  @ Only gets called from EventScript_PokeBlockFeeder which uses lockall.
-#endif
+	releaseall
 	end
 
 SafariZone_EventScript_PokeblockPlaced::

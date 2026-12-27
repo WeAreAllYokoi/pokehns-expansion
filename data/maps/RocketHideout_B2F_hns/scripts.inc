@@ -292,7 +292,7 @@ RocketHideout_B2F_EventScript_ChoosePartyForMultiBattle::
 	setflag FLAG_ROCKETHIDEOUT2_BATTLE
 	special SavePlayerParty
 	fadescreen FADE_TO_BLACK
-	special ChooseHalfPartyForBattle
+	choosepartyforbattle 3
 	waitstate
 	goto_if_ne VAR_RESULT, 0, RocketHideout_B2F_EventScript_DoLanceMultiBattle
 	special LoadPlayerParty

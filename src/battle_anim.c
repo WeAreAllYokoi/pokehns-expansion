@@ -689,6 +689,11 @@ static void Cmd_unloadallspritepals(void)
     UnloadAllSpritePalettes();
 }
 
+static bool32 IsBattlerAliveAndPresent(enum BattlerId battler)
+{
+    return IsBattlerAlive(battler) && IsBattlerSpritePresent(battler);
+}
+
 static u8 GetBattleAnimMoveTargets(u8 battlerArgIndex, enum BattlerId *targets)
 {
     u8 numTargets = 0;
@@ -721,7 +726,7 @@ static u8 GetBattleAnimMoveTargets(u8 battlerArgIndex, enum BattlerId *targets)
         {
             for (i = 0; i < gBattlersCount; i++)
             {
-                if (i != gBattleAnimAttacker && IS_ALIVE_AND_PRESENT(i))
+                if (i != gBattleAnimAttacker && IsBattlerAliveAndPresent(i))
                     targets[numTargets++] = i + MAX_BATTLERS_COUNT; // anim ids for battler ids
             }
         }
@@ -729,7 +734,7 @@ static u8 GetBattleAnimMoveTargets(u8 battlerArgIndex, enum BattlerId *targets)
     case TARGET_BOTH: // all opponents
         for (i = 0; i < gBattlersCount; i++)
         {
-            if (i != ignoredTgt && !IsBattlerAlly(i, ignoredTgt) && IS_ALIVE_AND_PRESENT(i))
+            if (i != ignoredTgt && !IsBattlerAlly(i, ignoredTgt) && IsBattlerAliveAndPresent(i))
                 targets[numTargets++] = i + MAX_BATTLERS_COUNT;
         }
         break;
@@ -1767,22 +1772,9 @@ void LoadMoveBg(u16 bgId)
 {
     if (IsContest())
     {
-        // RelocateBattleBgPal writes, and the DmaCopy32 below reads, a full BG_SCREEN_SIZE
-        // block no matter how large the tilemap actually is. Most tilemaps decompress to
-        // less than that (BG_PSYCHIC is 0x500, BG_ROCK_WRECKER 0x500), so the buffer must
-        // be padded up to BG_SCREEN_SIZE - otherwise both run past the end of the heap
-        // block and corrupt the following MemBlock header. Nothing notices at the time;
-        // it surfaces much later as a crash when the contest tears down and the allocator
-        // walks the damaged list.
-        //
-        // Upstream #8284 replaced a fixed Alloc(0x800) here with an exact-size
-        // malloc_and_decompress to fix tilemaps *larger* than 0x800 (issue #8266). That
-        // fixed the overflow but introduced this underflow. Sizing to the max of the two
-        // handles both cases.
         const u32 *tilemap = gBattleAnimBackgroundTable[bgId].tilemap;
         u32 size = max(GetDecompressedDataSize(tilemap), (u32)BG_SCREEN_SIZE);
         void *decompressionBuffer = AllocZeroed(size);
-
         DecompressDataWithHeaderWram(tilemap, decompressionBuffer);
         RelocateBattleBgPal(GetBattleBgPaletteNum(), decompressionBuffer, 0x100, FALSE);
         DmaCopy32(3, decompressionBuffer, (void *)BG_SCREEN_ADDR(26), 0x800);

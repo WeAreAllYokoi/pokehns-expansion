@@ -1010,7 +1010,7 @@ static void SetShopItemsForSale(const u16 *items)
 
     sMartInfo.itemCount = 0;
 
-    assertf(items != NULL, "Shop items list should never be set as NULL")
+    assertf(sMartInfo.itemList != NULL, "Shop items list should never be set as NULL")
     {
         sMartInfo.itemList = sShopItemsListDummy;
         return;

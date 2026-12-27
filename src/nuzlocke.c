@@ -6,6 +6,7 @@
 #include "party_menu.h"
 #include "pokemon.h"
 #include "pokemon_storage_system.h"
+#include "safari_zone.h"
 #include "constants/flags.h"
 #include "constants/items.h"
 #include "constants/party_menu.h"
@@ -270,7 +271,7 @@ static const u8 sNuzlockeLUT[] =
 // all of it off and let a Pokemon Center heal the dead mons in the PC.
 bool8 IsNuzlockeCaptureSuspended(void)
 {
-    return FlagGet(FLAG_SYS_SAFARI_MODE) || GetBugContestFlag();
+    return GetSafariZoneFlag() || GetBugContestFlag();
 }
 
 bool8 IsNuzlockeActive(void)

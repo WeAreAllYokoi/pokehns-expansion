@@ -12,7 +12,7 @@ SafariZoneGate_SafariZoneEntrance_EventScript_ExitSafari::
 	turnobject OBJ_EVENT_ID_PLAYER, DIR_EAST
 	msgbox SafariZone_Text_WouldYouLikeToExit, MSGBOX_YESNO
 	goto_if_eq VAR_RESULT, FALSE, SafariZoneGate_SafariZoneEntrance_EventScript_ReenterSafari
-	special ExitSafariMode
+	safari_exitnowarp
 	setvar VAR_SAFARI_ZONE_STATE, 1
 	setflag FLAG_GOOD_LUCK_SAFARI_ZONE
 	msgbox SafariZone_South_Text_ExitEarlyThankYouForPlaying
@@ -71,7 +71,7 @@ SafariZoneGate_SafariZoneEntrance_EventScript_BaobaBeach::
 	waitstate
 	lockall
 	copyvar VAR_0x800A, VAR_0x8004
-	goto_if_eq VAR_0x8004, PARTY_NOTHING_CHOSEN, SafariZoneGate_SafariZoneEntrance_EventScript_BaobaDeclined
+	goto_if_eq VAR_0x8004, PARTY_SLOT_CANCEL, SafariZoneGate_SafariZoneEntrance_EventScript_BaobaDeclined
 	baobacheckmon 1
 	goto_if_eq VAR_RESULT, FALSE, SafarioneEntrance_EventScript_BaobaWrong
 	msgbox SafariZoneGate_SafariZoneEntrance_Text_BaobaBeachDone, MSGBOX_DEFAULT
@@ -94,7 +94,7 @@ SafariZoneGate_SafariZoneEntrance_EventScript_BaobaBrush::
 	waitstate
 	lockall
 	copyvar VAR_0x800A, VAR_0x8004
-	goto_if_eq VAR_0x8004, PARTY_NOTHING_CHOSEN, SafariZoneGate_SafariZoneEntrance_EventScript_BaobaDeclined
+	goto_if_eq VAR_0x8004, PARTY_SLOT_CANCEL, SafariZoneGate_SafariZoneEntrance_EventScript_BaobaDeclined
 	baobacheckmon 2
 	goto_if_eq VAR_RESULT, FALSE, SafarioneEntrance_EventScript_BaobaWrong
 	msgbox SafariZoneGate_SafariZoneEntrance_Text_BaobaBrushDone, MSGBOX_DEFAULT
@@ -117,7 +117,7 @@ SafariZoneGate_SafariZoneEntrance_EventScript_BaobaMountain::
 	waitstate
 	lockall
 	copyvar VAR_0x800A, VAR_0x8004
-	goto_if_eq VAR_0x8004, PARTY_NOTHING_CHOSEN, SafariZoneGate_SafariZoneEntrance_EventScript_BaobaDeclined
+	goto_if_eq VAR_0x8004, PARTY_SLOT_CANCEL, SafariZoneGate_SafariZoneEntrance_EventScript_BaobaDeclined
 	baobacheckmon 3
 	goto_if_eq VAR_RESULT, FALSE, SafarioneEntrance_EventScript_BaobaWrong
 	msgbox SafariZoneGate_SafariZoneEntrance_Text_BaobaMountainDone, MSGBOX_DEFAULT
@@ -140,7 +140,7 @@ SafariZoneGate_SafariZoneEntrance_EventScript_BaobaCave::
 	waitstate
 	lockall
 	copyvar VAR_0x800A, VAR_0x8004
-	goto_if_eq VAR_0x8004, PARTY_NOTHING_CHOSEN, SafariZoneGate_SafariZoneEntrance_EventScript_BaobaDeclined
+	goto_if_eq VAR_0x8004, PARTY_SLOT_CANCEL, SafariZoneGate_SafariZoneEntrance_EventScript_BaobaDeclined
 	baobacheckmon 4
 	goto_if_eq VAR_RESULT, FALSE, SafarioneEntrance_EventScript_BaobaWrong
 	msgbox SafariZoneGate_SafariZoneEntrance_Text_BaobaCaveDone, MSGBOX_DEFAULT
@@ -281,7 +281,7 @@ SafariZoneGate_SafariZoneEntrance_EventScript_TryEnterSafariZone::
 	hidemoneybox
 	applymovement OBJ_EVENT_ID_PLAYER, SafariZoneGate_SafariZoneEntrance_Movement_EnterSafariZone
 	waitmovement 0
-	special EnterSafariMode
+	safari_enter SAFARI_EVENT_JOHTO_HNS
 	setvar VAR_SAFARI_ZONE_STATE, 2
 	clearflag FLAG_GOOD_LUCK_SAFARI_ZONE
 	warp MAP_SAFARI_ZONE_ENTERANCE_HNS, 0

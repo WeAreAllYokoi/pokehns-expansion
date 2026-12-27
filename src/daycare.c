@@ -198,7 +198,7 @@ static void TransferEggMovesFromBoxmonToBoxmon(struct BoxPokemon *receiver, stru
     enum Species nonBabySpecies = SPECIES_NONE;
 
     // Two of the same species always share; any other pair needs the receiver to hold a Mirror Herb
-    if (GET_BASE_SPECIES_ID(receiverSpecies) != GET_BASE_SPECIES_ID(giverSpecies)
+    if (GetBaseSpecies(receiverSpecies) != GetBaseSpecies(giverSpecies)
      && (GetConfig(EGG_MOVE_TRANSFER) < GEN_9 || GetBoxMonData(receiver, MON_DATA_HELD_ITEM) != ITEM_MIRROR_HERB))
         return;
 
@@ -632,8 +632,9 @@ void TriggerPendingDaycareEgg(void)
 
 void InheritIVs(struct Pokemon *egg, struct DayCare *daycare)
 {
-    u32 i, iv, slot;
-    enum Stat powerStat;
+    u32 i, iv;
+    u32 slot = 0;
+    enum Stat powerStat = STAT_HP;
     u32 start = 0;
     u32 powerItemCount = 0;
     u8 selectedIvs[5] = {0};
@@ -711,7 +712,7 @@ static void InheritPokeball(struct Pokemon *egg, struct DayCare *daycare)
         enum Species species0 = GetBoxMonData(&daycare->mons[0].mon, MON_DATA_SPECIES);
         enum Species species1 = GetBoxMonData(&daycare->mons[1].mon, MON_DATA_SPECIES);
 
-        if (GET_BASE_SPECIES_ID(species0) == GET_BASE_SPECIES_ID(species1))
+        if (GetBaseSpecies(species0) == GetBaseSpecies(species1))
             ballSlot = RandomPercentage(RNG_DAYCARE_PICK_BALL_PARENT, 50);
         inheritBall = GetBoxMonData(&daycare->mons[ballSlot].mon, MON_DATA_POKEBALL);
     }
@@ -874,7 +875,7 @@ static void GiveMoveIfParentHeldItem(struct Pokemon *egg, struct BoxPokemon *fat
 
 static void BuildEggMoveset(struct Pokemon *egg, struct BoxPokemon *father, struct BoxPokemon *mother)
 {
-    enum Species eggSpecies = GetMonData(egg, MON_DATA_SPECIES); 
+    enum Species eggSpecies = GetMonData(egg, MON_DATA_SPECIES);
     enum Move fatherMoves[MAX_MON_MOVES];
     enum Move motherMoves[MAX_MON_MOVES];
 
@@ -980,7 +981,7 @@ static enum Species DetermineEggSpeciesAndParentSlots(struct DayCare *daycare, u
 
     if (hasMotherEverstone)
         eggSpecies = motherEggSpecies;
-    else if (fatherIsForeign && hasFatherEverstone && GET_BASE_SPECIES_ID(motherEggSpecies) == GET_BASE_SPECIES_ID(fatherEggSpecies))
+    else if (fatherIsForeign && hasFatherEverstone && GetBaseSpecies(motherEggSpecies) == GetBaseSpecies(fatherEggSpecies))
         eggSpecies = fatherEggSpecies;
     else if (motherIsForeign)
         eggSpecies = GetRegionalFormByRegion(motherEggSpecies, currentRegion);
@@ -1000,11 +1001,11 @@ static enum Species DetermineEggSpeciesAndParentSlots(struct DayCare *daycare, u
 
     if (eggSpecies == SPECIES_MANAPHY)
         eggSpecies = SPECIES_PHIONE;
-    else if (GET_BASE_SPECIES_ID(eggSpecies) == SPECIES_ROTOM)
+    else if (GetBaseSpecies(eggSpecies) == SPECIES_ROTOM)
         eggSpecies = SPECIES_ROTOM;
-    else if (GET_BASE_SPECIES_ID(eggSpecies) == SPECIES_SCATTERBUG)
+    else if (GetBaseSpecies(eggSpecies) == SPECIES_SCATTERBUG)
         eggSpecies = P_SCATTERBUG_LINE_FORM_BREED;
-    else if (GET_BASE_SPECIES_ID(eggSpecies) == SPECIES_FURFROU)
+    else if (GetBaseSpecies(eggSpecies) == SPECIES_FURFROU)
         eggSpecies = SPECIES_FURFROU;
     else if (eggSpecies == SPECIES_SINISTEA_ANTIQUE)
         eggSpecies = SPECIES_SINISTEA_PHONY;

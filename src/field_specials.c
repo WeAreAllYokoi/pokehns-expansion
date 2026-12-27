@@ -1511,7 +1511,7 @@ void GiveLeadMonEffortRibbon(void)
     ribbonSet = TRUE;
     leadMon = &gParties[B_TRAINER_PLAYER][GetLeadMonIndex()];
     SetMonData(leadMon, MON_DATA_EFFORT_RIBBON, &ribbonSet);
-    if (GetRibbonCount(leadMon) > NUM_CUTIES_RIBBONS)
+    if (GetMonData(leadMon, MON_DATA_RIBBON_COUNT) > NUM_CUTIES_RIBBONS)
         TryPutSpotTheCutiesOnAir(leadMon, MON_DATA_EFFORT_RIBBON);
 }
 
@@ -1650,13 +1650,11 @@ void SetRoute123Weather(void)
 
 u8 GetLeadMonIndex(void)
 {
-    u8 i;
-    u8 partyCount = CalculatePlayerPartyCount();
-    for (i = 0; i < partyCount; i++)
+    u32 partyCount = CalculatePlayerPartyCount();
+    for (enum PartySlot slot = 0; slot < partyCount; slot++)
     {
-        if (GetMonData(&gParties[B_TRAINER_PLAYER][i], MON_DATA_SPECIES_OR_EGG) != SPECIES_EGG
-         && GetMonData(&gParties[B_TRAINER_PLAYER][i], MON_DATA_SPECIES_OR_EGG) != SPECIES_NONE)
-            return i;
+        if (IsMonValidForBattle(&gParties[B_TRAINER_PLAYER][slot]))
+            return slot;
     }
     return 0;
 }
@@ -4610,7 +4608,7 @@ static void Task_LearnMove(u8 taskId)
 
 void CanTeachMoveBoxMon(void)
 {
-    if (gSpecialVar_0x8004 == PARTY_NOTHING_CHOSEN)
+    if (gSpecialVar_0x8004 == PARTY_SLOT_CANCEL)
     {
         // We want to wait one frame before using ScriptContext_Enable() or the game freezes
         CreateTask(UIEndTask, 1);
@@ -5973,7 +5971,7 @@ void GivePartyMonSkyRibbon(void)
         if (GetMonData(mon, MON_DATA_SPECIES, NULL) == SPECIES_NONE)
             continue;
         SetMonData(mon, MON_DATA_SKY_RIBBON, &ribbonSet);
-        if (GetRibbonCount(mon) > NUM_CUTIES_RIBBONS)
+        if (GetMonData(mon, MON_DATA_RIBBON_COUNT) > NUM_CUTIES_RIBBONS)
             TryPutSpotTheCutiesOnAir(mon, MON_DATA_SKY_RIBBON);
     }
 }
@@ -5997,7 +5995,7 @@ void GivePartyMonLandRibbon(void)
         if (GetMonData(mon, MON_DATA_SPECIES, NULL) == SPECIES_NONE)
             continue;
         SetMonData(mon, MON_DATA_LAND_RIBBON, &ribbonSet);
-        if (GetRibbonCount(mon) > NUM_CUTIES_RIBBONS)
+        if (GetMonData(mon, MON_DATA_RIBBON_COUNT) > NUM_CUTIES_RIBBONS)
             TryPutSpotTheCutiesOnAir(mon, MON_DATA_LAND_RIBBON);
     }
 }
@@ -6021,7 +6019,7 @@ void GivePartyMonMarineRibbon(void)
         if (GetMonData(mon, MON_DATA_SPECIES, NULL) == SPECIES_NONE)
             continue;
         SetMonData(mon, MON_DATA_MARINE_RIBBON, &ribbonSet);
-        if (GetRibbonCount(mon) > NUM_CUTIES_RIBBONS)
+        if (GetMonData(mon, MON_DATA_RIBBON_COUNT) > NUM_CUTIES_RIBBONS)
             TryPutSpotTheCutiesOnAir(mon, MON_DATA_MARINE_RIBBON);
     }
 }
@@ -6045,7 +6043,7 @@ void GivePartyMonChampionRibbon(void)
         if (GetMonData(mon, MON_DATA_SPECIES, NULL) == SPECIES_NONE)
             continue;
         SetMonData(mon, MON_DATA_CHAMPION_RIBBON, &ribbonSet);
-        if (GetRibbonCount(mon) > NUM_CUTIES_RIBBONS)
+        if (GetMonData(mon, MON_DATA_RIBBON_COUNT) > NUM_CUTIES_RIBBONS)
             TryPutSpotTheCutiesOnAir(mon, MON_DATA_CHAMPION_RIBBON);
     }
 }
@@ -6069,7 +6067,7 @@ void GivePartyMonEarthRibbon(void)
         if (GetMonData(mon, MON_DATA_SPECIES, NULL) == SPECIES_NONE)
             continue;
         SetMonData(mon, MON_DATA_EARTH_RIBBON, &ribbonSet);
-        if (GetRibbonCount(mon) > NUM_CUTIES_RIBBONS)
+        if (GetMonData(mon, MON_DATA_RIBBON_COUNT) > NUM_CUTIES_RIBBONS)
             TryPutSpotTheCutiesOnAir(mon, MON_DATA_EARTH_RIBBON);
     }
 }
@@ -6093,7 +6091,7 @@ void GivePartyMonWorldRibbon(void)
         if (GetMonData(mon, MON_DATA_SPECIES, NULL) == SPECIES_NONE)
             continue;
         SetMonData(mon, MON_DATA_WORLD_RIBBON, &ribbonSet);
-        if (GetRibbonCount(mon) > NUM_CUTIES_RIBBONS)
+        if (GetMonData(mon, MON_DATA_RIBBON_COUNT) > NUM_CUTIES_RIBBONS)
             TryPutSpotTheCutiesOnAir(mon, MON_DATA_WORLD_RIBBON);
     }
 }
@@ -6117,7 +6115,7 @@ void GivePartyMonArtistRibbon(void)
         if (GetMonData(mon, MON_DATA_SPECIES, NULL) == SPECIES_NONE)
             continue;
         SetMonData(mon, MON_DATA_ARTIST_RIBBON, &ribbonSet);
-        if (GetRibbonCount(mon) > NUM_CUTIES_RIBBONS)
+        if (GetMonData(mon, MON_DATA_RIBBON_COUNT) > NUM_CUTIES_RIBBONS)
             TryPutSpotTheCutiesOnAir(mon, MON_DATA_ARTIST_RIBBON);
     }
 }
@@ -6141,7 +6139,7 @@ void GivePartyMonNationalRibbon(void)
         if (GetMonData(mon, MON_DATA_SPECIES, NULL) == SPECIES_NONE)
             continue;
         SetMonData(mon, MON_DATA_NATIONAL_RIBBON, &ribbonSet);
-        if (GetRibbonCount(mon) > NUM_CUTIES_RIBBONS)
+        if (GetMonData(mon, MON_DATA_RIBBON_COUNT) > NUM_CUTIES_RIBBONS)
             TryPutSpotTheCutiesOnAir(mon, MON_DATA_NATIONAL_RIBBON);
     }
 }

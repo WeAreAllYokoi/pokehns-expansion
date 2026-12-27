@@ -23,7 +23,7 @@ FuchsiaCity_SafariZoneEntrance_EventScript_ExitSafari::
 	msgbox SafariZone_Text_WouldYouLikeToExit, MSGBOX_YESNO
 	goto_if_eq VAR_RESULT, FALSE, FuchsiaCity_SafariZoneEntrance_EventScript_ReenterSafari
 	clearflag FLAG_IN_KANTO_SAFARI_ZONE
-	special ExitSafariMode
+	safari_exitnowarp
 	setvar VAR_SAFARI_ZONE_STATE, 1
 	setflag FLAG_GOOD_LUCK_SAFARI_ZONE
 	msgbox SafariZone_South_Text_ExitEarlyThankYouForPlaying
@@ -130,7 +130,7 @@ FuchsiaCity_SafariZoneEntrance_EventScript_TryEnterSafariZone::
 	applymovement OBJ_EVENT_ID_PLAYER, FuchsiaCity_SafariZoneEntrance_Movement_EnterSafariZone
 	waitmovement 0
 	setflag FLAG_IN_KANTO_SAFARI_ZONE
-	special EnterSafariMode
+	safari_enter SAFARI_EVENT_KANTO_HNS
 	setvar VAR_SAFARI_ZONE_STATE, 2
 	clearflag FLAG_GOOD_LUCK_SAFARI_ZONE
 	warp MAP_FUCHSIA_CITY_SAFARI_ZONE_BEACH_HNS, 1

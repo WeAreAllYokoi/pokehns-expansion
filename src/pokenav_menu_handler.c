@@ -35,6 +35,7 @@ static void SetMenuInputHandler(struct Pokenav_Menu *);
 static const u8 sLastCursorPositions[] =
 {
     [POKENAV_MENU_TYPE_DEFAULT]           = 2,
+    [POKENAV_MENU_TYPE_UNLOCK_RIBBONS]    = 3,
     [POKENAV_MENU_TYPE_UNLOCK_MC]         = 3,
     [POKENAV_MENU_TYPE_UNLOCK_MC_RIBBONS] = 4,
 #if IS_HNS
@@ -54,6 +55,13 @@ static const u8 sMenuItems[][MAX_POKENAV_MENUITEMS] =
         POKENAV_MENUITEM_MAP,
         POKENAV_MENUITEM_CONDITION,
         [2 ... MAX_POKENAV_MENUITEMS - 1] = POKENAV_MENUITEM_SWITCH_OFF
+    },
+    [POKENAV_MENU_TYPE_UNLOCK_RIBBONS] =
+    {
+        POKENAV_MENUITEM_MAP,
+        POKENAV_MENUITEM_CONDITION,
+        POKENAV_MENUITEM_RIBBONS,
+        [3 ... MAX_POKENAV_MENUITEMS - 1] = POKENAV_MENUITEM_SWITCH_OFF
     },
     [POKENAV_MENU_TYPE_UNLOCK_MC] =
     {
@@ -143,6 +151,10 @@ static u8 GetPokenavMainMenuType(void)
 
         if (FlagGet(FLAG_SYS_RIBBON_GET))
             menuType = POKENAV_MENU_TYPE_UNLOCK_MC_RIBBONS;
+    }
+    else if (FlagGet(FLAG_SYS_RIBBON_GET))
+    {
+        menuType = POKENAV_MENU_TYPE_UNLOCK_RIBBONS;
     }
 
 #if IS_HNS
@@ -257,7 +269,8 @@ static void SetMenuInputHandler(struct Pokenav_Menu *menu)
     {
     case POKENAV_MENU_TYPE_DEFAULT:
         SetPokenavMode(POKENAV_MODE_NORMAL);
-        // fallthrough
+        [[fallthrough]];
+    case POKENAV_MENU_TYPE_UNLOCK_RIBBONS:
     case POKENAV_MENU_TYPE_UNLOCK_MC:
     case POKENAV_MENU_TYPE_UNLOCK_MC_RIBBONS:
 #if IS_HNS

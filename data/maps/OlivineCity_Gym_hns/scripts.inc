@@ -349,7 +349,7 @@ OlivineCity_Gym_EventScript_Jasmine_Trade::
 	goto_if_eq VAR_RESULT, NO, OlivineCity_Gym_EventScript_JasmineDeclineTrade
 	chooseboxmon SELECT_PC_MON_TRADE
 	waitstate
-	goto_if_eq VAR_0x8004, PARTY_NOTHING_CHOSEN, OlivineCity_Gym_EventScript_JasmineDeclineTrade
+	goto_if_eq VAR_0x8004, PARTY_SLOT_CANCEL, OlivineCity_Gym_EventScript_JasmineDeclineTrade
 	special CreateInGameTradePokemon
 	special DoInGameTradeScene
 	waitstate

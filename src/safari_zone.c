@@ -1,124 +1,152 @@
 #include "global.h"
-#include "battle.h"
 #include "event_data.h"
 #include "field_player_avatar.h"
 #include "item.h"
-#include "overworld.h"
 #include "main.h"
+#include "malloc.h"
+#include "overworld.h"
 #include "pokeblock.h"
+#include "random.h"
 #include "safari_zone.h"
 #include "script.h"
+#include "strings.h"
 #include "string_util.h"
 #include "tv.h"
 #include "constants/game_stat.h"
 #include "constants/items.h"
+#include "constants/map_groups.h"
 #include "field_screen_effect.h"
 
-struct PokeblockFeeder
+struct SafariData
 {
-    /*0x00*/ s16 x;
-    /*0x02*/ s16 y;
-    /*0x04*/ s8 mapNum;
-    //u8 padding;
-    /*0x06*/ u16 stepCounter;
-    /*0x08*/ struct Pokeblock pokeblock;
+    u8 startingBalls; // UI only supports up to 99 max balls
+    enum SafariActions actions:6;
+    u8 noEscape:1; // prevents the player from using Escape Rope or field moves like Dig/Teleport/Fly to exit the safari
+    u8 exitWarpOnWhiteout:1; // if the players whiteouts, return them to the exit warp instead of the last pokecenter
+    u16 padding;
+    u16 startingSteps;
+    u16 catchMultiplier; // value will be divided by 100 so 150 is a 1.5 multiplier
+    struct WarpData exitWarp;
 };
 
-#define NUM_POKEBLOCK_FEEDERS 10
+#include "data/safaris.h"
+
+#define POKEFEEDER_STEP_DURATION 300 // How many steps do pokefeeder stay active
 
 // Manhattan distance, in tiles, that a Pokeblock feeder lures wild Pokemon from.
-// Set to POKEBLOCK_FEEDER_RANGE_WHOLE_MAP for the feeder to cover its entire map.
-#define POKEBLOCK_FEEDER_RANGE_WHOLE_MAP -1
-#define POKEBLOCK_FEEDER_RANGE POKEBLOCK_FEEDER_RANGE_WHOLE_MAP
+// Set to POKEFEEDER_RANGE_WHOLE_MAP for the feeder to cover its entire map.
+#define POKEFEEDER_RANGE_WHOLE_MAP -1
+#define POKEFEEDER_RANGE POKEFEEDER_RANGE_WHOLE_MAP
 
-// How many steps a Pokeblock lasts once placed on a feeder. For reference, a full
-// Safari Game is 500 steps (600 on the FRLG build). Max 65535.
-#define POKEBLOCK_FEEDER_STEPS 300
+#if OW_ALLOW_SAFARI_SAVING
 
-extern const u8 SafariZone_EventScript_TimesUp[];
-extern const u8 SafariZone_EventScript_RetirePrompt[];
-extern const u8 SafariZone_EventScript_OutOfBallsMidBattle[];
-extern const u8 SafariZone_EventScript_OutOfBalls[];
-extern const u8 SafariZone_EventScript_PokeblockGone[];
+#define sActiveSafari           gSaveBlock3Ptr->activeSafari
+#define sNumSafariBalls         gSaveBlock3Ptr->numSafariBalls
+#define sSafariZoneCaughtMons   gSaveBlock3Ptr->safariZoneCaughtMons
+#define sSafariZonePkblkUses    gSaveBlock3Ptr->safariZonePkblkUses
+#define sSafariZoneStepCounter  gSaveBlock3Ptr->safariZoneStepCounter
+#define sPokeblockFeeders       gSaveBlock3Ptr->pokeblockFeeders
 
-EWRAM_DATA u8 gNumSafariBalls = 0;
-EWRAM_DATA u16 gSafariZoneStepCounter = 0;
+#else
+
+EWRAM_DATA static enum SafariEvents sActiveSafari = 0;
+EWRAM_DATA static u8 sNumSafariBalls = 0;
 EWRAM_DATA static u8 sSafariZoneCaughtMons = 0;
 EWRAM_DATA static u8 sSafariZonePkblkUses = 0;
+EWRAM_DATA static u16 sSafariZoneStepCounter = 0;
+#if !OW_DISABLE_POKEFEEDERS
 EWRAM_DATA static struct PokeblockFeeder sPokeblockFeeders[NUM_POKEBLOCK_FEEDERS] = {0};
+#endif // !OW_DISABLE_POKEFEEDERS
+
+#endif // OW_ALLOW_SAFARI_SAVING
 
 static void ClearAllPokeblockFeeders(void);
-static bool8 DecrementFeederStepCounters(void);
+static bool32 DecrementFeederStepCounters(void);
 
 bool32 GetSafariZoneFlag(void)
 {
-    return FlagGet(FLAG_SYS_SAFARI_MODE);
-}
-
-void SetSafariZoneFlag(void)
-{
-    FlagSet(FLAG_SYS_SAFARI_MODE);
+    return sActiveSafari != SAFARI_EVENT_NONE;
 }
 
 void ResetSafariZoneFlag(void)
 {
-    FlagClear(FLAG_SYS_SAFARI_MODE);
+    sActiveSafari = SAFARI_EVENT_NONE;
 }
 
-void EnterSafariMode(void)
+void EnterSafariMode(enum SafariEvents safariId)
 {
+    assertf(!GetSafariZoneFlag(), "Game is already in a safari")
+    {
+        return;
+    }
+    assertf(SAFARI_EVENT_NONE < safariId && safariId < SAFARI_EVENT_COUNT , "Trying to enter undefined safari zone %d", safariId)
+    {
+        return;
+    }
     // Multi-catching is allowed via IsNuzlockeCaptureSuspended(); FLAG_START_NUZLOCKE
     // must stay set so deaths, revive blocking and the PC rules keep applying.
     IncrementGameStat(GAME_STAT_ENTERED_SAFARI_ZONE);
-    SetSafariZoneFlag();
-    ClearAllPokeblockFeeders();
-    gNumSafariBalls = 30;
-#if IS_HNS
-    AddBagItem(ITEM_SAFARI_BALL, 30);
-#endif
-    if (IS_FRLG)
-        gSafariZoneStepCounter = SAFARI_ZONE_STEPS_FRLG;
-    else if (IS_HNS)
-        gSafariZoneStepCounter = SAFARI_ZONE_STEPS_HNS;
-    else
-        gSafariZoneStepCounter = SAFARI_ZONE_STEPS;
+    VarSet(VAR_SAFARI_WARP_STATE, SAFARI_WARP_ENTERING);
+    sActiveSafari = safariId;
+    sNumSafariBalls = sSafariZones[safariId].startingBalls;
+    assertf(sNumSafariBalls < 100, "\nStarting Safari Ball count set to %d\n"
+                                    "UI was not designed to support 3 digit values for safari ball count",
+                                    sNumSafariBalls);
+    sSafariZoneStepCounter = sSafariZones[safariId].startingSteps;
     sSafariZoneCaughtMons = 0;
     sSafariZonePkblkUses = 0;
+    ClearAllPokeblockFeeders();
+    // The Safari Balls are thrown from the Bag
+    if (sSafariZones[safariId].actions == SAFARI_ACTIONS_HNS)
+        AddBagItem(ITEM_SAFARI_BALL, sNumSafariBalls);
+}
+
+void SetSafariExitWarp(void)
+{
+    SetWarpDestinationFromWarpData(sSafariZones[sActiveSafari].exitWarp);
 }
 
 void ExitSafariMode(void)
 {
     TryPutSafariFanClubOnAir(sSafariZoneCaughtMons, sSafariZonePkblkUses);
-    ResetSafariZoneFlag();
-    ClearAllPokeblockFeeders();
-#if IS_HNS
+    SetSafariExitWarp();
+    // Flying out has already ended the Safari by now, so don't ask which one is active
+    if (IS_HNS)
     {
-        u16 remaining = CountTotalItemQuantityInBag(ITEM_SAFARI_BALL);
+        u32 remaining = CountTotalItemQuantityInBag(ITEM_SAFARI_BALL);
         if (remaining > 0)
             RemoveBagItem(ITEM_SAFARI_BALL, remaining);
     }
-#endif
-    gNumSafariBalls = 0;
-    gSafariZoneStepCounter = 0;
+    ResetSafariZoneFlag();
+    ClearAllPokeblockFeeders();
+    sNumSafariBalls = 0;
+    sSafariZoneStepCounter = 0;
+}
+
+bool32 ShouldRetireFromSafariOnWhiteout(void)
+{
+    return sSafariZones[sActiveSafari].exitWarpOnWhiteout;
+}
+
+bool32 CannotEscapeSafari(void)
+{
+    return sSafariZones[sActiveSafari].noEscape;
 }
 
 bool8 SafariZoneTakeStep(void)
 {
-    bool8 pokeblockRanOut;
-
     if (GetSafariZoneFlag() == FALSE)
     {
         return FALSE;
     }
 
-    pokeblockRanOut = DecrementFeederStepCounters();
-    gSafariZoneStepCounter--;
-    if (gSafariZoneStepCounter == 0)
+    bool32 pokeblockRanOut = DecrementFeederStepCounters();
+    if (--sSafariZoneStepCounter == 0)
     {
         ScriptContext_SetupScript(SafariZone_EventScript_TimesUp);
         return TRUE;
     }
-    if (pokeblockRanOut == TRUE)
+    if (pokeblockRanOut)
     {
         ScriptContext_SetupScript(SafariZone_EventScript_PokeblockGone);
         return TRUE;
@@ -131,29 +159,14 @@ void SafariZoneRetirePrompt(void)
     ScriptContext_SetupScript(SafariZone_EventScript_RetirePrompt);
 }
 
-void CB2_EndSafariBattle(void)
-{
-    sSafariZonePkblkUses += gBattleResults.pokeblockThrows;
-    if (gBattleOutcome == B_OUTCOME_CAUGHT)
-        sSafariZoneCaughtMons++;
-    if (gNumSafariBalls != 0)
-    {
-        SetMainCallback2(CB2_ReturnToField);
-    }
-    else if (gBattleOutcome == B_OUTCOME_NO_SAFARI_BALLS)
-    {
-        RunScriptImmediately(SafariZone_EventScript_OutOfBallsMidBattle);
-        WarpIntoMap();
-        gFieldCallback = FieldCB_ReturnToFieldNoScriptCheckMusic;
-        SetMainCallback2(CB2_LoadMap);
-    }
-    else if (gBattleOutcome == B_OUTCOME_CAUGHT)
-    {
-        ScriptContext_SetupScript(SafariZone_EventScript_OutOfBalls);
-        ScriptContext_Stop();
-        SetMainCallback2(CB2_ReturnToFieldContinueScriptPlayMapMusic);
-    }
-}
+#if OW_DISABLE_POKEFEEDERS
+void GetPokeblockFeederInFront(void) {gSpecialVar_Result = -1;}
+void GetPokeblockFeederWithinRange(void) {gSpecialVar_Result = -1;}
+void SafariZoneActivatePokeblockFeeder(u8 pkblId) {}
+static void ClearAllPokeblockFeeders(void) {}
+static bool32 DecrementFeederStepCounters(void) {return FALSE;}
+struct Pokeblock *SafariZoneGetActivePokeblock(void) {return NULL;}
+#else
 
 static void ClearPokeblockFeeder(u8 index)
 {
@@ -179,6 +192,7 @@ void GetPokeblockFeederInFront(void)
             continue;
 
         if (gSaveBlock1Ptr->location.mapNum == sPokeblockFeeders[i].mapNum
+         && gSaveBlock1Ptr->location.mapGroup == sPokeblockFeeders[i].mapGroup
          && sPokeblockFeeders[i].x == x
          && sPokeblockFeeders[i].y == y)
         {
@@ -200,20 +214,19 @@ void GetPokeblockFeederWithinRange(void)
 
     for (i = 0; i < NUM_POKEBLOCK_FEEDERS; i++)
     {
-        s16 dx, dy;
-
         // An unused feeder slot is all zeroes, so skip it before comparing the map.
         if (sPokeblockFeeders[i].stepCounter == 0)
             continue;
 
-        if (gSaveBlock1Ptr->location.mapNum != sPokeblockFeeders[i].mapNum)
+        if (gSaveBlock1Ptr->location.mapNum != sPokeblockFeeders[i].mapNum
+         || gSaveBlock1Ptr->location.mapGroup != sPokeblockFeeders[i].mapGroup)
             continue;
 
         // Distance from the Pokeblock feeder. Measured from the player's own coords each
         // time, so that a second feeder on the same map is still compared correctly.
-        dx = abs(x - sPokeblockFeeders[i].x);
-        dy = abs(y - sPokeblockFeeders[i].y);
-        if (POKEBLOCK_FEEDER_RANGE != POKEBLOCK_FEEDER_RANGE_WHOLE_MAP && (dx + dy) > POKEBLOCK_FEEDER_RANGE)
+        s16 dx = abs(x - sPokeblockFeeders[i].x);
+        s16 dy = abs(y - sPokeblockFeeders[i].y);
+        if (POKEFEEDER_RANGE != POKEFEEDER_RANGE_WHOLE_MAP && (dx + dy) > POKEFEEDER_RANGE)
             continue;
 
         gSpecialVar_Result = i;
@@ -221,17 +234,6 @@ void GetPokeblockFeederWithinRange(void)
     }
 
     gSpecialVar_Result = -1;
-}
-
-// unused
-struct Pokeblock *SafariZoneGetPokeblockInFront(void)
-{
-    GetPokeblockFeederInFront();
-
-    if (gSpecialVar_Result == 0xFFFF)
-        return NULL;
-    else
-        return &sPokeblockFeeders[gSpecialVar_Result].pokeblock;
 }
 
 struct Pokeblock *SafariZoneGetActivePokeblock(void)
@@ -259,22 +261,24 @@ void SafariZoneActivatePokeblockFeeder(u8 pkblId)
             // Initialize Pokeblock feeder
             GetXYCoordsOneStepInFrontOfPlayer(&x, &y);
             sPokeblockFeeders[i].mapNum = gSaveBlock1Ptr->location.mapNum;
+            sPokeblockFeeders[i].mapGroup = gSaveBlock1Ptr->location.mapGroup;
             sPokeblockFeeders[i].pokeblock = gSaveBlock1Ptr->pokeblocks[pkblId];
-            sPokeblockFeeders[i].stepCounter = POKEBLOCK_FEEDER_STEPS;
+            sPokeblockFeeders[i].stepCounter = POKEFEEDER_STEP_DURATION;
             sPokeblockFeeders[i].x = x;
             sPokeblockFeeders[i].y = y;
-            break;
+            return;
         }
     }
+    errorf("Could not find a free pokefeeder to activate");
 }
 
 // Returns TRUE if a feeder on the map the player is currently on ran out this step,
 // so that the caller can show a message. Feeders that run out on another map expire
 // silently, since the player has no way of seeing them.
-static bool8 DecrementFeederStepCounters(void)
+static bool32 DecrementFeederStepCounters(void)
 {
     u8 i;
-    bool8 expiredHere = FALSE;
+    bool32 expiredHere = FALSE;
 
     for (i = 0; i < NUM_POKEBLOCK_FEEDERS; i++)
     {
@@ -283,7 +287,8 @@ static bool8 DecrementFeederStepCounters(void)
             sPokeblockFeeders[i].stepCounter--;
             if (sPokeblockFeeders[i].stepCounter == 0)
             {
-                if (gSaveBlock1Ptr->location.mapNum == sPokeblockFeeders[i].mapNum)
+                if (gSaveBlock1Ptr->location.mapNum == sPokeblockFeeders[i].mapNum
+                 && gSaveBlock1Ptr->location.mapGroup == sPokeblockFeeders[i].mapGroup)
                 {
                     // Copy the name out before the feeder is wiped, for the message.
                     StringCopy(gStringVar1, gPokeblockNames[sPokeblockFeeders[i].pokeblock.color]);
@@ -295,4 +300,120 @@ static bool8 DecrementFeederStepCounters(void)
     }
 
     return expiredHere;
+}
+#endif
+
+u32 GetPokeblockFeederNature(void)
+{
+    u8 natures[NUM_NATURES];
+    struct Pokeblock *safariPokeblock;
+    if (!RandomPercentage(RNG_POKEBLOCK_FEEDER_FORCE_NATURE, OW_POKEFEEDER_FORCE_NATURE_CHANCE))
+        return NUM_NATURES;
+
+    safariPokeblock = SafariZoneGetActivePokeblock();
+    if (safariPokeblock == NULL)
+        return NUM_NATURES;
+
+    // The following code is lifted directly from pret and should not be modified by Expansion maintainers
+    // The code is a bad shuffle implementation resulting in quirky but well documented nature distribution
+    // and the senate wanted to preserve the vanilla behavior of pokeblock feeders
+    // Expansion users are free to modify this code to suit their hack
+    // start pret code
+    for (u32 i = 0; i < NUM_NATURES; i++)
+        natures[i] = i;
+    if (IS_HNS)
+    {
+        Shuffle(natures, NUM_NATURES, sizeof(natures[0])); // every nature is equally likely
+    }
+    else
+    {
+        for (u32 i = 0; i < NUM_NATURES - 1; i++)
+        {
+            for (u32 j = i + 1; j < NUM_NATURES; j++)
+            {
+                if (Random() & 1)
+                {
+                    u8 temp;
+                    SWAP(natures[i], natures[j], temp);
+                }
+            }
+        }
+    }
+    for (u32 i = 0; i < NUM_NATURES; i++)
+    {
+        if (PokeblockGetGain(natures[i], safariPokeblock) > 0)
+            return natures[i];
+    }
+    // end pret code
+    return NUM_NATURES;
+}
+
+void PrepareStartMenuSafariString()
+{
+    if (GetSafariActions() == SAFARI_ACTIONS_HNS)
+    {
+        ConvertIntToDecimalStringN(gStringVar1, sNumSafariBalls, STR_CONV_MODE_RIGHT_ALIGN, 2);
+        StringExpandPlaceholders(gStringVar4, gText_SafariBallStock);
+        return;
+    }
+
+    ConvertIntToDecimalStringN(gStringVar1, sSafariZoneStepCounter, STR_CONV_MODE_RIGHT_ALIGN, 3);
+    ConvertIntToDecimalStringN(gStringVar2, sSafariZones[sActiveSafari].startingSteps, STR_CONV_MODE_RIGHT_ALIGN, 3);
+    ConvertIntToDecimalStringN(gStringVar3, sNumSafariBalls, STR_CONV_MODE_RIGHT_ALIGN, 2);
+    StringExpandPlaceholders(gStringVar4, gText_MenuSafariStats);
+}
+
+bool32 IsSafariEnding(void)
+{
+    if (!GetSafariZoneFlag())
+        return FALSE;
+    if (sNumSafariBalls > 0)
+        return FALSE;
+    return TRUE;
+}
+
+bool32 DoesSafariUsePlayerPokemon(void)
+{
+    switch (sSafariZones[sActiveSafari].actions)
+    {
+    case SAFARI_ACTIONS_RSE:
+    case SAFARI_ACTIONS_FRLG:
+    case SAFARI_ACTIONS_HNS:
+        return FALSE;
+    default:
+        return TRUE;
+    }
+}
+
+u32 GetSafariZoneBallMultiplier(void)
+{
+    return sSafariZones[sActiveSafari].catchMultiplier;
+}
+
+u32 GetSafariBallCount(void)
+{
+    return sNumSafariBalls;
+}
+
+void DecrementSafariBalls(void)
+{
+    sNumSafariBalls--;
+}
+
+enum SafariActions GetSafariActions(void)
+{
+    return sSafariZones[sActiveSafari].actions;
+}
+
+void IncrementSafariValuesPostBattle(u32 pokeblocksUsed, bool32 wasMonCaught)
+{
+    sSafariZonePkblkUses += pokeblocksUsed;
+    if (wasMonCaught)
+        sSafariZoneCaughtMons++;
+}
+
+bool8 ScrCmd_getactivesafari(struct ScriptContext * ctx)
+{
+    gSpecialVar_Result = sActiveSafari;
+    return FALSE;
 }

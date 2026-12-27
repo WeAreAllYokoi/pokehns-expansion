@@ -266,7 +266,7 @@ static u8 ProcessCommands(struct MusicPlayerInfo *info, struct GBSTrack *track)
                 {
                     break;
                 }
-                // fallthrough
+                [[fallthrough]];
             case SetEnvelope:
             {
                 u8 velocityEnvelope = *track->nextInstruction++;

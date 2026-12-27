@@ -31,7 +31,7 @@ LakeOfRage_House2_EventScript_FisherAfterRockets::
 	lock
 	showmoneybox 0, 0
 	copyvar VAR_0x800A, VAR_0x8004
-	goto_if_eq VAR_0x8004, PARTY_NOTHING_CHOSEN, LakeOfRage_House2_EventScript_FisherNoMoneyBox
+	goto_if_eq VAR_0x8004, PARTY_SLOT_CANCEL, LakeOfRage_House2_EventScript_FisherNoMoneyBox
 	removegenericmon SPECIES_MAGIKARP
 	goto_if_eq VAR_RESULT, FALSE, LakeOfRage_House2_EventScript_FisherNotMagikarp
 	goto_if_eq VAR_RESULT, MON_SATISFACTORY, LakeOfRage_House2_EventScript_FisherSatisfied
@@ -79,7 +79,7 @@ LakeOfRage_House2_EventScript_FisherAnotherMagikarp::
 	lock
 	showmoneybox 0, 0
 	copyvar VAR_0x800A, VAR_0x8004
-	goto_if_eq VAR_0x8004, PARTY_NOTHING_CHOSEN, LakeOfRage_House2_EventScript_FisherNoMoneyBox
+	goto_if_eq VAR_0x8004, PARTY_SLOT_CANCEL, LakeOfRage_House2_EventScript_FisherNoMoneyBox
 	removegenericmon SPECIES_MAGIKARP
 	goto_if_eq VAR_RESULT, FALSE, LakeOfRage_House2_EventScript_FisherNotMagikarp
 	goto_if_eq VAR_RESULT, MON_SATISFACTORY, LakeOfRage_House2_EventScript_FisherSatisfied

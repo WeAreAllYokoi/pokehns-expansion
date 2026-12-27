@@ -50,8 +50,8 @@ GoldenrodCity_NameRatersHouse_EventScript_ChooseMonToRate::
 	special ChoosePartyMon
 	waitstate
 	lock
-	goto_if_ne VAR_0x8004, PARTY_NOTHING_CHOSEN, GoldenrodCity_NameRatersHouse_EventScript_RateMonNickname
-	goto_if_eq VAR_0x8004, PARTY_NOTHING_CHOSEN, GoldenrodCity_NameRatersHouse_EventScript_DeclineNameRate
+	goto_if_ne VAR_0x8004, PARTY_SLOT_CANCEL, GoldenrodCity_NameRatersHouse_EventScript_RateMonNickname
+	goto_if_eq VAR_0x8004, PARTY_SLOT_CANCEL, GoldenrodCity_NameRatersHouse_EventScript_DeclineNameRate
 	end
 
 GoldenrodCity_NameRatersHouse_EventScript_DeclineNameRate::

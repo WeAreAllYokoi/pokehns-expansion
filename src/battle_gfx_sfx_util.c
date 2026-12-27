@@ -60,6 +60,8 @@ static struct CompressedSpriteSheet GetSinglesOpponentHealthbox(void)
 {
     if (UseGen4BattleUI())
         return (struct CompressedSpriteSheet){ gHealthboxSinglesOpponentGfxGen4, 0x1000, TAG_HEALTHBOX_OPPONENT1_TILE };
+    else if (B_HP_PERCENTAGE_DISPLAY)
+        return (struct CompressedSpriteSheet){ gHealthboxSinglesOpponentLargeGfx, 0x1000, TAG_HEALTHBOX_OPPONENT1_TILE };
     else
         return (struct CompressedSpriteSheet){ gHealthboxSinglesOpponentGfxGen3, 0x1000, TAG_HEALTHBOX_OPPONENT1_TILE };
 }
@@ -349,7 +351,7 @@ u16 ChooseMoveAndTargetInBattlePalace(enum BattlerId battler)
         }
     }
 
-    enum MoveTarget moveTarget = GetBattlerMoveTargetType(battler, moveInfo->moves[chosenMoveIndex]);
+    enum MoveTarget moveTarget = GetBattlerMoveSelectionTargetType(battler, moveInfo->moves[chosenMoveIndex]);
 
     if (moveTarget == TARGET_USER || moveTarget == TARGET_USER_OR_ALLY || moveTarget == TARGET_USER_AND_ALLY)
         chosenMoveIndex |= (battler << 8);
@@ -372,7 +374,7 @@ u16 ChooseMoveAndTargetInBattlePalace(enum BattlerId battler)
 
 static u8 GetBattlePalaceMoveGroup(enum BattlerId battler, enum Move move)
 {
-    switch (GetBattlerMoveTargetType(battler, move))
+    switch (GetBattlerMoveSelectionTargetType(battler, move))
     {
     case TARGET_SELECTED:
     case TARGET_USER_AND_ALLY:
@@ -669,7 +671,9 @@ bool8 IsBattleSEPlaying(enum BattlerId battler)
 
 void BattleLoadMonSpriteGfx(struct Pokemon *mon, enum BattlerId battler)
 {
-    u32 personalityValue, isShiny, species, paletteOffset;
+    u32 personalityValue, paletteOffset;
+    bool32 isShiny;
+    enum Species species;
     enum BattlerPosition position;
     const u16 *paletteData;
     struct Pokemon *illusionMon = GetIllusionMonPtr(battler);
@@ -754,129 +758,88 @@ void FreeTrainerFrontPicPalette(enum TrainerPicID trainerPicId)
     FreeSpritePaletteByTag(GetTrainerPicTag(trainerPicId, TRUE));
 }
 
-// Unused.
-void BattleLoadAllHealthBoxesGfxAtOnce(void)
+bool8 BattleLoadAllHealthBoxesGfx(u8 state)
 {
-    u8 numberOfBattlers = 0;
-    u8 i;
-    struct SpritePalette palettes[2];
-    struct CompressedSpriteSheet sheet;
-
-    GetHealthBoxHealthBarPalettes(palettes);
-    LoadSpritePalette(&palettes[0]);
-    LoadSpritePalette(&palettes[1]);
-    if (!IsDoubleBattle())
+    if (state == 1)
     {
-        sheet = GetSinglesPlayerHealthbox();
-        LoadCompressedSpriteSheet(&sheet);
-        sheet = GetSinglesOpponentHealthbox();
-        LoadCompressedSpriteSheet(&sheet);
-        numberOfBattlers = 2;
+        struct SpritePalette palettes[2];
+
+        GetHealthBoxHealthBarPalettes(palettes);
+        LoadSpritePalette(&palettes[0]);
+        LoadSpritePalette(&palettes[1]);
+        CategoryIcons_LoadSpritesGfx();
+    }
+
+    if (state < 2)
+    {
+        return FALSE;
+    }
+
+    struct CompressedSpriteSheet sheet;
+    struct CompressedSpriteSheet doublesSheets[2];
+
+    if (IsDoubleBattle())
+    {
+        switch (state)
+        {
+        case 2:
+            if (GetBattlerCoordsIndex(GetBattlerAtPosition(B_POSITION_PLAYER_LEFT)) == BATTLE_COORDS_SINGLES)
+            {
+                sheet = GetSinglesPlayerHealthbox();
+            }
+            else
+            {
+                GetDoublesPlayerHealthbox(doublesSheets);
+                sheet = doublesSheets[0];
+            }
+            break;
+        case 3:
+            GetDoublesPlayerHealthbox(doublesSheets);
+            sheet = doublesSheets[1];
+            break;
+        case 4:
+            if (GetBattlerCoordsIndex(GetBattlerAtPosition(B_POSITION_OPPONENT_LEFT)) == BATTLE_COORDS_SINGLES)
+            {
+                sheet = GetSinglesOpponentHealthbox();
+            }
+            else
+            {
+                GetDoublesOpponentHealthbox(doublesSheets);
+                sheet = doublesSheets[0];
+            }
+            break;
+        case 5:
+            GetDoublesOpponentHealthbox(doublesSheets);
+            sheet = doublesSheets[1];
+            break;
+        case 6 ... 9:
+            sheet = sSpriteSheets_HealthBar[GetBattlerPosition((enum BattlerId)(state - 6))];
+            break;
+        default:
+            return TRUE;
+        }
     }
     else
     {
-        struct CompressedSpriteSheet doublesSheets[2];
-        GetDoublesPlayerHealthbox(doublesSheets);
-        LoadCompressedSpriteSheet(&doublesSheets[0]);
-        LoadCompressedSpriteSheet(&doublesSheets[1]);
-        GetDoublesOpponentHealthbox(doublesSheets);
-        LoadCompressedSpriteSheet(&doublesSheets[0]);
-        LoadCompressedSpriteSheet(&doublesSheets[1]);
-        numberOfBattlers = MAX_BATTLERS_COUNT;
-    }
-    for (i = 0; i < numberOfBattlers; i++)
-        LoadCompressedSpriteSheet(&sSpriteSheets_HealthBar[GetBattlerPosition(i)]);
-}
-
-bool8 BattleLoadAllHealthBoxesGfx(u8 state)
-{
-    bool8 retVal = FALSE;
-    struct CompressedSpriteSheet sheet;
-    struct CompressedSpriteSheet doublesSheets[2];
-    struct SpritePalette palettes[2];
-
-    if (state != 0)
-    {
-        if (state == 1)
+        switch (state)
         {
-            GetHealthBoxHealthBarPalettes(palettes);
-            LoadSpritePalette(&palettes[0]);
-            LoadSpritePalette(&palettes[1]);
-            CategoryIcons_LoadSpritesGfx();
-        }
-        else if (!IsDoubleBattle())
-        {
-            if (state == 2)
-            {
-                if (gBattleTypeFlags & BATTLE_TYPE_SAFARI)
-                    sheet = GetSafariHealthbox();
-                else
-                    sheet = GetSinglesPlayerHealthbox();
-                LoadCompressedSpriteSheet(&sheet);
-            }
-            else if (state == 3)
-            {
-                sheet = GetSinglesOpponentHealthbox();
-                LoadCompressedSpriteSheet(&sheet);
-            }
-            else if (state == 4)
-            {
-                LoadCompressedSpriteSheet(&sSpriteSheets_HealthBar[GetBattlerPosition(B_BATTLER_0)]);
-            }
-            else if (state == 5)
-            {
-                LoadCompressedSpriteSheet(&sSpriteSheets_HealthBar[GetBattlerPosition(B_BATTLER_1)]);
-            }
-            else
-            {
-                retVal = TRUE;
-            }
-        }
-        else
-        {
-            if (state == 2)
-            {
-                switch (GetBattlerCoordsIndex(GetBattlerAtPosition(B_POSITION_PLAYER_LEFT)))
-                {
-                default:
-                    GetDoublesPlayerHealthbox(doublesSheets);
-                    LoadCompressedSpriteSheet(&doublesSheets[0]);
-                    break;
-                case BATTLE_COORDS_SINGLES:
-                    sheet = GetSinglesPlayerHealthbox();
-                    LoadCompressedSpriteSheet(&sheet);
-                    break;
-                }
-            }
-            else if (state == 3)
-            {
-                GetDoublesPlayerHealthbox(doublesSheets);
-                LoadCompressedSpriteSheet(&doublesSheets[1]);
-            }
-            else if (state == 4)
-            {
-                GetDoublesOpponentHealthbox(doublesSheets);
-                LoadCompressedSpriteSheet(&doublesSheets[0]);
-            }
-            else if (state == 5)
-            {
-                GetDoublesOpponentHealthbox(doublesSheets);
-                LoadCompressedSpriteSheet(&doublesSheets[1]);
-            }
-            else if (state == 6)
-                LoadCompressedSpriteSheet(&sSpriteSheets_HealthBar[GetBattlerPosition(B_BATTLER_0)]);
-            else if (state == 7)
-                LoadCompressedSpriteSheet(&sSpriteSheets_HealthBar[GetBattlerPosition(B_BATTLER_1)]);
-            else if (state == 8)
-                LoadCompressedSpriteSheet(&sSpriteSheets_HealthBar[GetBattlerPosition(B_BATTLER_2)]);
-            else if (state == 9)
-                LoadCompressedSpriteSheet(&sSpriteSheets_HealthBar[GetBattlerPosition(B_BATTLER_3)]);
-            else
-                retVal = TRUE;
+        case 2:
+            sheet = (gBattleTypeFlags & BATTLE_TYPE_SAFARI) ? GetSafariHealthbox() : GetSinglesPlayerHealthbox();
+            break;
+        case 3:
+            sheet = GetSinglesOpponentHealthbox();
+            break;
+        case 4:
+        case 5:
+            sheet = sSpriteSheets_HealthBar[GetBattlerPosition((enum BattlerId)(state - 4))];
+            break;
+        default:
+            return TRUE;
         }
     }
 
-    return retVal;
+    LoadCompressedSpriteSheet(&sheet);
+    return FALSE;
 }
 
 void LoadBattleBarGfx(u8 unused)
@@ -981,7 +944,8 @@ void CopyBattleSpriteInvisibility(enum BattlerId battler)
 
 void HandleSpeciesGfxDataChange(enum BattlerId battlerAtk, enum BattlerId battlerDef, u8 changeType)
 {
-    u32 personalityValue, paletteOffset, targetSpecies;
+    u32 personalityValue, paletteOffset;
+    enum Species targetSpecies;
     enum BattlerPosition position;
     bool32 isShiny;
     const void *src;
@@ -1173,14 +1137,6 @@ void BattleStopLowHpSound(void)
         gBattleSpritesDataPtr->battlerData[GetPartnerBattler(playerBattler)].lowHpSong = 0;
 
     m4aSongNumStop(SE_LOW_HEALTH, FlagGet(FLAG_SYS_GBS_ENABLED));
-}
-
-u8 GetMonHPBarLevel(struct Pokemon *mon)
-{
-    u16 hp = GetMonData(mon, MON_DATA_HP);
-    u16 maxHP = GetMonData(mon, MON_DATA_MAX_HP);
-
-    return GetHPBarLevel(hp, maxHP);
 }
 
 void HandleBattleLowHpMusicChange(void)

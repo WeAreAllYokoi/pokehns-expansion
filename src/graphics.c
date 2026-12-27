@@ -740,6 +740,8 @@ const u8 gHealthboxElementsGfxTableGen4[][32] = INCBIN_U8("graphics/battle_inter
                                                   "graphics/battle_interface/gen4/status4.4bpp",
                                                   "graphics/battle_interface/gen4/healthbox_doubles_frameend.4bpp",
                                                   "graphics/battle_interface/gen4/healthbox_doubles_frameend_bar.4bpp",
+                                                  "graphics/battle_interface/gen4/healthbox_doubles_frameend.4bpp", // the opponent's side
+                                                  "graphics/battle_interface/gen4/healthbox_doubles_frameend_bar.4bpp",
                                                   "graphics/battle_interface/gen4/shiny_icon.4bpp");
 
 // Gen 3 healthbox elements — per-game
@@ -757,6 +759,8 @@ const u8 gHealthboxElementsGfxTableGen3[][32] = INCBIN_U8("graphics/battle_inter
                                                   "graphics/battle_interface/hns/status4.4bpp",
                                                   "graphics/battle_interface/hns/healthbox_doubles_frameend.4bpp",
                                                   "graphics/battle_interface/hns/healthbox_doubles_frameend_bar.4bpp",
+                                                  "graphics/battle_interface/hns/healthbox_doubles_frameend.4bpp", // the opponent's side
+                                                  "graphics/battle_interface/hns/healthbox_doubles_frameend_bar.4bpp",
                                                   "graphics/battle_interface/shiny_icon.4bpp");
 #else
 const u8 gHealthboxElementsGfxTableGen3[][32] = INCBIN_U8("graphics/battle_interface/hpbar.4bpp",
@@ -770,8 +774,11 @@ const u8 gHealthboxElementsGfxTableGen3[][32] = INCBIN_U8("graphics/battle_inter
                                                   "graphics/battle_interface/status2.4bpp",
                                                   "graphics/battle_interface/status3.4bpp",
                                                   "graphics/battle_interface/status4.4bpp",
-                                                  "graphics/battle_interface/healthbox_doubles_frameend.4bpp",
-                                                  "graphics/battle_interface/healthbox_doubles_frameend_bar.4bpp");
+                                                  "graphics/battle_interface/healthbox_doubles_player_frameend.4bpp",
+                                                  "graphics/battle_interface/healthbox_doubles_player_frameend_bar.4bpp",
+                                                  "graphics/battle_interface/healthbox_doubles_opponent_frameend.4bpp",
+                                                  "graphics/battle_interface/healthbox_doubles_opponent_frameend_bar.4bpp",
+                                                  "graphics/battle_interface/shiny_icon.4bpp");
 #endif
 const u32 gNuzlockeFirstEncounterIndicatorGfx[] = INCGFX_U32("graphics/battle_interface/nuzlocke_indicator.png", ".4bpp");
 const u32 gBattleInterfaceGfx_UnusedWindow3[] = INCGFX_U32("graphics/battle_interface/unused_window3.png", ".4bpp.smol");
@@ -1072,6 +1079,7 @@ const u32 gHealthboxDoublesPlayerGfxGen3[] = INCGFX_U32("graphics/battle_interfa
 const u32 gHealthboxDoublesOpponentGfxGen3[] = INCGFX_U32("graphics/battle_interface/healthbox_doubles_opponent.png", ".4bpp.smol", "-mwidth 8 -mheight 4");
 const u32 gHealthboxSafariGfxGen3[] = INCGFX_U32("graphics/battle_interface/healthbox_safari.png", ".4bpp.smol", "-mwidth 8 -mheight 8");
 #endif
+const u32 gHealthboxSinglesOpponentLargeGfx[] = INCGFX_U32("graphics/battle_interface/healthbox_singles_opponent_large.png", ".4bpp.smol", "-mwidth 8 -mheight 8");
 
 const u32 gUnusedGfx_Shadow[] = INCGFX_U32("graphics/unused/shadow.png", ".4bpp.smol");
 const u16 gUnusedPal_Shadow[] = INCGFX_U16("graphics/unused/shadow.png", ".gbapal");

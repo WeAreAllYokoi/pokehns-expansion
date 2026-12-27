@@ -19,11 +19,10 @@ Unfortunately, saves from before 2.0 will not be compatible moving forward.
 
 # Playing on ADMG-101
 
-This fork is Heart and Soul 2.0.6 with one addition: `make hns` also writes the game's symbol table and
-[`admg-meta.txt`](admg-meta.txt) into the unused end of the ROM. ADMG-101 reads them to turn the ROM into a native PC
-game. The game itself is the Pokémon Heart and Soul team's work, unchanged, and is based on RHH's
-**`pokeemerald-expansion`** 1.15.1, with some of the changes later released in 1.15.2. `make hns ADMG_SYMBOLS=0` builds
-the ROM without the table.
+This fork is Heart and Soul 2.0.6 moved to RHH's **`pokeemerald-expansion`** 1.17.3; the original is based on 1.15.1
+and some of 1.15.2. The game itself is the Pokémon Heart and Soul team's work, and saves from 2.0.6 load in it.
+`make hns` also writes the game's symbol table and [`admg-meta.txt`](admg-meta.txt) into the unused end of the ROM.
+ADMG-101 reads them to turn the ROM into a native PC game. `make hns ADMG_SYMBOLS=0` builds the ROM without the table.
 
 # [Features](FEATURES.md)
 
@@ -43,7 +42,7 @@ For example:
 
 <!-- TODO: confirm the closest applicable expansion version number -->
 ```
-pokemonHnS-expansion 2.0 is Based off RHH's pokeemerald-expansion version 1.16.4 https://github.com/rh-hideout/pokemonHnS-expansion/
+pokemonHnS-expansion 2.0 is Based off RHH's pokeemerald-expansion version 1.15.1 https://github.com/rh-hideout/pokemonHnS-expansion/
 ```
 
 Finally, please consider [crediting all contributors](CREDITS.md) involved in the project!

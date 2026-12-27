@@ -183,7 +183,7 @@ SINGLE_BATTLE_TEST("(Z-MOVE) Z_EFFECT_RESTORE_REPLACEMENT_HP fully heals the rep
 // This tests the functionality of Z_EFFECT_RECOVER_HP and Z_EFFECT_ATK_UP_1 (and thus by extension all stat-up Z-effects)
 SINGLE_BATTLE_TEST("(Z-MOVE) Z_EFFECT_CURSE activates Z_EFFECT_RECOVER_HP or Z_EFFECT_ATK_UP_1 depending on the type of the battler")
 {
-    u32 species;
+    enum Species species;
     PARAMETRIZE { species = SPECIES_WOBBUFFET; }
     PARAMETRIZE { species = SPECIES_DUSCLOPS; }
     GIVEN {
@@ -564,8 +564,9 @@ SINGLE_BATTLE_TEST("(Z-MOVE) Stoked Sparksurfer paralyzes the target")
 SINGLE_BATTLE_TEST("(Z-MOVE) Extreme Evoboost boosts all the user's stats by two stages")
 {
     GIVEN {
+        WITH_CONFIG(B_LAST_RESORT_SELECTABLE, GEN_9); // The test will fail without this on GEN_CHAMPIONS
         ASSUME(GetMoveEffect(MOVE_EXTREME_EVOBOOST) == EFFECT_EXTREME_EVOBOOST);
-        PLAYER(SPECIES_EEVEE) { Item(ITEM_EEVIUM_Z); }
+        PLAYER(SPECIES_EEVEE) { Item(ITEM_EEVIUM_Z); Moves(MOVE_POUND, MOVE_LAST_RESORT); }
         OPPONENT(SPECIES_WOBBUFFET);
     } WHEN {
         TURN { MOVE(player, MOVE_LAST_RESORT, gimmick: GIMMICK_Z_MOVE); }
@@ -710,7 +711,7 @@ SINGLE_BATTLE_TEST("(Z-MOVE) Searing Sunraze Smash ignores the target's abilitie
 
 SINGLE_BATTLE_TEST("(Z-MOVE) Z-Revelation Dance always transforms into Breakneck Blitz")
 {
-    u16 species;
+    enum Species species;
     PARAMETRIZE { species = SPECIES_ORICORIO_BAILE; }
     PARAMETRIZE { species = SPECIES_ORICORIO_PAU; }
     PARAMETRIZE { species = SPECIES_ORICORIO_POM_POM; }
@@ -988,6 +989,68 @@ SINGLE_BATTLE_TEST("Z-Move: Z-Belch can be selected without eating a Berry")
     } SCENE {
         ANIMATION(ANIM_TYPE_GENERAL, B_ANIM_ZMOVE_ACTIVATE, player);
         HP_BAR(opponent);
+    }
+}
+
+SINGLE_BATTLE_TEST("Z-Move: Z-Moves of special moves are special attacks")
+{
+    GIVEN {
+        ASSUME(GetMoveCategory(MOVE_FLAMETHROWER) == DAMAGE_CATEGORY_SPECIAL);
+        PLAYER(SPECIES_ARCANINE) { Item(ITEM_FIRIUM_Z); Moves(MOVE_FLAMETHROWER, MOVE_FIRE_FANG); }
+        OPPONENT(SPECIES_WOBBUFFET);
+    } WHEN {
+        TURN { MOVE(player, MOVE_FLAMETHROWER, gimmick: GIMMICK_Z_MOVE); MOVE(opponent, MOVE_MIRROR_COAT); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_MIRROR_COAT, opponent);
+        HP_BAR(player);
+    }
+}
+
+SINGLE_BATTLE_TEST("Z-Move: Z-Moves of physical moves are physical attacks")
+{
+    GIVEN {
+        ASSUME(GetMoveCategory(MOVE_FIRE_FANG) == DAMAGE_CATEGORY_PHYSICAL);
+        PLAYER(SPECIES_ARCANINE) { Item(ITEM_FIRIUM_Z); Moves(MOVE_FLAMETHROWER, MOVE_FIRE_FANG); }
+        OPPONENT(SPECIES_WOBBUFFET);
+    } WHEN {
+        TURN { MOVE(player, MOVE_FIRE_FANG, gimmick: GIMMICK_Z_MOVE); MOVE(opponent, MOVE_COUNTER); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_COUNTER, opponent);
+        HP_BAR(player);
+    }
+}
+
+SINGLE_BATTLE_TEST("Z-Move: Z-SleepTalk triggers the z-move of the randomly chosen move")
+{
+    enum Type type;
+    enum Move move;
+    PARAMETRIZE { move = MOVE_SCRATCH; type = TYPE_NORMAL; }
+    PARAMETRIZE { move = MOVE_ROCK_SMASH; type = TYPE_FIGHTING; }
+    PARAMETRIZE { move = MOVE_AIR_CUTTER; type = TYPE_FLYING; }
+    PARAMETRIZE { move = MOVE_POISON_TAIL; type = TYPE_POISON; }
+    PARAMETRIZE { move = MOVE_EARTHQUAKE; type = TYPE_GROUND; }
+    PARAMETRIZE { move = MOVE_ROCK_SLIDE; type = TYPE_ROCK; }
+    PARAMETRIZE { move = MOVE_TWINEEDLE; type = TYPE_BUG; }
+    PARAMETRIZE { move = MOVE_LICK; type = TYPE_GHOST; }
+    PARAMETRIZE { move = MOVE_STEEL_WING; type = TYPE_STEEL; }
+    PARAMETRIZE { move = MOVE_FLAMETHROWER; type = TYPE_FIRE; }
+    PARAMETRIZE { move = MOVE_SURF; type = TYPE_WATER; }
+    PARAMETRIZE { move = MOVE_MAGICAL_LEAF; type = TYPE_GRASS; }
+    PARAMETRIZE { move = MOVE_THUNDER; type = TYPE_ELECTRIC; }
+    PARAMETRIZE { move = MOVE_PSYCHIC; type = TYPE_PSYCHIC; }
+    PARAMETRIZE { move = MOVE_ICE_BEAM; type = TYPE_ICE; }
+    PARAMETRIZE { move = MOVE_DRAGON_CLAW; type = TYPE_DRAGON; }
+    PARAMETRIZE { move = MOVE_CRUNCH; type = TYPE_DARK; }
+    PARAMETRIZE { move = MOVE_MOONBLAST; type = TYPE_FAIRY; }
+
+
+    GIVEN {
+        PLAYER(SPECIES_WOBBUFFET) { Item(ITEM_NORMALIUM_Z); Moves(MOVE_SLEEP_TALK, move); Status1(STATUS1_SLEEP); };
+        OPPONENT(SPECIES_WOBBUFFET);
+    } WHEN {
+        TURN { MOVE(player, MOVE_SLEEP_TALK, gimmick: GIMMICK_Z_MOVE); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, gTypesInfo[type].zMove, player);
     }
 }
 

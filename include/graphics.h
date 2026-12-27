@@ -2256,6 +2256,7 @@ extern const u32 gHealthboxSinglesPlayerGfx_FrontierGen4[];
 extern const u32 gHealthboxSinglesPlayerGfx_FrontierGen3[];
 extern const u32 gHealthboxSinglesOpponentGfxGen4[];
 extern const u32 gHealthboxSinglesOpponentGfxGen3[];
+extern const u32 gHealthboxSinglesOpponentLargeGfx[];
 extern const u32 gHealthboxDoublesPlayerGfxGen4[];
 extern const u32 gHealthboxDoublesPlayerGfxGen3[];
 extern const u32 gHealthboxDoublesOpponentGfxGen4[];
